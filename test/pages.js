@@ -77,6 +77,9 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForSelector('#race.paused')
   await page.waitForFunction(() => document.getElementById('menuTitle').textContent === 'Race paused')
+  // The worker sends the paused room and its final tick separately. Let
+  // the HUD draw that tick before checking that the clock stays frozen.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const frozen = await page.textContent('#time')
   await page.waitForTimeout(300)
   assert.equal(await page.textContent('#time'), frozen)
