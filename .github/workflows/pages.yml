@@ -1,4 +1,5 @@
 name: Solo browser edition
+run-name: ${{ inputs.deploy && 'Deploy' || 'Test' }} the solo edition from ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
@@ -27,7 +28,7 @@ jobs:
       - run: npm test
       - run: npm run build:pages
       - run: npm run test:pages
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/pages
   deploy:
@@ -43,5 +44,5 @@ jobs:
     concurrency: github-pages
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment

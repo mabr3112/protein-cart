@@ -1,4 +1,5 @@
 name: Protein Cart release
+run-name: ${{ inputs.publish && 'Publish' || 'Check' }} Protein Cart from ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
@@ -14,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
+  # A platform-specific build failure should not keep the solo game offline.
   browser:
-    needs: desktop
     uses: ./.github/workflows/pages.yml
     with:
       deploy: ${{ inputs.pages }}
