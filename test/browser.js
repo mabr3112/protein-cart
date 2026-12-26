@@ -160,20 +160,25 @@ try {
   }
   // Drive both clients through distinct, sequence-dependent pickups.
   if (!flags.has('--full')) {
+    // At full throttle a slow frame can carry the kart off the bend or
+    // through a box that takes priority over the lipid on key 2.
+    await Promise.all([host.keyboard.up('w'), guest.mouse.up()])
+    await wait(() => active.racers.every(p => !p.keys), 'both throttles released')
+    const coastTo = (p, o) => {
+      Object.assign(p, { d: o.d - 4, x: o.x, v: 13, vx: 0, yaw: 0, fall: 0 })
+    }
     const sugar = active.track.items.find(o => o.kind === 'sugar')
     const oxygen = active.track.items.find(o => o.kind === 'oxygen' && !active.track.section(o.d).tube)
-    for (const [i, o] of [oxygen, sugar].entries()) {
-      Object.assign(active.racers[i], { d: o.d - 4, x: o.x, v: 22, vx: 0, yaw: 0, fall: 0 })
-    }
+    coastTo(active.racers[0], oxygen)
+    coastTo(active.racers[1], sugar)
     await fireShot()
     await wait(() => active.racers[1].charge >= 2 * BOOST_UNIT, 'a sugar pickup')
     await guest.waitForFunction(() => document.querySelectorAll('#chargeBar .ready').length >= 2)
     const lipids = active.track.items.filter(o => o.kind === 'lipidPickup')
-    for (const [i, p] of active.racers.entries()) {
-      Object.assign(p, { d: lipids[i].d - 4, x: lipids[i].x, v: 22, vx: 0, yaw: 0, fall: 0 })
-    }
+    for (const [i, p] of active.racers.entries()) coastTo(p, lipids[i])
     await host.waitForSelector('#lipidStock.ready')
-    await guest.waitForSelector('#dropLipid:enabled')
+    await guest.waitForSelector('#dropLipid[aria-label="Drop lipid"]:enabled')
+    assert.ok(active.racers.every(p => p.lipids === 1 && !p.inventory.length && !p.fall))
     await Promise.all([host.keyboard.press('2'), guest.tap('#dropLipid')])
     await wait(() => active.slicks.length === 2, 'two dropped lipids')
     assert.equal(new Set(active.slicks.map(s => s.owner)).size, 2)
@@ -186,6 +191,7 @@ try {
     for (const [i, p] of active.racers.entries()) {
       Object.assign(p, { d: 14 - 6 * i, v: 0, vx: 0, yaw: 0, fall: 0, slip: 0, x: i ? 2 : -2 })
     }
+    await host.keyboard.down('w')
   }
   // Observe short actions while Playwright is delivering the input. A
   // software-rendered frame can take longer than the jump or boost itself.
@@ -199,7 +205,7 @@ try {
     wait(() => active.racers[0].jump, 'Space jump'),
     host.keyboard.press('Space'),
   ])
-  await guest.mouse.up()
+  if (flags.has('--full')) await guest.mouse.up()
   await Promise.all([
     wait(() => active.racers[1].boosting, 'touch boost'),
     guest.tap('[data-key="16"]'),
