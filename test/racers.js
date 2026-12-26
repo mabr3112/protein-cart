@@ -155,12 +155,17 @@ try {
   for (let heat = 1; heat <= 2; heat++) {
     await Promise.all(players.map(p => p.waitForFunction(n => document.querySelectorAll('#tags .tag').length === 3 &&
       document.getElementById('heat').textContent === 'Race ' + n + ' / 2', heat)))
-    assert.deepEqual(room.race.racers.slice(0, 2).map(p => p.protein.id), ['Moon', 'Star'])
+    const drivers = room.race.racers.slice(0, 2)
+    assert.deepEqual(drivers.map(p => p.protein.id), ['Moon', 'Star'])
     room.race.time = 1
-    await host.keyboard.down('w')
-    await host.waitForFunction(() => Number(document.getElementById('speed').textContent) > 10)
-    await host.keyboard.up('w')
-    assert.ok(room.race.racers[0].d > 0)
+    // The flyover hides the previous heat's speed until the first driving frame.
+    await Promise.all(players.map(async page => {
+      await page.waitForFunction(() => document.querySelector('#race:not(.inFlight) #speed')?.textContent === '0')
+      await page.keyboard.down('w')
+      await page.waitForFunction(() => Number(document.getElementById('speed').textContent) > 10)
+      await page.keyboard.up('w')
+    }))
+    assert.ok(drivers.every(p => p.d > 0))
     room.race.time = 180
     room.race.racers.forEach((p, i) => { p.finish = 170 + i; p.d = room.track.length })
     await Promise.all(players.map(p => p.waitForSelector('#results:visible')))

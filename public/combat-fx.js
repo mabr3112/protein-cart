@@ -61,6 +61,9 @@ const color = new T.Color()
 function pool(group, geometry, material, capacity) {
   const mesh = new T.InstancedMesh(geometry, material, capacity)
   mesh.count = 0
+  // Three creates instanceColor on the first setColorAt. An empty pool
+  // must stay out of the render pass until its first update.
+  mesh.visible = false
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   group.add(mesh)

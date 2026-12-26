@@ -196,7 +196,7 @@ export class Podium {
     this.camera.up.copy(frame.up)
     world.clear()
     world.road.update(track.length)
-    this.hidden = [world.pickups.group, world.sparks.mesh, world.lines, world.road.sign]
+    this.hidden = [world.pickups.group, world.sparks.mesh, world.combat.group, world.lines, world.road.sign]
     this.restore = this.hidden.map(o => o.visible)
     for (const o of this.hidden) o.visible = false
     this.root.add(this.crown = regalia())

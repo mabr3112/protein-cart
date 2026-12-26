@@ -36,6 +36,7 @@ async function player(name, phone = false) {
       if (this.places.every(place => place.model)) {
         window.awards = {
           pdb: this.world.track.course.pdb, inWorld: this.root.parent === this.world.scene,
+          combatVisible: this.world.combat.group.visible,
           names: this.places.map(p => p.driver.name),
           crowned: this.crown.visible && this.crown.scale.x === 1,
           reduced: this.reduced,
@@ -153,6 +154,7 @@ try {
     const awards = await page.evaluate(() => window.awards)
     assert.equal(awards.pdb, cup.tracks[3].pdb)
     assert.ok(awards.inWorld)
+    assert.equal(awards.combatVisible, false)
     assert.equal(awards.reduced, page === b)
     assert.deepEqual(awards.names, ['GFP', 'Nova', 'Orbit'])
     assert.equal(await page.textContent('#champion'), 'GFP')
@@ -163,6 +165,9 @@ try {
   await a.click('#podiumView')
   await b.reload()
   await b.waitForSelector('#results.finale:visible')
+  // Rejoining skips racing. Wait for the podium to render a frame in
+  // that fresh world before checking for shader errors.
+  await b.waitForFunction(() => document.querySelector('#medallists .medal')?.style.transform)
   assert.equal(await b.textContent('#champion'), 'GFP')
   assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
   await a.click('#again')
