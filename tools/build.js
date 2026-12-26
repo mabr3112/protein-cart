@@ -14,7 +14,8 @@ const read = file => readFileSync(file, 'utf8')
 function notices(desktop) {
   const names = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/alegreya']
   if (desktop) names.push('ws')
-  const texts = names.map(name => name + '\n' + read('node_modules/' + name + '/LICENSE'))
+  const texts = ['Protein Cart\n' + read('LICENSE')]
+  for (const name of names) texts.push(name + '\n' + read('node_modules/' + name + '/LICENSE'))
   if (desktop) {
     const mit = read('node_modules/ws/LICENSE')
     texts.push('qrcode-generator\nCopyright (c) 2009 Kazuhiko Arase\n\n' + mit.slice(mit.indexOf('Permission is hereby')))

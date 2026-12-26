@@ -4,7 +4,7 @@ Build from the current source. Use `npm start` during development. Generated dow
 
 ## First publication
 
-1. Confirm the GitHub owner, repository name and Pages URL in the README. The initial links assume `mabr3112/protein-cart`. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
+1. Confirm the GitHub owner, repository name and Pages URL in the README. The project is [mabr3112/protein-cart](https://github.com/mabr3112/protein-cart) and the [solo site](https://mabr3112.github.io/protein-cart/) uses that name. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
 2. In **Settings → Pages**, choose **GitHub Actions** as the source. GitHub serves only the solo site. No public game server or multiplayer account is needed.
 3. In **Actions → Protein Cart release**, select the intended branch and **Run workflow**. The default run builds and checks downloads and the solo site. Inspect the artifacts on the run page.
 4. To publish, use the same workflow with **Publish a new GitHub release** enabled. Pick an unused version in `package.json` and `package-lock.json` before pushing the release commit. The workflow creates the matching tag at the selected commit. Enable **Deploy the solo edition** to update Pages too. For a separate site update use **Actions → Solo browser edition**.

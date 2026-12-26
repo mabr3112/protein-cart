@@ -2,6 +2,7 @@
   "name": "protein-cart",
   "version": "1.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "A solo and LAN hover racer on protein backbones",
   "engines": {

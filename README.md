@@ -362,3 +362,12 @@ python tools/bake.py --riffdiff "$RIFFDIFF_DIR" \
 The baker stages the complete set before replacing generated models and metadata. It leaves the hand-drawn logo and other files intact. Neither Python nor the original research directories are needed to play.
 
 To rebuild just the eight small molecules, download the CCD files named `BGC.cif`, `ATP.cif`, `PO4.cif`, `EPE.cif`, `MPO.cif`, `TRS.cif`, `MES.cif` and `CIT.cif` from RCSB into one directory. Set `CCD_DIR` to that directory. Run `python tools/bake_chemistry.py "$CCD_DIR" public/assets/chemistry.js --overwrite` with NumPy and Biopython installed.
+
+## Credits
+
+- **[mabr3112](https://github.com/mabr3112)** created Protein Cart, designed the racing mechanics and directed the artwork, music and playtesting.
+- **Astra (OpenAI Codex)** wrote the game code, created artwork for the tracks and built the visual effects.
+
+## License
+
+Protein Cart is available under the [MIT License](LICENSE). Third-party libraries, fonts and data retain their own terms. The desktop and browser builds include the project license and third-party notices in `notices.txt`. See [protein sources](docs/circuits.md) and [art credits](docs/art.md) for asset provenance.
