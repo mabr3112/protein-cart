@@ -22,7 +22,7 @@ The two title columns give quarter notes per minute. Style, length, integrated l
 | Silent Belt | Dust Signal · 108 | [Iron Spurs](../../public/scores/silent-belt.js) · 119 | Outlaw breaks | 96.8 | -16.9 | -3.2 |
 | Crown of Storms | Isobar · 152 | [Storm Surge](../../public/scores/crown-of-storms.js) · 161 | Triplet hard dance | 83.5 | -17.0 | -2.9 |
 | Midnight Transit | Penumbra · 130 | [Noon at Zero](../../public/scores/midnight-transit.js) · 141 | Darkwave Eurobeat | 95.3 | -17.2 | -1.5 |
-| Lava Caldera | Fault Line · 162 | [Slag Hammer](../../public/scores/caldera-of-bells.js) · 170 | Industrial hardbass | 90.4 | -17.0 | -2.4 |
+| Lava Caldera | Cinder Pulse · 166 | [Core Breach](../../public/scores/caldera-of-bells.js) · 180 | Dark drum and bass | 85.3 | -16.6 | -2.9 |
 | Orchid Flood | After the Rain · 126 | [Beneath the Canopy](../../public/scores/orchid-flood.js) · 138 | Tribal techno | 97.4 | -17.3 | -1.4 |
 | Crista Cathedral | Proton Pump · 146 | [The Pursuing Voice](../../public/scores/crista-cathedral.js) · 155 | Organ hard trance | 99.1 | -17.0 | -2.9 |
 | Nuclear Tides | Undertow · 138 | [Rip Current](../../public/scores/nuclear-tides.js) · 148 | Speed garage | 90.8 | -16.9 | -2.9 |
@@ -36,7 +36,9 @@ Listen for the waltz against pairs of dotted beats in *Perihelion*, the cello cl
 
 ## Listen and measure
 
-Render either score using the [music preview tool](../../tools/preview-music.js). Omit `--mix` for Original. Add `--seconds 20` for a shorter audition.
+Listen to Lava Caldera's [Cinder Pulse](../../theme_preview/music/caldera-of-bells.mp3) or [Core Breach](../../theme_preview/music/caldera-of-bells-overdrive.mp3). In the game the host's race menu freezes everyone's audio. A new mix selected during a pause starts from the frozen race clock on resume.
+
+Render either score using the [music preview tool](../../tools/preview-music.js). Omit `--mix` for Overdrive. Add `--seconds 20` for a shorter audition.
 
 ```sh
 node tools/preview-music.js --theme polysome-passage --mix original --output .test-output/reading-frame.wav --overwrite

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { Track, trackLevels } from './public/track.js'
-import { buffers, cars, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, rank, releaseControls, setKeys, STEP } from './public/race.js'
+import { Track, trackLevels, TRACK_WIDTH } from './public/track.js'
+import { buffers, cars, DEFAULT_RACE_SPEED, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
+  rank, releaseControls, setKeys, STEP } from './public/race.js'
 import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } from './public/circuits.js'
 import { checkedDraw } from './public/random-cup.js'
 import { rivals } from './public/rivals.js'
@@ -17,8 +18,9 @@ const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty 
 
 // Each connection starts on the title screen. A seat is only occupied after join.
 export class Room {
-  constructor(url) {
+  constructor(url, { development = false } = {}) {
     this.url = url
+    this.development = development
     this.clients = new Set()
     this.seats = []
     this.nextId = 1
@@ -40,11 +42,14 @@ export class Room {
     this.bots = 3
     this.difficulty = 1
     this.trackDifficulty = 0
+    this.trackWidth = TRACK_WIDTH.normal
+    this.raceSpeed = DEFAULT_RACE_SPEED
     this.lobby()
   }
 
   lobby() {
     this.phase = 'lobby'
+    this.paused = false
     this.race = null
     this.leg = 0
     this.points = {}
@@ -66,9 +71,14 @@ export class Room {
       this.tracks[customSlot] = course
       this.revision++
     }
-    if (course !== this.track?.course || this.track.trackDifficulty !== this.trackDifficulty) {
-      this.track = prepared || new Track(this.course, course, this.trackDifficulty)
+    if (course !== this.track?.course || this.track.trackDifficulty !== this.trackDifficulty ||
+        this.track.trackWidth !== this.trackWidth) {
+      this.track = prepared || this.buildTrack(course, this.course)
     }
+  }
+
+  buildTrack(course, index = customSlot) {
+    return new Track(index, course, this.trackDifficulty, this.trackWidth)
   }
 
   edited(prepared, cup) {
@@ -80,8 +90,9 @@ export class Room {
 
   start(entries) {
     this.select(this.queue[this.leg])
-    this.race = new Race(this.track, entries)
+    this.race = new Race(this.track, entries, Math.random, this.raceSpeed)
     this.phase = 'racing'
+    this.paused = false
     this.series++
     this.steps = 0
   }
@@ -98,9 +109,10 @@ export class Room {
   state() {
     const custom = this.tracks[customSlot]
     return {
-      type: 'room', phase: this.phase, series: this.series, course: this.course,
+      type: 'room', phase: this.phase, paused: this.paused, series: this.series, course: this.course,
       custom: custom && { name: custom.name, pdb: custom.pdb, revision: this.revision },
       bots: this.bots, difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
+      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, development: this.development,
       leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
       remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
       points: this.phase === 'results' ? this.points : undefined,
@@ -155,12 +167,14 @@ export class Room {
   }
 
   leave(p) {
+    if (this.seats[0] === p) this.paused = false
     if (p.client) p.client.player = null
     this.seats = this.seats.filter(s => s !== p)
     if (this.race) this.race.racers = this.race.racers.filter(r => r.id !== p.id)
     if (!this.seats.length) this.reset()
     else if (this.race && !this.race.racers.some(r => !r.bot)) this.lobby()
     this.announce()
+    if (this.race && this.phase === 'racing') this.tickClients()
   }
 
   disconnect(client, now) {
@@ -236,6 +250,17 @@ export class Room {
       return
     }
     if (this.phase === 'racing') {
+      if (msg.type === 'pause') {
+        if (!host || typeof msg.paused !== 'boolean' || this.paused === msg.paused) return
+        this.paused = msg.paused
+        if (this.paused) {
+          for (const driver of this.race.racers) if (!driver.bot) releaseControls(driver)
+        }
+        this.announce()
+        this.tickClients()
+        return
+      }
+      if (this.paused) return
       if (msg.type !== 'input' || !Number.isInteger(msg.keys) || msg.keys < 0 || msg.keys > KEY_MASK || (msg.keys & ~KEY_MASK)) return
       const driver = this.race.racers.find(r => r.id === p.id)
       if (driver && !driver.finish) {
@@ -296,10 +321,15 @@ export class Room {
         if (!host) return
         const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
         const changeLevel = validIndex(msg.trackDifficulty, trackLevels) && this.trackDifficulty !== msg.trackDifficulty
+        const changeSpeed = validIndex(msg.raceSpeed, raceSpeeds) && this.raceSpeed !== msg.raceSpeed
+        const changeWidth = this.development && Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
+          msg.trackWidth >= TRACK_WIDTH.min && msg.trackWidth <= TRACK_WIDTH.max
         if (changeCourse) this.queue[0] = this.tracks[msg.course]
         if (changeLevel) this.trackDifficulty = msg.trackDifficulty
+        if (changeSpeed) this.raceSpeed = msg.raceSpeed
+        if (changeWidth) this.trackWidth = msg.trackWidth
         if (changeCourse) this.edited()
-        else if (changeLevel) this.resetGrid()
+        else if (changeLevel || changeSpeed || changeWidth) this.resetGrid()
         if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.bots = msg.bots
         if (validIndex(msg.difficulty, difficulties)) this.difficulty = msg.difficulty
         break
@@ -312,8 +342,8 @@ export class Room {
             p.nextImport = Math.max(now, p.nextImport || 0) + 1200
             const tracks = checkedDraw(msg.tracks)
             // Validate every road before committing, retain only the first.
-            const first = new Track(customSlot, tracks[0], this.trackDifficulty)
-            for (const track of tracks.slice(1)) new Track(customSlot, track, this.trackDifficulty)
+            const first = this.buildTrack(tracks[0])
+            for (const track of tracks.slice(1)) this.buildTrack(track)
             this.queue = tracks
             this.edited(first, randomCup.id)
           } catch (e) {
@@ -349,7 +379,7 @@ export class Room {
         try {
           const course = checkedCourse(msg.course)
           p.nextImport = Math.max(now, p.nextImport || 0) + 450
-          const track = new Track(customSlot, course, this.trackDifficulty)
+          const track = this.buildTrack(course)
           if (msg.append === true) {
             this.queue.push(course)
             client.send({ type: 'added' })
@@ -404,7 +434,7 @@ export class Room {
       this.advance()
       return
     }
-    if (this.phase !== 'racing') return
+    if (this.phase !== 'racing' || this.paused) return
     for (const p of this.race.racers) {
       if (!p.bot && now - p.lastInput > 750) releaseControls(p)
     }

@@ -16,7 +16,7 @@ Put the breach on the left. Let the right cascade descend in steps. Leave cool a
 - **Far scenery.** Use two chains of irregular hexagonal columns. Spill a river over the left shelf. Let a wider cascade fall over successive lips on the right, with a few bright flakes at its foot. Haze softens the lowest drop into the distant lake.
 - **Beside the track.** Make a low vent with lava overflowing its rim, a split finger of basalt with fiery fissures and a short set of falls on three steps. Keep the brightest parts below the driver's sightline.
 - **Motion.** Carry one broad patch of cooling crust down the right cascade. Let it vanish below the bottom lip before it repeats. Keep the shore and nearby rocks still.
-- **Road and music.** Lay fractured charcoal paving with glowing red-orange curbs. Frame the start and finish with basalt piers carrying thin ribbons of lava. Use the distorted riff, clipped snare and double kicks of *Fault Line*.
+- **Road and music.** Lay fractured charcoal paving with glowing red-orange curbs. Frame the start and finish with basalt piers carrying thin ribbons of lava. [Cinder Pulse](../../theme_preview/music/caldera-of-bells.mp3) pairs a relentless four-beat kick with a descending acid synth. [Core Breach](../../theme_preview/music/caldera-of-bells-overdrive.mp3) sets the same alarm over a broken drum beat and metallic bass growls.
 
 ### Starting values for the theme
 

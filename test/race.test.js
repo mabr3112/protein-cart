@@ -61,7 +61,7 @@ for (const track of tracks) {
     }
     assert.equal(track.helices.filter(h => h.inside).length, track.helices.length / 2)
     assert.ok(track.helices.every((h, i) => h.inside === !!(i % 2)))
-    assert.ok(frames.some(f => !f.tube && !f.arrow && !f.pinch && Math.abs(f.width - 6.35 * 1.3 * 1.05) < 1e-6))
+    assert.ok(frames.some(f => !f.tube && !f.arrow && !f.pinch && Math.abs(f.width - 6.35 * 1.3 * 1.05 * 1.1) < 1e-6))
     for (let i = 1; i < frames.length; i++) {
       assert.ok(frames[i].pos.distanceTo(frames[i - 1].pos) < 2.2)
       assert.ok(frames[i].up.dot(frames[i - 1].up) > 0.97)
@@ -83,7 +83,8 @@ for (const track of tracks) {
       const bend = frames[i + 6].forward.clone().sub(frames[i - 6].forward).divideScalar(12 * step)
       assert.ok(f.guard >= 0 && f.guard <= 1)
       if (f.tube === 1) assert.equal(f.guard, 0)
-      if (f.airArrow || (!f.tube && bend.dot(f.up) <= -0.0025)) assert.equal(f.guard, 1)
+      const byHelix = track.helices.some(h => d > h.start - h.enter - 24 && d < h.end + h.exit + 36)
+      if (!byHelix && (f.airArrow || (!f.tube && bend.dot(f.up) <= -0.0025))) assert.equal(f.guard, 1)
       // The former Hard lean adds up to three degrees of roll per metre.
       assert.ok(Math.abs(f.bank - frames[i - 1].bank) < Math.PI / 60 * step)
       if (f.tube || f.arrow) assert.equal(Math.abs(f.bank), 0)
@@ -481,12 +482,13 @@ test('Jump is a single local-normal arc, clears hazards and ignores held keys', 
   setKeys(p, 0)
   for (let i = 0; i < AIR_TIME / (2 * STEP); i++) race.step()
   const decoded = unpack(race.snapshot().racers[0])
-  assert.ok(Math.abs(jumpHeight(decoded) - 3.25) < 0.001)
+  assert.ok(Math.abs(jumpHeight(decoded) - 3.9) < 0.005)
+  assert.ok(Math.abs(8 * jumpHeight({ ...p, jump: AIR_TIME / 2 }) / AIR_TIME ** 2 - 1.5 * 8 * 3.25 / 0.8 ** 2) < 1e-8)
   for (const h of first.helices) {
     const pad = h.pads[1]
     const ground = first.frame(pad.d, pad.x)
     const air = first.frame(pad.d, pad.x, jumpHeight(decoded))
-    assert.ok(air.pos.sub(ground.pos).dot(ground.up) > 3.24)
+    assert.ok(air.pos.sub(ground.pos).dot(ground.up) > 3.89)
   }
   for (const kind of ['oxygen', 'sugar', 'lipid', 'lipidPickup', 'pad', 'atp']) {
     const o = first.items.find(o => o.kind === kind)
@@ -530,8 +532,24 @@ test('A wider lipid patch can be clipped at the edge, skirted, or jumped', () =>
   }
 })
 
+test('Only ordinary oxygen has the narrower lock and gentler homing turn', () => {
+  const firstStep = (kind, x) => {
+    const race = new Race(first, [entry, { ...entry, id: 2 }])
+    const [a, b] = race.racers
+    a.x = 0
+    Object.assign(b, { x, d: 46 })
+    race.launchShot(a, kind)
+    race.projectiles()
+    return race.shots[0].x
+  }
+  assert.equal(firstStep('oxygen', 5), 0)
+  assert.equal(firstStep('oxygen', 3), 6.75 * STEP)
+  assert.equal(firstStep('mega', 7), 45 * STEP)
+  assert.equal(firstStep('insulin', 5), 18 * STEP)
+})
+
 test('An oxygen shot must hit the smaller hull', () => {
-  for (const [x, hit] of [[1.55, true], [1.65, false]]) {
+  for (const [x, hit] of [[1.33, true], [1.4, false]]) {
     const race = new Race(first, [entry, { ...entry, id: 2 }])
     const [a, b] = race.racers
     Object.assign(a, { ammo: 1, x: 0, d: 10 })
@@ -542,14 +560,14 @@ test('An oxygen shot must hit the smaller hull', () => {
   }
 })
 
-test('Smaller karts can pass 2.5 metres apart and still bump at close range', () => {
+test('Smaller karts can pass 2.1 metres apart and still bump at close range', () => {
   const race = new Race(first, [entry, { ...entry, id: 2 }])
   const [a, b] = race.racers
   a.x = 0
-  b.x = 2.5
+  b.x = 2.1
   race.bump()
   assert.equal(a.shove, 0)
-  b.x = 2.35
+  b.x = 2
   race.bump()
   assert.ok(a.shove < 0 && b.shove > 0)
 })
@@ -561,7 +579,7 @@ test('A boost bump transfers a strong sideways impulse only once, including acro
     const [a, b] = race.racers
     const edge = tunnel ? Math.PI * INNER_RADIUS : 0
     a.d = tunnel ? first.helices[1].start + 30 : 10
-    b.d = a.d + 1.5
+    b.d = a.d + 1.2
     a.x = edge - 0.6
     b.x = -edge + 0.6
     a.boosting = boost

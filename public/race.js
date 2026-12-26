@@ -13,8 +13,9 @@ export const MAX_LIPIDS = 3
 const SLICK_LIFE = 10
 const DROP_INTERVAL = 0.8
 export const MAX_PLAYERS = 8
-export const KART_SCALE = 0.68
+export const KART_SCALE = 0.578
 const HULL_WIDTH = 3.55 * KART_SCALE
+// The recovery margin is a property of the road, independent of hull size.
 const EDGE_SUPPORT = 1.2
 const EDGE_GRACE = 0.32
 const RETURN_GRACE = 0.12
@@ -29,7 +30,10 @@ export const driftStage = distance => distance >= LONG_DRIFT ? 2 : distance >= D
 // One metre around a helix for every two metres down its axis at full lock.
 export const HELIX_YAW = Math.atan(0.5)
 const PICKUP_BOOST = 20
-export const AIR_TIME = 0.8
+// For a symmetric ballistic arc, gravity = 8 × height / airtime².
+export const JUMP_HEIGHT = 3.9
+const GRAVITY = 1.5 * (8 * 3.25 / 0.8 ** 2)
+export const AIR_TIME = Math.sqrt(8 * JUMP_HEIGHT / GRAVITY)
 const JUMP_RECOVERY = AIR_TIME + 0.32
 const HOP_TIME = 0.42
 
@@ -54,7 +58,7 @@ function driftBoost(p, stage) {
 export function jumpHeight(p) {
   const t = p.jump / AIR_TIME
   const hop = p.hop / HOP_TIME
-  return 3.25 * 4 * t * (1 - t) + 1.25 * 4 * hop * (1 - hop)
+  return JUMP_HEIGHT * 4 * t * (1 - t) + 1.25 * 4 * hop * (1 - hop)
 }
 export const jets = [
   { name: 'Ion Comet', color: '#34e6ff', speed: 1, handling: 1, acceleration: 1 },
@@ -88,10 +92,16 @@ export const difficulties = [
   { name: 'Medium', speed: 0.89 },
   { name: 'Hard', speed: 1.02 },
 ]
+export const raceSpeeds = [
+  { name: 'Slow', factor: 0.7 },
+  { name: 'Medium', factor: 1 },
+  { name: 'Fast', factor: 1.3 },
+]
+export const DEFAULT_RACE_SPEED = 1
 
-export function newDriver(entry, x, d) {
+export function newDriver(entry, x, d, speedFactor = 1) {
   return {
-    jet: 0, buffer: 0, difficulty: 1, ...entry, d, x, v: 0, vx: 0, keys: 0, fire: false,
+    jet: 0, buffer: 0, difficulty: 1, ...entry, speedFactor, d, x, v: 0, vx: 0, keys: 0, fire: false,
     yaw: 0, turn: 0, pace: 1, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
     ammo: 0, incoming: 0, charge: BOOST_UNIT, kick: 0, pad: 0, boosting: 0, boostTap: false, cooldown: 0,
     lipids: 0, dropTap: false, nextDrop: 0,
@@ -116,7 +126,7 @@ export function boostLevel(p) {
 }
 
 function speedScale(p) {
-  return p.pace * (p.bot ? difficulties[p.difficulty].speed : 1)
+  return p.speedFactor * p.pace * (p.bot ? difficulties[p.difficulty].speed : 1)
 }
 
 export function topSpeed(p) {
@@ -222,8 +232,8 @@ function tickEffects(p, dt) {
 // Follow the centreline even as a tube opens out. Bleed off extra speed
 // just before handing the wheel back so a bend is safe on the last tick.
 function autopilot(p, track, dt) {
-  const speed = topSpeed(p) + 47 * Math.min(1, p.auto * 1.8)
-  p.v += clamp(speed - p.v, -100 * dt, 150 * dt)
+  const speed = topSpeed(p) + 47 * p.speedFactor * Math.min(1, p.auto * 1.8)
+  p.v += clamp(speed - p.v, -100 * dt * p.speedFactor, 150 * dt * p.speedFactor)
   const offset = track.sample(p.d, 'offset')
   const dx = lateral(track, p.d, offset, p.x)
   const d = p.d + dt * p.v
@@ -280,7 +290,7 @@ export function moveKart(p, track, dt) {
   if (p.charge < capacity) p.charge = Math.min(capacity, p.charge + dt / STEP * (buffer.bars / 4))
   if (automatic) return autopilot(p, track, dt)
 
-  const canDrift = p.v >= 19 && !brake && !p.jump && !p.hop && !p.hit && !p.slip
+  const canDrift = p.v >= 19 * p.speedFactor && !brake && !p.jump && !p.hop && !p.hit && !p.slip
   let wheel = steer
   if (canDrift && (p.keys & KEY.DRIFT) && (p.driftSide || steer)) {
     // Commit to the first direction until release. Countersteering opens
@@ -302,10 +312,13 @@ export function moveKart(p, track, dt) {
   }
   const cruise = topSpeed(p)
   const max = (cruise + (boost + Math.max(0, launch) * PICKUP_BOOST) * speedScale(p)) * (p.hit > 0 ? 0.51 + car.protection : 1)
-  if (brake) p.v = Math.max(0, p.v - dt * 45)
-  else if (p.v > max) p.v = Math.max(max, p.v - dt * (p.hit > 0 ? 68 : 24))
-  else if (gas || boost || launch > 0) p.v = Math.min(max, p.v + dt * (car.launch * jet.acceleration * (1 + 0.8 * launch) + (boost ? 32 : 0)))
-  else p.v = Math.max(0, p.v - dt * 13)
+  // Change forward speed without speeding up the simulation clock, steering,
+  // drift response, jump, shot flight or timed effects.
+  const accelerationStep = dt * p.speedFactor
+  if (brake) p.v = Math.max(0, p.v - accelerationStep * 45)
+  else if (p.v > max) p.v = Math.max(max, p.v - accelerationStep * (p.hit > 0 ? 68 : 24))
+  else if (gas || boost || launch > 0) p.v = Math.min(max, p.v + accelerationStep * (car.launch * jet.acceleration * (1 + 0.8 * launch) + (boost ? 32 : 0)))
+  else p.v = Math.max(0, p.v - accelerationStep * 13)
 
   // Keep the usual steering as boost starts. Above 110% of cruise, feed
   // half the extra speed into the turn rate and cap even stacked boosts.
@@ -313,7 +326,7 @@ export function moveKart(p, track, dt) {
   // Ordinary steering loses another fifth of its original 0.8 rate.
   // Drift steering is independent, retaining 95% of its former rate.
   const rate = 1.64 * (p.driftSide ? 0.95 : 0.64) * jet.handling * car.handling * (1 + surge) *
-    Math.min(1, p.v / 12) * (p.slip ? 0.33 : p.jump ? 0.72 : 1)
+    Math.min(1, p.v / (12 * p.speedFactor)) * (p.slip ? 0.33 : p.jump ? 0.72 : 1)
   // Reversing the wheel takes the same time at any speed. Letting go
   // unwinds it faster without correcting the kart's heading.
   const previous = p.turn
@@ -335,7 +348,7 @@ export function moveKart(p, track, dt) {
   p.yaw = clamp(startYaw + relative, -nextLimit, nextLimit)
   const target = thrust * Math.sin((startYaw + p.yaw) / 2)
   const grip = p.slip ? 1.25 : p.driftSide ? 7.5 : p.jump ? 9 : 32
-  const travel = dt * Math.max(1, p.v / (car.top * jet.speed))
+  const travel = dt * Math.max(1, p.v / (car.top * jet.speed * p.speedFactor))
   p.vx += (target - p.vx) * (1 - Math.exp(-grip * travel))
   p.x += (p.vx + p.shove) * dt
   p.shove *= Math.max(0, 1 - 5.6 * dt)
@@ -420,8 +433,9 @@ function botInput(p, race) {
   }
   // Save the jump for a full-width wall if a nearby slick would leave
   // too little time to land, recover and jump again.
-  const evade = p.megaIncoming && p.megaIncoming < 0.45 && (index + Math.floor(time)) % 4 <= p.difficulty
-  p.jumpTap = !p.recovery && (evade || barrier < 0.43 * forward || (slick < 0.43 * forward && barrier === Infinity))
+  const evade = p.megaIncoming && p.megaIncoming < AIR_TIME / 2 + 0.05 && (index + Math.floor(time)) % 4 <= p.difficulty
+  const reach = (AIR_TIME / 2 + 0.03) * forward
+  p.jumpTap = !p.recovery && (evade || barrier < reach || (slick < reach && barrier === Infinity))
   if (sulfur && sulfur.d - p.d < 14 + forward * 0.58 && Math.abs(sulfur.x - goal) < sulfur.halfWidth + 1) {
     goal = sulfur.x + (sulfur.x > ahead.offset ? -1 : 1) * (sulfur.halfWidth + 1.4)
   }
@@ -434,7 +448,7 @@ function botInput(p, race) {
   if (Math.abs(aim) > 0.042) p.keys |= aim > 0 ? KEY.RIGHT : KEY.LEFT
   if (Math.abs(aim) > 0.27 && Math.abs(bend) > 0.28) p.keys |= KEY.DRIFT
   p.boostTap = (p.iptg || p.charge >= BOOST_UNIT) && !p.boosting && Math.max(p.kick, p.pad) < 0.2 && !p.hit &&
-    p.v > 36 && seg.curve < 0.016 && Math.abs(p.x) < 4.5
+    p.v > 36 * p.speedFactor && seg.curve < 0.016 && Math.abs(p.x) < 4.5
   const target = racers.some(q => q.d > p.d && q.d - p.d < 83 && !q.finish &&
     Math.abs(lateral(track, p.d, p.x, q.x)) < 4)
   if (p.ammo >= 3 && (p.fireHold || target)) {
@@ -454,14 +468,15 @@ function botInput(p, race) {
 const round = value => Math.round(value * 100) / 100
 
 export class Race {
-  constructor(track, entries, random = Math.random) {
+  constructor(track, entries, random = Math.random, raceSpeed = DEFAULT_RACE_SPEED) {
     this.track = track
     this.random = random
+    this.speedFactor = raceSpeeds[raceSpeed].factor
     this.racers = entries.map((entry, i) => {
       const row = Math.floor(i / 3)
       const width = Math.min(3, entries.length - row * 3)
       const lane = width === 2 ? [-2.6, 2.6] : [0, -4.8, 4.8]
-      return newDriver(entry, lane[i % 3], -row * 6.5)
+      return newDriver(entry, lane[i % 3], -row * 6.5, this.speedFactor)
     })
     this.hidden = new Map()
     this.shots = []
@@ -470,7 +485,7 @@ export class Race {
     this.events = []
     this.time = -COUNTDOWN - FLYOVER
     this.nextPace = 5
-    this.endAt = Math.max(240, track.length / 30 + 30)
+    this.endAt = Math.max(240, track.length / (30 * this.speedFactor) + 30)
     this.shotId = 0
   }
 
@@ -728,7 +743,8 @@ export class Race {
       }
       const mega = s.kind === 'mega'
       const speed = SHOT_SPEEDS[s.kind]
-      const turn = mega ? 45 : s.kind === 'insulin' ? 18 : 9
+      const turn = mega ? 45 : s.kind === 'insulin' ? 18 : 6.75
+      const acquire = s.kind === 'oxygen' ? 4.5 : 5.5
       const reach = mega ? 2.1 : 1.5 * KART_SCALE
       const width = mega ? 3.75 : 2.35 * KART_SCALE
       s.life -= STEP
@@ -749,7 +765,7 @@ export class Race {
           p.incoming = p.megaIncoming = s.life = 0
           break
         }
-        if (gap < nearest && (mega || Math.abs(dx) < 5.5)) {
+        if (gap < nearest && (mega || Math.abs(dx) < acquire)) {
           nearest = gap
           aim = dx
           target = p
@@ -862,7 +878,7 @@ export class Race {
           p.d = Math.max(0, p.d - 32)
           p.x = this.track.section(p.d).offset
           p.vx = p.turn = p.yaw = 0
-          p.v = p.stun ? 0 : 18
+          p.v = p.stun ? 0 : 18 * p.speedFactor
           p.shield = 1.6
           this.events.push(['return', p.id])
         }
@@ -882,7 +898,7 @@ export class Race {
       p.fire = p.dropTap = false
       if (p.auto && !p.recovery) {
         const { items } = this.track
-        for (let i = this.track.nextItem(p.d); i < items.length && items[i].d <= p.d + 0.41 * p.v; i++) {
+        for (let i = this.track.nextItem(p.d); i < items.length && items[i].d <= p.d + (AIR_TIME / 2 + 0.01) * p.v; i++) {
           if (items[i].kind === 'proline') p.jumpTap = true
         }
       }
@@ -899,7 +915,7 @@ export class Race {
           p.d = this.track.length
           p.v = p.vx = p.turn = p.drift = p.driftSide = p.mini = 0
           this.events.push(['finish', p.id])
-          this.endAt = Math.min(this.endAt, this.time + Math.max(35, this.track.length / 180))
+          this.endAt = Math.min(this.endAt, this.time + Math.max(35, this.track.length / (180 * this.speedFactor)))
         }
       }
     }
@@ -913,7 +929,7 @@ export class Race {
 
   snapshot() {
     return {
-      type: 'tick', time: round(this.time), endAt: Math.ceil(this.endAt),
+      type: 'tick', time: round(this.time), endAt: Math.ceil(this.endAt), speedFactor: this.speedFactor,
       racers: this.racers.map(p => [p.id, round(p.d), round(p.x), round(p.v), round(p.vx),
         p.ammo, p.charge, round(p.kick), round(p.boosting), round(p.hit), round(p.slip),
         round(p.fall), Math.round(p.finish * 1000), round(p.shield), p.keys,
@@ -929,11 +945,11 @@ export class Race {
   }
 }
 
-export function unpack(row) {
+export function unpack(row, speedFactor = 1) {
   const [id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, ms, shield, keys,
     jump, recovery, shove, yaw, turn, drift, mini, pace, hop, pad, incoming, lipids, startPower, startTime,
     inventory, fireHold, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur] = row
-  return { id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
+  return { id, speedFactor, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
     drift: Math.abs(drift), driftSide: Math.sign(drift), mini, pace, hop, pad, incoming,
     finish: ms / 1000, shield, keys, cooldown: 0, lipids, startPower, startTime,
     inventory: inventory.map(([kind, uses]) => ({ kind, uses })), fireHold, megaIncoming,

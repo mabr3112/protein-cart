@@ -123,10 +123,6 @@ export class Landscape extends T.Group {
   }
 }
 
-// A uniform safety margin around every strand covers the wide sheet tips,
-// unrolling cylinders, jumping kart and chase camera, including frame spacing.
-const clearance = 22
-
 // Fade small details into the horizon before the fog turns every far-off
 // prop into a solid cutout against the sky. Close objects stay opaque.
 const fadeStart = 136, fadeStep = 3, fadeLevels = 32
@@ -139,6 +135,8 @@ const haze = Array.from({ length: fadeLevels }, (_, i) => {
 
 export function outcrops(track) {
   const { theme } = track
+  // Keep the landscape clear of flared sheet tips and the chase camera.
+  const clearance = 21 * track.widthScale + 3
   const layout = environments[theme.id]
   const roll = rng(991 + theme.seed)
   const shapes = Array.from({ length: 3 }, (_, variant) => {

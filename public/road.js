@@ -502,7 +502,8 @@ function orbits(track, road) {
       gate.position.copy(center)
       gate.quaternion.copy(frame.rotation)
       gate.rotateZ(-unwrapped / radius)
-      gate.scale.setScalar(1.16)
+      // Preserve room for the chase camera above a jumping kart.
+      gate.scale.setScalar((radius + 9.8) / 15)
       gate.updateMatrix()
       gates.push(gate.matrix)
     }

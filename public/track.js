@@ -6,8 +6,11 @@ import { rng } from './random.js'
 import { placeBoxes } from './items.js'
 
 export const TAU = Math.PI * 2
-export const RADIUS = 7.6
-export const INNER_RADIUS = 10.8
+// The development slider scales the new default, once per cross-section.
+export const TRACK_WIDTH = { min: 75, max: 125, normal: 100 }
+const ROAD_SCALE = 1.1
+export const RADIUS = 7.6 * ROAD_SCALE
+export const INNER_RADIUS = 10.8 * ROAD_SCALE
 // Maximum grounded overshoot. Keep lamp posts and signs outside this strip.
 export const EDGE_LIMIT = 3
 export const LIPID_RADIUS = 2.8
@@ -17,7 +20,7 @@ export const EXIT_APPROACH = 120
 // one quarter-turn in either direction from the centre of the exit.
 export const exitLimit = span => span / 2
 // Only the open road narrows. A tube keeps its physical circumference.
-const EASY_WIDTH = 1.05
+const EASY_WIDTH = 1.05 * ROAD_SCALE
 const LOOP_TILT = 0.65
 export const trackLevels = [
   { name: 'Easy', width: EASY_WIDTH, proline: 1.85 },
@@ -150,14 +153,14 @@ function makeHelices(track, turns) {
   }
   for (const [i, h] of helices.entries()) {
     const first = track.course.helices[i][0]
-    h.radius = h.inside ? INNER_RADIUS : RADIUS
+    h.radius = (h.inside ? INNER_RADIUS : RADIUS) * track.widthScale
     const sign = h.inside ? -1 : 1
     let x = [0, -0.36, 0.42, 0.23][i % 4] * h.radius
     h.pads = turns[i].map((turn, j) => {
       // Reversing the driving normal also reverses the steering direction.
       x += sign * turn * h.radius
       const pad = { kind: 'pad', d: residues[first - 1 + j], x: wrap(x, h.radius),
-        unwrapped: x, ca: first + j, halfWidth: h.inside ? 3.8 : 3.15 }
+        unwrapped: x, ca: first + j, halfWidth: (h.inside ? 3.8 : 3.15) * ROAD_SCALE * track.widthScale }
       track.pads.push(pad)
       return pad
     })
@@ -174,11 +177,13 @@ const offset = new V()
 const normal = new V()
 
 export class Track {
-  constructor(index = 0, course = courses[index], trackDifficulty = 0) {
+  constructor(index = 0, course = courses[index], trackDifficulty = 0, trackWidth = TRACK_WIDTH.normal) {
     this.index = index
     this.course = course
     this.trackDifficulty = trackDifficulty
     this.level = trackLevels[trackDifficulty]
+    this.trackWidth = trackWidth
+    this.widthScale = trackWidth / TRACK_WIDTH.normal
     this.theme = courseTheme(course, index)
     const line = centerLine(this.course)
     this.residues = line.residues
@@ -205,7 +210,7 @@ export class Track {
       const d = i * this.step
       let tube = 0, arrow = 0
       let width = LOOP_SCALE * (8.6 - 2.25 * smooth(48, 96, Math.min(d, this.length - d)))
-      f.radius = RADIUS
+      f.radius = RADIUS * this.widthScale
       f.inside = false
       for (const h of this.helices) {
         if (d < h.start - h.enter || d > h.end + h.exit) continue
@@ -226,7 +231,7 @@ export class Track {
       const signed = f.inside ? -tube : tube
       f.curvature = signed / f.radius
       f.lift = signed * f.radius
-      f.width = width * this.level.width
+      f.width = width * this.level.width * this.widthScale
       f.offset = f.pinch = 0
       f.arrow = arrow
     })
@@ -386,7 +391,7 @@ function shapeRoad(track) {
     f.rise = f.rise * Math.cos(angle) + f.bend * Math.sin(angle)
     f.bend = side
     f.width *= 1 - 0.34 * f.pinch
-    f.span = f.width + (Math.PI * f.radius - f.width) * f.tube
+    f.span = f.width * (1 - f.tube) + Math.PI * f.radius * f.tube
     // The amber guides spread from a half-cylinder to the full open road.
     // Beyond them the pavement can run out as it unrolls.
     f.exitSpan = track.trackDifficulty ? f.span - exitLimit(Math.PI * f.radius) * f.tube : f.span
@@ -449,12 +454,23 @@ function markCrests(track) {
     f.airArrow = { direction: Math.abs(turn) < 0.095 ? 0 : Math.sign(turn), range: Math.min(84, d - lastSign + 5) }
     lastSign = d
   }
-  // Lead into each rail and taper it away before the cylinder closes.
+  // Lead into each rail on a blind bend.
   let nextCrest = Infinity
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i], d = i * step
     if (f.blind) nextCrest = d
-    f.guard = Math.max(f.guard, smooth(28, 14, nextCrest - d)) * smooth(0.95, 0.6, f.tube)
+    f.guard = Math.max(f.guard, smooth(28, 14, nextCrest - d))
+  }
+  // Keep the approaches and the entire unrolling road open. A rail just
+  // beyond an exit would pull an overhanging kart back onto the ribbon.
+  // The curb mesh and collision check both use this same tapered mask.
+  for (const h of track.helices) {
+    const from = h.start - h.enter - 12, to = h.end + h.exit + 24
+    const first = Math.max(0, Math.ceil((from - 12) / step))
+    for (let i = first; i < frames.length && i * step < to + 12; i++) {
+      const d = i * step
+      frames[i].guard *= smooth(0, 12, Math.max(from - d, d - to))
+    }
   }
 }
 

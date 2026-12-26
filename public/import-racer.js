@@ -10,6 +10,7 @@ const percent = value => Math.round(100 * value) + '%'
 export class RacerImporter {
   constructor(menu, submit, solo) {
     this.menu = menu
+    this.speedFactor = 1
     $('racerPrivacy').textContent = solo ? 'Your file and racer stay in this tab.' :
       'Files stay local. The room sees your label, Cα shape, helix/sheet pattern, pose and colors.'
     $('racerLookup').onsubmit = e => {
@@ -214,12 +215,19 @@ export class RacerImporter {
     $('racerCounts').textContent = 'α-Helix ' + p.helix + '  ·  β-Sheet ' + p.sheet + '  ·  Loop ' + loop
     const parts = $('racerMix').children
     for (const [i, n] of [p.helix, p.sheet, loop].entries()) parts[i].style.flex = n
+    this.updateSpeed()
     const engine = jets[this.picked.jet]
-    $('racerSpeed').textContent = (p.top * engine.speed * 3.6).toFixed(1) + ' km/h'
-    $('racerAccel').textContent = (p.launch * engine.acceleration).toFixed(1) + ' m/s²'
     $('racerHandling').textContent = percent(p.handling * engine.handling)
     $('racerMass').textContent = percent(p.mass)
     const source = p.inferred ? 'Sections estimated from shape' : 'File annotations'
     $('racerSource').textContent = engine.name + ' jets' + (this.data ? ' · ' + source : '')
+  }
+
+  updateSpeed(factor = this.speedFactor) {
+    this.speedFactor = factor
+    if (!this.active || !this.draft) return
+    const engine = jets[this.picked.jet]
+    $('racerSpeed').textContent = (this.draft.top * engine.speed * factor * 3.6).toFixed(1) + ' km/h'
+    $('racerAccel').textContent = (this.draft.launch * engine.acceleration * factor).toFixed(1) + ' m/s²'
   }
 }

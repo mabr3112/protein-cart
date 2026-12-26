@@ -2,14 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Track, trackLevels } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
-import { AIR_TIME, drive, KEY, Race, STEP } from '../public/race.js'
+import { AIR_TIME, drive, JUMP_HEIGHT, KEY, Race, STEP } from '../public/race.js'
 
 const roads = trackLevels.map((_, level) => new Track(0, undefined, level))
 const player = { id: 1, car: 0, jet: 0, buffer: 0 }
 
 test('All levels use the former Hard banking, with Medium and Hard 5% narrower than Easy', () => {
   const [easy] = roads
-  assert.equal(easy.level.width, 1.05)
+  assert.equal(easy.level.width, 1.05 * 1.1)
   assert.ok(easy.frames.some(f => Math.abs(f.bank) > 0.65))
   for (const [level, track] of roads.entries()) {
     assert.equal(track.length, easy.length)
@@ -19,6 +19,28 @@ test('All levels use the former Hard banking, with Medium and Hard 5% narrower t
       if (f.tube === 1) assert.ok(Math.abs(f.span - base.span) < 1e-8)
       assert.equal(f.bank, base.bank)
       assert.equal(f.heading, base.heading)
+    }
+  }
+})
+
+test('The developer width scales each surface once without changing the route or pad angles', () => {
+  const base = roads[2]
+  for (const width of [75, 125]) {
+    const factor = width / 100
+    const track = new Track(0, undefined, 2, width)
+    assert.equal(track.length, base.length)
+    for (const [i, f] of track.frames.entries()) {
+      const standard = base.frames[i]
+      assert.ok(Math.abs(f.span - standard.span * factor) < 1e-8)
+      assert.ok(Math.abs(f.exitSpan - standard.exitSpan * factor) < 1e-8)
+      assert.equal(f.heading, standard.heading)
+    }
+    for (const [i, h] of track.helices.entries()) {
+      const original = base.helices[i]
+      for (const [j, pad] of h.pads.entries()) {
+        assert.ok(Math.abs(pad.x / h.radius - original.pads[j].x / original.radius) < 1e-8)
+        assert.ok(Math.abs(pad.halfWidth - original.pads[j].halfWidth * factor) < 1e-8)
+      }
     }
   }
 })
@@ -40,16 +62,24 @@ test('A far-side warning never resets a kart still on either kind of cylinder', 
   }
 })
 
-test('On an unguarded exit, drive past the curb before falling or steer back during the opening', () => {
-  for (const level of [1, 2]) {
-    const track = new Track(0, undefined, level)
-    for (const f of track.frames) f.guard = 0
+test('Helix approaches and exits are unguarded even on crests', () => {
+  for (const track of roads) for (const h of track.helices) {
+    for (let d = h.start - h.enter - 8; d <= h.end + h.exit + 20; d++) assert.equal(track.sample(d, 'guard'), 0)
+  }
+})
+
+test('Drive past the exit curb before falling or steer back during the opening', () => {
+  for (const track of roads) {
     for (const helix of track.helices.slice(0, 2)) {
       for (const side of [-1, 1]) {
         for (const recover of [false, true]) {
           const [p] = new Race(track, [player]).racers
-          const steer = side > 0 ? KEY.LEFT : KEY.RIGHT
-          Object.assign(p, { d: helix.end - 0.25, v: 50, keys: KEY.GAS | (recover ? steer : 0),
+          const inward = side > 0 ? KEY.LEFT : KEY.RIGHT
+          const outward = side > 0 ? KEY.RIGHT : KEY.LEFT
+          // Easy feeds the whole cylinder into the road. Steering out still
+          // takes you off it. On Medium and Hard, coasting is enough.
+          const steer = recover ? inward : track.trackDifficulty ? 0 : outward
+          Object.assign(p, { d: helix.end - 0.25, v: 50, keys: KEY.GAS | steer,
             x: side * 0.9 * Math.PI * helix.radius })
           let crossed = false
           for (let i = 0; i < 60 && !p.fall && p.d < helix.end + helix.exit + 3; i++) {
@@ -86,7 +116,7 @@ test('Proline clearance rises at each level and the wall removes 66 percent of s
     for (const [height, blocked] of [[0, true], [2, track.trackDifficulty > 0], [2.4, track.trackDifficulty > 1], [3.25, false]]) {
       const race = new Race(track, [player])
       const [p] = race.racers
-      const jump = AIR_TIME / 2 * (1 - Math.sqrt(1 - height / 3.25))
+      const jump = AIR_TIME / 2 * (1 - Math.sqrt(1 - height / JUMP_HEIGHT))
       Object.assign(p, { x: wall.x, d: wall.d, v: 50, jump })
       race.collect(p, p.d - 0.1)
       assert.equal(p.hop > 0, blocked)

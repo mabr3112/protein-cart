@@ -53,20 +53,20 @@
 #cupTracks li p{grid-column:3/-1;font-size:clamp(14px,1.8vh,17px);margin:0;color:#d4dfeb;line-height:1.2;text-shadow:var(--shade)}
 .proteinCaption strong{color:var(--gold)}
 .proteinCaption strong:after{content:' · ';color:var(--aqua)}
-#flyProtein,#waitProtein{position:absolute;font:700 clamp(15px,min(1.48vw,2.4vh),32px)/1.22 Barlow,sans-serif;
+#flyProtein,#waitProtein{font:700 clamp(15px,min(1.48vw,2.4vh),32px)/1.22 Barlow,sans-serif;
   color:#e4eefa;text-shadow:var(--shade);padding:.58em .96em .7em;border-left:3px solid var(--aqua);
   background:linear-gradient(110deg,#06132af2,#07142bce 76%,#08142991)}
-#flyProtein{top:9vh;left:5vw;width:min(42vw,25em)}
+#flyProtein{position:absolute;top:9vh;left:5vw;width:min(42vw,25em)}
 #flyProtein strong{display:block;font:900 1.45em/1.04 Alegreya,Georgia,serif;margin-bottom:.17em}
 #flyProtein strong:after{content:none}
-#waitProtein{bottom:calc(3.8vh + 4.3em);left:50%;transform:translateX(-50%);width:min(48vw,34em);
+#waitProtein{width:min(48vw,34em);
   font-size:clamp(14px,min(1.38vw,2.17vh),26px);border-inline:2px solid #79eadd9e;text-align:center;text-wrap:pretty;
   background:linear-gradient(90deg,#08142bd9,#07132bf5,#08142bd9)}
 #results #resultCourse:has(+ #resultProtein:not([hidden])){margin-bottom:.28em}
 #resultProtein{color:#d8e6f4;font-size:clamp(13px,min(4cqw,2vh),18px);line-height:1.2;text-wrap:balance;margin:0 auto .65em;max-width:44em}
 @media (max-aspect-ratio:1/1){
   #flyProtein{top:13vh;left:6vw;width:88vw;max-width:28em}
-  #waitProtein{width:min(88vw,30em);bottom:calc(15% + 4.2em)}
+  #waitProtein{width:min(88vw,30em)}
 }
 @media (max-width:740px) and (min-height:500px),(max-width:534px){
   #cupPicker .cupHeading{flex-wrap:wrap;gap:5px}
@@ -76,7 +76,7 @@
 @media (max-height:499px){
   #flyProtein,#waitProtein{font-size:clamp(12px,3.55vh,16px);padding:.32em .6em .4em}
   #flyProtein{width:min(53vw,30em)}
-  #waitProtein{width:min(56vw,34em);bottom:calc(4vh + 4em)}
+  #waitProtein{width:min(56vw,34em)}
   #resultProtein{font-size:12px;margin-bottom:.38em}
   #cupSets{font-size:13px;padding:2px}
   #cupSets button{padding:.32em .54em}
@@ -368,6 +368,31 @@
    dialog lets the same model turn, without starting a second renderer. */
 #inspectRivals{gap:.43em;font-size:var(--label);text-transform:uppercase;letter-spacing:.045em;white-space:nowrap;color:var(--mist)}
 #inspectRivals svg{color:var(--aqua)}
+@media (max-width:1180px){
+  #settings .cpu :is(label,#inspectRivals){font-size:clamp(10px,1vw,12px);letter-spacing:0;gap:.23em}
+  #settings .cpu select{font-size:clamp(11px,1.15vw,14px)}
+}
+@media (max-width:760px) and (orientation:landscape),(max-width:400px) {
+  #settings .cpu{column-gap:4px}
+  #settings .cpu #inspectRivals svg{display:none}
+  #settings .cpu select{padding-inline:.1em}
+  #widthTuning{gap:.45em;font-size:11px}
+}
+@media (max-height:455px) and (orientation:landscape),(max-aspect-ratio:1/1) and (max-height:910px){
+  #roomPanel:has(#widthTuning:not([hidden])){padding-block:5px;gap:2px}
+  #widthTuning{border:0;margin:0;padding:0}
+  #widthTuning #resetWidth{padding-block:0}
+}
+@media (max-height:380px) and (orientation:landscape){
+  /* Give the start button room on short touchscreens. */
+  body.touch #lobby{--foot:26px}
+  body.touch #briefing{grid-template-rows:1fr}
+  body.touch #briefing .driving{display:none}
+  #roomPanel:has(#widthTuning:not([hidden])){padding-inline:7px}
+  #settings .cpu{column-gap:2px}
+  #settings .cpu :is(label,#inspectRivals){font-size:9px}
+  #roomPanel #settings,.cpu{row-gap:2px}
+}
 body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
 #dialog:has(#rivalView:not([hidden])){
   width:min(94vw,1190px);height:min(88dvh,780px);padding:0;

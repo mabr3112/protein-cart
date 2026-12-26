@@ -1,4 +1,5 @@
 import { Music } from './music.js'
+import { rocketBuffer } from './rocket.js'
 import { DEFAULT_RACE_MIX } from './scores/index.js'
 
 const fx = {
@@ -25,36 +26,6 @@ const busGain = (name, value) => (name === 'boost' ? 0.5 : 1) * value / 100
 const pickups = new Set(['oxygen', 'sugar', 'atp', 'pad', 'lipid', 'lipidPickup', 'box', 'shield', 'heme', 'iptg', 'super'])
 const signals = new Set(['select', 'click', 'go', 'count', 'finish'])
 
-// Low combustion rumble and turbulent exhaust with a little stereo spread.
-// Bake a crossfaded loop once. Each ignition only needs one source and filter.
-function rocketLoop(ctx) {
-  const rate = ctx.sampleRate
-  const length = Math.round(1.65 * rate), fade = Math.round(0.08 * rate)
-  const buffer = ctx.createBuffer(2, length, rate)
-  const left = buffer.getChannelData(0), right = buffer.getChannelData(1)
-  let low = 0, mid = 0, flutter = 0
-  const noise = () => Math.random() * 2 - 1
-  const cutoff = hz => 1 - Math.exp(-2 * Math.PI * hz / rate)
-  const rumble = cutoff(104), hiss = cutoff(600), pulse = cutoff(26)
-  let phase = 0
-  for (let i = 0; i < length + fade; i++) {
-    const raw = noise()
-    low += (raw - low) * rumble
-    mid += (raw - mid) * hiss
-    flutter += (noise() - flutter) * pulse
-    // Let the turbine wobble just below 60 Hz at cruising playback rate.
-    // The second harmonic carries the throb through smaller speakers.
-    phase += 2 * Math.PI * (49 + 8 * Math.sin(17 * i / rate) + 71 * flutter) / rate
-    const bass = 0.42 * Math.sin(phase) + 0.18 * Math.sin(2 * phase)
-    const grit = Math.tanh((low * 7.1 + mid * 1.1 + raw * 0.09) * (1 + flutter * 7) + bass) * 0.89
-    const sample = i % length
-    const mix = i >= length ? 1 - sample / fade : 1
-    left[sample] += mix * (grit * 0.91 + noise() * 0.09 - left[sample])
-    right[sample] += mix * (grit * 0.91 + noise() * 0.09 - right[sample])
-  }
-  return buffer
-}
-
 export class Sound {
   constructor(enabled) {
     this.enabled = enabled
@@ -63,16 +34,19 @@ export class Sound {
     this.levels = Object.fromEntries(Object.keys(channels).map(name => [name, DEFAULT_VOLUME]))
     this.buses = {}
     this.scene = 'lobby'
+    this.launch = 0
+    this.pausedAt = null
     this.raceMix = DEFAULT_RACE_MIX
   }
 
   unlock() {
     if (!this.enabled || !window.AudioContext) return
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
+      if (this.pausedAt === null && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
       return
     }
     const ctx = this.ctx = new AudioContext()
+    if (this.pausedAt !== null) ctx.suspend().catch(() => {})
     this.master = ctx.createGain()
     this.master.gain.value = 0.34
     this.master.connect(ctx.destination)
@@ -88,7 +62,7 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const raw = this.noise.getChannelData(0)
     for (let i = 0; i < raw.length; i++) raw[i] = Math.random() * 2 - 1
-    this.roar = rocketLoop(ctx)
+    this.rockets = []
     this.turbine = ctx.createOscillator()
     this.turbine.type = 'triangle'
     this.hum = ctx.createGain()
@@ -119,80 +93,72 @@ export class Sound {
     if (this.scene === 'race') this.startMusic()
   }
 
+  // Freeze scheduled notes and the engine together. Keep the score position
+  // for players who change arrangements or enable audio during the pause.
+  setPaused(paused) {
+    if (paused === (this.pausedAt !== null)) return
+    const now = performance.now() / 1000
+    if (paused) {
+      this.pausedAt = now
+      this.ctx?.suspend().catch(() => {})
+    } else {
+      this.launch += now - this.pausedAt
+      this.pausedAt = null
+      this.ctx?.resume().then(() => this.sequence()).catch(() => {})
+    }
+  }
+
   // A new mix and a late audio unlock both join the current race clock.
-  startMusic(elapsed = this.scene === 'lobby' ? 0 : performance.now() / 1000 - this.launch) {
+  startMusic(elapsed = this.scene === 'lobby' ? 0 : (this.pausedAt ?? performance.now() / 1000) - this.launch) {
     if (!this.music) return
     this.music.start(this.scene, elapsed, this.theme, this.raceMix)
     this.sequence()
   }
 
-  engine(speed, power) {
+  engine(speed, power, jet) {
     if (!this.ctx) return
+    // Prepare the selected engine during the countdown, before launch.
+    if (jet !== undefined) this.rockets[jet] ??= rocketBuffer(this.ctx, jet)
     const t = this.ctx.currentTime
     this.hum.gain.setTargetAtTime(speed > 0 ? 0.056 + speed * 0.0004 : 0, t, 0.09)
     this.turbine.frequency.setTargetAtTime(55 + speed * 1.8 + power * 28, t, 0.065)
-    if (power && !this.burn) this.ignite(t, power)
-    else if (power && power !== this.burn.power) {
-      // Pads, a launch and manual boost can overlap. Change the burn
-      // without layering a second loop or firing the igniter every frame.
-      const { air, level } = this.burn
-      level.gain.cancelScheduledValues(t)
-      air.frequency.cancelScheduledValues(t)
-      level.gain.setTargetAtTime(0.18 + 0.52 * power, t, 0.06)
-      air.frequency.setTargetAtTime(1250 + 2300 * power, t, 0.07)
-      this.burn.power = power
-    } else if (!power && this.burn) {
-      const { source, level, air } = this.burn
-      level.gain.cancelScheduledValues(t)
-      air.frequency.cancelScheduledValues(t)
-      source.playbackRate.cancelScheduledValues(t)
-      level.gain.setTargetAtTime(0, t, 0.075)
-      air.frequency.setTargetAtTime(280, t, 0.085)
-      source.playbackRate.setTargetAtTime(0.48, t, 0.085)
+    // A spectator can switch directly between two boosting karts.
+    if (this.burn && (!power || jet !== this.burn.jet)) {
+      const { source, level } = this.burn
+      level.gain.setTargetAtTime(0, t, 0.071)
+      source.playbackRate.setTargetAtTime(0.43, t, 0.096)
       source.stop(t + 0.45)
       this.burn = null
     }
-  }
-
-  ignite(t, power) {
+    if (!power || power === this.burn?.power) return
+    const volume = 0.28 + 0.58 * power
+    const rate = 0.87 + 0.18 * power
+    if (this.burn) {
+      // Overlapping pads, drift and manual boost share one burner.
+      const { source, level } = this.burn
+      level.gain.setTargetAtTime(volume, t, 0.05)
+      source.playbackRate.setTargetAtTime(rate, t, 0.06)
+      this.burn.power = power
+      return
+    }
     const source = this.ctx.createBufferSource()
     const level = this.ctx.createGain()
-    const air = this.ctx.createBiquadFilter()
-    source.buffer = this.roar
+    const { buffer, loopStart } = this.rockets[jet]
+    source.buffer = buffer
+    source.loopStart = loopStart
     source.loop = true
-    source.playbackRate.setValueAtTime(0.67, t)
-    source.playbackRate.exponentialRampToValueAtTime(1.12 + power * 0.6, t + 0.095)
-    source.playbackRate.setTargetAtTime(1.17, t + 0.095, 0.16)
-    air.Q.value = 0.38
-    air.frequency.setValueAtTime(650, t)
-    air.frequency.exponentialRampToValueAtTime(2200 + 5200 * power, t + 0.075)
-    air.frequency.setTargetAtTime(1250 + 2300 * power, t + 0.075, 0.13)
-    level.gain.setValueAtTime(0, t)
-    level.gain.setTargetAtTime(0.35 + 1.12 * power, t, 0.006)
-    level.gain.setTargetAtTime(0.18 + 0.52 * power, t + 0.044, 0.105)
-    source.connect(air).connect(level).connect(this.buses.boost)
+    source.playbackRate.value = rate
+    level.gain.value = volume
+    source.connect(level).connect(this.buses.boost)
     source.start(t)
-    this.burn = { source, level, air, power }
-
-    // A pressure thump under the exhaust makes the quality of the
-    // launch audible even on small speakers. Use the rocket mixer bus.
-    const thump = this.ctx.createOscillator()
-    const envelope = this.ctx.createGain()
-    thump.frequency.setValueAtTime(116 + 64 * power, t)
-    thump.frequency.exponentialRampToValueAtTime(46, t + 0.12)
-    envelope.gain.setValueAtTime(0, t)
-    envelope.gain.linearRampToValueAtTime(0.52 * power, t + 0.008)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.17 + 0.37 * power)
-    thump.connect(envelope).connect(this.buses.boost)
-    thump.start(t)
-    thump.stop(t + 0.56)
+    this.burn = { source, level, power, jet }
   }
 
   mode(scene, elapsed = 0, theme) {
     if (this.scene === scene && this.theme === theme) return
     this.scene = scene
     this.theme = theme
-    this.launch = performance.now() / 1000 - elapsed
+    this.launch = (this.pausedAt ?? performance.now() / 1000) - elapsed
     this.startMusic(elapsed)
     if (scene !== 'race') this.engine(0, 0)
   }
@@ -218,7 +184,7 @@ export class Sound {
   }
 
   play(event) {
-    if (!this.ctx || !this.enabled || !fx[event]) return
+    if (!this.ctx || !this.enabled || this.pausedAt !== null || !fx[event]) return
     const t = this.ctx.currentTime
     const bus = event === 'burst' || event === 'drift' ? this.buses.boost :
       pickups.has(event) ? this.buses.pickups : signals.has(event) ? this.buses.interface : this.buses.action
@@ -271,7 +237,7 @@ export class Sound {
 
   sequence() {
     const ctx = this.ctx
-    if (!this.enabled || !this.levels.music || ctx.state !== 'running' || document.hidden) return
+    if (!this.enabled || this.pausedAt !== null || !this.levels.music || ctx.state !== 'running' || document.hidden) return
     this.music.schedule()
   }
 }

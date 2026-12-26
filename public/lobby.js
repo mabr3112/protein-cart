@@ -1,6 +1,6 @@
-import { buffers, cars, difficulties, jets } from './race.js'
+import { buffers, cars, difficulties, jets, raceSpeeds } from './race.js'
 import { cupInfo, randomCup } from './circuits.js'
-import { trackLevels } from './track.js'
+import { trackLevels, TRACK_WIDTH } from './track.js'
 import { getTheme } from './themes.js'
 import { moleculeIcon } from './chemistry.js'
 import { racerModel } from './rivals.js'
@@ -17,7 +17,7 @@ function meter(name, text, amount) {
   $(name + 'Bar').style.width = Math.min(100, 100 * amount) + '%'
 }
 
-export function showEquipment(picked) {
+export function showEquipment(picked, speedFactor = 1) {
   const car = racerModel(picked), jet = jets[picked.jet], buffer = buffers[picked.buffer]
   $('model').textContent = car.id
   $('model').title = car.id + ' · ' + car.residues + ' residues · ' + Math.round(100 * car.mass) + '% mass'
@@ -27,9 +27,9 @@ export function showEquipment(picked) {
   const speed = (car.top * jet.speed - slowest) / (fastest - slowest)
   const accel = car.launch * jet.acceleration
   const handling = jet.handling * car.handling
-  meter('speed', picked.protein ? (car.top * jet.speed * 3.6).toFixed(1) + ' km/h' :
+  meter('speed', picked.protein ? (car.top * jet.speed * speedFactor * 3.6).toFixed(1) + ' km/h' :
     'kcat ' + Number(car.kcat.toPrecision(3)) + ' s⁻¹', 0.4 + 0.6 * speed)
-  meter('accel', picked.protein ? accel.toFixed(1) + ' m/s²' :
+  meter('accel', picked.protein ? (accel * speedFactor).toFixed(1) + ' m/s²' :
     'KM ' + Number(car.km.toPrecision(3)) + ' µM', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
   $('jetName').textContent = jet.name
   $('chooseJet').title = jet.name + (jet.acceleration > 1 ? ' · +' + Math.round(100 * (jet.acceleration - 1)) + '% acceleration' : '')
@@ -41,7 +41,9 @@ export function showEquipment(picked) {
   meter('handling', Math.round(100 * handling) + '%', handling / (1.12 * Math.max(...jets.map(j => j.handling))))
   for (const id of ['chooseBuffer', 'flask']) $(id).setAttribute('aria-label', 'Change buffer · ' + buffer.name)
   $('bufferStats').style.setProperty('--tint', buffer.color)
-  meter('strength', '+' + buffer.strength + ' m/s', buffer.strength / Math.max(...buffers.map(b => b.strength)))
+  const thrust = '+' + Number((buffer.strength * speedFactor).toFixed(1)) + ' m/s'
+  meter('strength', thrust, buffer.strength / Math.max(...buffers.map(b => b.strength)))
+  $('bufferEffect').textContent = thrust + ' for ' + buffer.duration + ' s · ' + buffer.bars + ' bars'
   meter('duration', buffer.duration + ' s', buffer.duration / Math.max(...buffers.map(b => b.duration)))
   meter('capacity', buffer.bars + ' bars', buffer.bars / Math.max(...buffers.map(b => b.bars)))
   $('bufferIcon').style.color = $('flask').style.color = buffer.color
@@ -52,7 +54,6 @@ export function showEquipment(picked) {
     $('bufferPH').textContent = 'pH ' + buffer.ph
     $('bufferNote').textContent = buffer.note
     $('bufferTip').textContent = buffer.tip
-    $('bufferEffect').textContent = '+' + buffer.strength + ' m/s for ' + buffer.duration + ' s · ' + buffer.bars + ' bars'
     // Both flask sizes use this gradient. Update its stops directly so the
     // previous liquid can't linger while the button's color transitions.
     for (const stop of $('liquid').children) stop.setAttribute('stop-color', buffer.color)
@@ -78,6 +79,16 @@ export class Lobby {
     $('difficulty').onchange = () => send('setup', { difficulty: Number($('difficulty').value) })
     $('trackDifficulty').replaceChildren(...trackLevels.map((d, i) => new Option(d.name, i)))
     $('trackDifficulty').onchange = () => send('setup', { trackDifficulty: Number($('trackDifficulty').value) })
+    $('raceSpeed').replaceChildren(...raceSpeeds.map(({ name }, i) => new Option(name, i)))
+    $('raceSpeed').onchange = () => send('setup', { raceSpeed: Number($('raceSpeed').value) })
+    const width = $('trackWidth')
+    width.min = TRACK_WIDTH.min
+    width.max = TRACK_WIDTH.max
+    // Let the host scrub the readout without rebuilding every client's track
+    // on every pixel of a drag. Commit the geometry on release.
+    width.oninput = () => { $('widthValue').value = width.value + '%' }
+    width.onchange = () => send('setup', { trackWidth: width.valueAsNumber })
+    $('resetWidth').onclick = () => send('setup', { trackWidth: TRACK_WIDTH.normal })
     $('removeFirst').onclick = () => send('queue', { action: 'remove', index: 0 })
     $('singleMode').onclick = () => {
       if (this.tracks.length > 1) send('queue', { action: 'single' })
@@ -145,6 +156,16 @@ export class Lobby {
     $('difficulty').disabled = !host || !$('bots').selectedIndex
     $('trackDifficulty').value = room.trackDifficulty
     $('trackDifficulty').disabled = !host
+    $('raceSpeed').value = room.raceSpeed
+    $('raceSpeed').disabled = !host
+    $('widthTuning').hidden = !room.development
+    $('resetWidth').hidden = !host
+    $('trackWidth').disabled = !host
+    if (room.trackWidth !== this.width || host !== this.host) {
+      this.width = room.trackWidth
+      $('trackWidth').value = room.trackWidth
+      $('widthValue').value = room.trackWidth + '%'
+    }
     if (this.host === host && this.drawn === this.tracks) return
     this.host = host
     const list = $('trackOrder')

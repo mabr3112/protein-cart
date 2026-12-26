@@ -2,9 +2,10 @@
 .startOption{display:flex;align-items:center;gap:.56em;color:var(--mist);cursor:pointer;margin-top:.66em}
 .startOption input{width:1.12em;height:1.12em;accent-color:var(--gold);cursor:pointer;margin:0;padding:0;color-scheme:dark}
 #itemRack{
-  position:absolute;top:calc(2vh + clamp(54px,7vw,130px) + 1.4em);left:var(--edge);
+  position:absolute;top:calc(var(--glass-top) + var(--glass-height)*.5);
+  right:calc(50% + var(--glass-width)*.5 + 2.1vw);transform:translateY(-50%);
   display:flex;align-items:center;gap:.34em;filter:drop-shadow(0 3px 4px #010416a1);
-  font-size:clamp(14px,min(1.48vw,2.32vh),28px);white-space:nowrap;
+  font-size:clamp(10px,min(1.3vw,2.32vh),26px);white-space:nowrap;
 }
 #activeItem,#nextItem{
   display:flex;align-items:center;gap:.5em;position:relative;
@@ -22,14 +23,13 @@
 #nextItem.empty{background:#0b152d94;box-shadow:none}
 #nextItem.empty svg{display:none}
 #nextItem.empty:before{content:'';width:.55em;height:.55em;transform:rotate(45deg);border:1px solid #c0b9a2aa}
-/* A single brass reel next to the mirror. Leave the driving line free. */
+/* Center the brass reel with the race readouts above the driving line. */
 #itemRoll{
-  position:absolute;display:flex;align-items:center;gap:.56em;z-index:2;
-  left:calc(50% + var(--glass-width)*.5 + 2.2em);top:calc(var(--glass-top) + var(--glass-height)*.5);
-  transform:translateY(-50%);padding:.26em .68em .26em .3em;width:12.3em;
+  position:relative;display:flex;align-items:center;gap:.56em;z-index:2;
+  padding:.26em .68em .26em .3em;width:12.3em;
   background:linear-gradient(112deg,#20546a,#11233efa 40%,#091326f5);
   border:1px solid #ffd088;border-radius:.32em;box-shadow:0 .2em .5em #0007,inset 0 0 0 2px #091427;
-  font-size:clamp(11px,min(1.17vw,2.1vh),24px);white-space:nowrap;animation:rollOut .27s 1.99s forwards;
+  font-size:clamp(12px,min(1.32vw,2.18vh),24px);white-space:nowrap;animation:rollOut .27s 1.99s forwards;
 }
 .rollWindow{
   position:relative;overflow:hidden;flex:none;width:2.86em;height:2.86em;
@@ -52,7 +52,7 @@
   .rollResult{animation:none}
 }
 #race.watching #itemRack kbd,#resources.queued #lipidStock kbd{display:none}
-#effects{position:absolute;left:0;bottom:calc(100% + .26em);display:grid;justify-items:start;gap:.29em}
+#effects{position:absolute;right:0;bottom:calc(100% + .26em);display:grid;justify-items:end;gap:.29em}
 #effectStrip{display:flex;align-items:center;gap:.33em}
 #effectStrip>span,#megaCharge{
   display:flex;align-items:center;gap:.36em;
@@ -66,7 +66,7 @@
 #effectStrip #autoTime{color:var(--gold)}
 #effectStrip #sulfurTime{color:#fff151}
 /* Only the game canvas goes soft. Readouts and controls stay sharp. */
-body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.25px,.19vh,2.6px))}
+body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.875px,.285vh,3.9px))}
 #drift:before{content:'';position:absolute;bottom:0;left:25%;width:2px;height:7px;z-index:1;background:var(--paper)}
 #drift.burst{color:#ff749d;box-shadow:inset 0 0 0 1px #ff719d,0 0 1.2em #ff335870}
 #drift.burst:after{background:linear-gradient(90deg,#ffb51c 25%,#ff407a 25%,#ffbcda)}
@@ -83,7 +83,7 @@ body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.25px,.19vh,2.6px)
 #resources.extra #ammo .on{background:linear-gradient(#fffad0,#ffc155 43%,#c82611)}
 .charge.over #boostCount{color:#a7fff5}
 .charge.over #chargeBar i:after{
-  content:'';position:absolute;inset:auto 0 0;height:var(--extra);background:linear-gradient(90deg,#298492,#adfff0 38%,#46d8fe);
+  content:'';position:absolute;inset:0 auto 0 0;width:var(--extra);background:linear-gradient(180deg,#298492,#adfff0 38%,#46d8fe);
   box-shadow:0 0 .53em #35eee283;
 }
 #touch #dropLipid.boxed{border-color:var(--item);background:radial-gradient(#294965,#07152d);box-shadow:0 0 .6em var(--item)}
@@ -91,41 +91,48 @@ body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.25px,.19vh,2.6px)
 #touch [data-key="64"].ready{border-color:#ffbf65;background:#852412;box-shadow:0 0 .68em #ff864f}
 #notice.danger{color:#ff8c56}
 @media (min-aspect-ratio: 2/1),(max-height:550px) and (orientation:landscape) {
-  #itemRack{top:3.2vh;left:calc(var(--edge) + clamp(72px,11vw,155px));font-size:clamp(10px,2.92vh,16px)}
+  #itemRack{font-size:clamp(9px,min(1.38vw,2.92vh),18px)}
   #activeItem{gap:.3em;padding:.35em .52em .35em .3em}
   #effectStrip>span,#megaCharge{font-size:1em}
-  body.touch #effects{left:50%;transform:translateX(-50%);justify-items:center;bottom:100%;gap:.16em}
-  body.touch #effects:has(#megaCharge:not([hidden])) #effectStrip{position:absolute;bottom:110%}
-  body.touch #race:has(#drift:not([hidden])) #effects{bottom:calc(100% + 28px)}
 }
 @media (max-aspect-ratio:1/1){
-  #itemRoll{left:44%;top:calc(1.5vh + 20px);transform:translate(-50%,-50%);font-size:clamp(9px,2.92vw,12px)}
+  #time{font-size:clamp(11px,3.55vw,18px);padding-inline:.16em}
+  #itemRoll{position:absolute;left:50%;top:calc(1.5vh + 20px);transform:translate(-50%,-50%);font-size:clamp(9px,2.65vw,12px)}
   #itemRack,#map{top:calc(var(--glass-top) + var(--glass-height) + max(64px,2.4vh + 47px))}
-  #itemRack{font-size:clamp(12px,3.35vw,16px)}
+  #itemRack{font-size:clamp(12px,3.35vw,16px);left:6vw;right:auto;transform:none}
   #effectStrip>span,#megaCharge{font-size:1em}
   #activeItem{padding:.32em .48em .32em .24em}
   #effects{gap:.24em}
+  #effectStrip{max-width:46vw;width:max-content;flex-wrap:wrap;justify-content:end}
+  #effectStrip>span{font-size:.86em}
 }
 @media (max-aspect-ratio:1/1) and (max-width:365px) {
-  #time{font-size:.84em}
   .time-controls{gap:3px}
-  #itemRoll{left:calc(var(--edge) + 68px);transform:translateY(-50%);width:11.5em}
-}
-@media (max-aspect-ratio:1/1) and (max-height:740px) {
-  #notice{top:37%}
+  #itemRoll{width:11.5em}
 }
 @media (min-aspect-ratio:1/1) and (max-width:880px) {
-  #itemRoll{font-size:clamp(9px,1.35vw,11px);left:calc(50% + var(--glass-width)*.5 + 15px)}
+  #itemRoll{font-size:clamp(9px,1.35vw,11px)}
   #time{font-size:.93em}
   .time-controls{gap:6px}
 }
 @media (max-width:680px) and (orientation:landscape) {
-  #itemRoll{font-size:9px;left:auto;right:var(--edge);top:calc(3.6vh + 44px);transform:none}
-  #map{top:calc(3.6vh + 79px);width:min(17vw,105px)}
-  #notice{top:32%;font-size:17px}
-  #itemRack{font-size:10px;left:calc(var(--edge) + 72px)}
+  #map{width:min(17vw,105px)}
+  #itemRack{font-size:clamp(9px,1.58vw,10px);right:calc(50% + var(--glass-width)*.5 + 6px)}
   #activeItem svg{width:1.8em;height:1.8em}
   #activeItem kbd,#itemAction{display:none}
+}
+@media (max-height:540px) and (orientation:landscape) {
+  body.touch #effectStrip{position:fixed;top:calc(4vh + 54px);right:var(--edge);flex-direction:column;align-items:end}
+  #race:has(#drift:not([hidden])) #effects{right:64px}
+  #megaCharge{min-width:0}
+  body.touch #megaCharge{font-size:clamp(8px,1.3vw,12px)}
+}
+@media (max-width:530px) and (orientation:landscape) {
+  #activeItem div,#megaCharge svg{display:none}
+  body.touch #resources{font-size:8px}
+  #lipidStock{display:none}
+  #drift{font-size:9px;bottom:40px}
+  #race:has(#drift:not([hidden])) #effects{right:47px}
 }
 @media (max-height:350px) and (orientation:landscape) {
   #effectStrip>span,#megaCharge{font-size:.87em}

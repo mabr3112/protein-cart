@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import WebSocket from 'ws'
 import { Room } from '../room.js'
+import { ClientRace } from '../public/client-race.js'
 import { interfaces, serve } from '../server.js'
 import { COUNTDOWN, DRIFT_LENGTH, FLYOVER, KEY, STEP } from '../public/race.js'
 import { steer } from './pilot.js'
@@ -21,8 +22,36 @@ function fake(room, key, now = 0) {
   return client
 }
 
+test('Only a host can change race speed, and only development rooms accept a width', () => {
+  for (const development of [false, true]) {
+    const room = new Room('test', { development })
+    const host = fake(room), guest = fake(room)
+    const road = room.track
+    guest.action('ready', { ready: true })
+    guest.action('setup', { raceSpeed: 2, trackWidth: 75 })
+    for (const [raceSpeed, trackWidth] of [[-1, 74], [3, 126], [1.5, 85.5], ['0', '120']]) {
+      host.action('setup', { raceSpeed, trackWidth })
+    }
+    assert.equal(room.raceSpeed, 1)
+    assert.equal(room.trackWidth, 100)
+    assert.ok(guest.player.ready)
+    host.action('setup', { raceSpeed: 0 })
+    assert.equal(guest.received.room.raceSpeed, 0)
+    assert.equal(room.track, road)
+    assert.ok(!guest.player.ready)
+    guest.action('ready', { ready: true })
+    host.action('setup', { trackWidth: 75 })
+    assert.equal(guest.player.ready, !development)
+    assert.equal(guest.received.room.trackWidth, development ? 75 : 100)
+    assert.equal(room.track.trackWidth, development ? 75 : 100)
+    host.action('setup', { course: 1, trackWidth: 125 })
+    assert.equal(room.track.trackWidth, development ? 125 : 100)
+    assert.equal(room.track.course, courses[1])
+  }
+})
+
 test('Random Cup commits four valid tracks together, and only the host can replace them', () => {
-  const room = new Room('test')
+  const room = new Room('test', { development: true })
   const host = fake(room), guest = fake(room)
   const title = { send(msg) { this[msg.type] = msg } }
   room.handle(title, { type: 'hello' }, 0)
@@ -45,7 +74,7 @@ test('Random Cup commits four valid tracks together, and only the host can repla
   assert.deepEqual(guest.received.playlist.tracks, room.queue)
   assert.ok(!JSON.stringify(room.state()).includes('"ca"'))
   delete guest.received.playlist
-  host.action('setup', { trackDifficulty: 2, bots: 0 })
+  host.action('setup', { trackDifficulty: 2, bots: 0, trackWidth: 115, raceSpeed: 2 })
   assert.equal(guest.received.playlist, undefined)
   assert.equal(room.cup, 'random')
   room.disconnect(guest, 500)
@@ -58,6 +87,8 @@ test('Random Cup commits four valid tracks together, and only the host can repla
     assert.equal(room.leg, leg)
     assert.equal(room.track.course, track)
     assert.equal(room.track.trackDifficulty, 2)
+    assert.equal(room.track.trackWidth, 115)
+    assert.ok(room.race.racers.every(p => p.speedFactor === 1.3))
     assert.equal(back.received.course.course.theme, track.theme)
     room.race.time = room.race.endAt = 120
     for (const [i, p] of room.race.racers.entries()) p.finish = 110 + i
@@ -68,6 +99,8 @@ test('Random Cup commits four valid tracks together, and only the host can repla
   }
   assert.equal(room.phase, 'lobby')
   assert.equal(room.cup, 'random')
+  assert.equal(room.track.trackWidth, 115)
+  assert.equal(room.raceSpeed, 2)
   assert.equal(room.track.course, room.queue[0])
   host.action('queue', { action: 'single' })
   assert.equal(room.cup, undefined)
@@ -140,6 +173,66 @@ test('Lost input and the race menu do not cash in a charged drift', () => {
   }
 })
 
+test('Only the host can freeze a heat, including its countdown, controls and client prediction', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  host.action('pause', { paused: true })
+  assert.equal(room.paused, false)
+  guest.action('ready', { ready: true })
+  host.action('start')
+  guest.action('pause', { paused: true })
+  host.action('pause', { paused: 'true' })
+  assert.equal(room.paused, false)
+  const race = room.race
+  const initial = race.time
+  host.action('pause', { paused: true })
+  room.step(1500)
+  assert.equal(race.time, initial)
+  host.action('pause', { paused: false })
+  room.step(1600)
+  assert.equal(race.time, initial + STEP)
+  race.time = 5
+  const driver = race.racers[1]
+  Object.assign(driver, { v: 35, d: 60, pad: 0.4 })
+  guest.action('input', { keys: KEY.GAS | KEY.FIRE | KEY.BOOST })
+  host.action('pause', { paused: true })
+  assert.equal(guest.received.room.paused, true)
+  assert.equal(driver.keys, 0)
+  assert.ok(!driver.fire && !driver.boostTap)
+  const tick = guest.received.tick
+  const late = fake(room)
+  assert.equal(late.received.room.paused, true)
+  assert.deepEqual(late.received.tick, tick)
+  guest.action('pause', { paused: false })
+  late.action('pause', { paused: false })
+  guest.action('input', { keys: KEY.GAS })
+  host.action('pause', { paused: true })
+  for (let i = 0; i < 600; i++) room.step(1700 + i * STEP * 1000)
+  assert.equal(driver.keys, 0)
+  assert.deepEqual(race.snapshot(), tick)
+
+  const view = new ClientRace(room.track, room.state().lineup, guest.player.id)
+  view.receive(tick, 1600)
+  view.animate(1640, 0.04, KEY.GAS)
+  view.setPaused(true, 1650)
+  view.receive(tick, 1650)
+  const focus = view.animate(1700, 0.05, KEY.GAS)
+  assert.equal(focus.d, driver.d)
+  assert.equal(view.time, 5)
+  assert.equal(view.displayTime(11700), 1650)
+  host.action('pause', { paused: false })
+  view.setPaused(false, 11700)
+  assert.equal(view.displayTime(11710), 1660)
+  assert.equal(late.received.room.paused, false)
+  room.step(11710)
+  assert.equal(race.time, 5 + STEP)
+  assert.ok(driver.d > 60 && driver.pad < 0.4)
+  host.action('pause', { paused: true })
+  host.action('leave')
+  assert.equal(guest.received.room.paused, false)
+  assert.equal(room.state().host, guest.player.id)
+})
+
 test('Disconnects preserve the seat for eight seconds and transfer ownership after timeout', () => {
   const room = new Room('test')
   const host = fake(room), guest = fake(room)
@@ -155,12 +248,18 @@ test('Disconnects preserve the seat for eight seconds and transfer ownership aft
   assert.equal(resumed.received.room.phase, 'racing')
   assert.ok(resumed.received.tick)
   assert.ok(!fake(room, key, 5200).player)
-  room.disconnect(resumed, 5200)
+  resumed.action('pause', { paused: true })
+  room.disconnect(resumed, 5100)
+  const back = fake(room, key, 5200)
+  assert.equal(back.received.room.paused, true)
+  room.disconnect(back, 5200)
   room.step(13199)
+  assert.equal(room.paused, true)
   assert.equal(room.seats.length, 2)
   room.step(13200)
   assert.equal(room.seats.length, 1)
   assert.equal(room.state().host, guest.player.id)
+  assert.equal(room.paused, false)
   guest.action('leave')
   assert.equal(room.phase, 'lobby')
   assert.equal(room.race, null)
@@ -286,6 +385,7 @@ test('HTTP assets and two real WebSockets share one authoritative lobby', { time
   send(a, 'join', { name: 'Host' })
   const lobby = await wait(a, 'room', r => r.seats.length === 1)
   assert.equal(lobby.seats[0].name, 'Host')
+  assert.equal(lobby.development, false)
   send(b, 'hello')
   send(b, 'join', { name: 'Guest' })
   await wait(a, 'room', r => r.seats.length === 2)

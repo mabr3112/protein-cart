@@ -59,10 +59,10 @@ test('Contact splits push and overlap by mass once, regardless of join order or 
     const field = [{ id: 1, car: 0, protein: light }, { id: 2, car: 0, protein: heavy }]
     const race = new Race(track, reverse ? field.reverse() : field)
     const [small, large] = [...race.racers].sort((a, b) => a.id - b.id)
-    Object.assign(small, { x: -1.05, boosting: Number(boost === 1) })
-    Object.assign(large, { x: 1.05, boosting: Number(boost === 2) })
+    Object.assign(small, { x: -0.9, boosting: Number(boost === 1) })
+    Object.assign(large, { x: 0.9, boosting: Number(boost === 2) })
     race.bump()
-    close((-small.x - 1.05) / (large.x - 1.05), heavy.mass / light.mass)
+    close((-small.x - 0.9) / (large.x - 0.9), heavy.mass / light.mass)
     assert.ok(small.shove < 0 && large.shove > 0)
     if (!boost) close(-small.shove / large.shove, heavy.mass / light.mass)
     if (boost === 1) assert.ok(large.shove < 18 && large.shove > 12)

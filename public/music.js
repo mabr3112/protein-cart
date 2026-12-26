@@ -39,6 +39,8 @@ const voices = {
   growl:  [0.004, 0.56, 1, -0.38, 0.36, 0.47, 0.087, -0.19, 0.13, 0.075, -0.12, -0.04],
   acid:   [0.003, 0.32, 1, -0.65, 0.52, -0.38, 0.4, -0.32, 0.25, -0.24, 0.19, -0.18, 0.17, -0.15],
   reese:  [0.008, 0.81, 1, -0.56, 0.47, -0.4, 0.29, -0.22, 0.16, -0.19, 0.1, -0.09, 0.08],
+  fm:     [0.003, 0.74, 1, 0.12, 0, 0.04],
+  siren:  [0.125, 0.71, 1, -0.37, 0.55, -0.06, 0.28, 0, 0.14, 0.08],
   stack:  [0.006, 0.71, 1, 0.68, 0.37, 0.25, 0.28, 0.15, 0.09, 0.11, 0.053, 0.047, 0.05],
 }
 
@@ -147,6 +149,25 @@ export class Music {
     } else osc.type = voice
     osc.frequency.value = pitch(midi)
     osc.detune.value = cents
+    // A slightly inharmonic metallic attack that closes down to a growl.
+    // Open the sidebands again on the tail of longer bass notes.
+    if (voice === 'fm') {
+      const mod = this.ctx.createOscillator()
+      const depth = this.ctx.createGain()
+      const hz = pitch(midi)
+      mod.frequency.value = hz * 3.023
+      depth.gain.setValueAtTime(hz * 13, t)
+      depth.gain.exponentialRampToValueAtTime(hz * 0.65, t + length * 0.48)
+      if (ticks >= 3) depth.gain.exponentialRampToValueAtTime(hz * 8, t + length * 0.94)
+      mod.connect(depth).connect(osc.frequency)
+      mod.start(t)
+      mod.stop(t + length)
+    }
+    if (voice === 'siren') {
+      osc.detune.setValueAtTime(cents + 100, t)
+      osc.detune.linearRampToValueAtTime(cents, t + length * 0.67)
+      osc.detune.linearRampToValueAtTime(cents - 12, t + length)
+    }
     // Let the two oscillators beat against each other. A short bend
     // scoops into the lead, while the bass holds its center pitch.
     if (voice === 'stack' || voice === 'reese') {

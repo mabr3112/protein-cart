@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
 import { lobby } from '../public/score.js'
+import { jets } from '../public/race.js'
 import { raceScore } from '../public/scores/index.js'
 import { MENU_THEME, themes } from '../public/themes.js'
 
@@ -43,6 +44,12 @@ try {
   // Observe the actual cue selected by the HUD, including the return to
   // the menu. A running AudioContext alone could be playing the wrong song.
   await page.evaluate(async () => {
+    const { Sound } = await import('./sound.js')
+    const engine = Sound.prototype.engine
+    Sound.prototype.engine = function (...args) {
+      engine.apply(this, args)
+      window.burn = this.burn
+    }
     const { Music } = await import('./music.js')
     const start = Music.prototype.start
     Music.prototype.start = function (...args) {
@@ -80,6 +87,7 @@ try {
     const hold = setInterval(launch, 300)
     try {
       await page.waitForSelector('#chargeBar.active')
+      await page.waitForFunction(jet => window.burn?.jet === jet && window.burn.source.loopStart > 0, i % jets.length)
     } finally {
       clearInterval(hold)
     }
@@ -89,17 +97,23 @@ try {
     const after = i % 2 ? 'original' : 'overdrive'
     assert.equal(await page.evaluate(() => window.cue), raceScore(theme.id, before).title)
     await page.keyboard.press('Escape')
+    await page.waitForFunction(() => window.audio.state === 'suspended')
+    const frozen = room.race.time
     await page.check('#raceMix input[value="' + after + '"]')
     const song = raceScore(theme.id, after)
     assert.equal(await page.evaluate(() => window.cue), song.title)
     assert.equal(await page.textContent('#mixInfo'), song.title + ' · ' + song.bpm + ' BPM')
+    assert.equal(room.race.time, frozen)
     await page.click('#resume')
+    await page.waitForFunction(() => window.audio.state === 'running')
     assert.equal(await page.textContent('#heat'), 'Race ' + (i + 1) + ' / ' + themes.length)
     Object.assign(p, { v: 55, d: room.race.track.length - 0.02, fall: 0, yaw: 0, x: 0 })
     await page.waitForSelector('#results:visible')
     assert.equal(room.points[p.id], i + 1)
     if (room.state().next) await page.waitForFunction(() => document.getElementById('nextRace').textContent.includes('Up next'))
     console.log(theme.name, 'render, both mixes, boost and finish passed')
+    // Fit a different engine to the scripted kart for the next heat.
+    p.jet = (i + 1) % jets.length
     await page.click('#again')
   }
   await page.waitForSelector('#lobby:visible')

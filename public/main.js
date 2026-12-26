@@ -12,7 +12,7 @@ import { checkedCourse } from './course.js'
 import { Menu } from './scenery.js'
 import { World } from './world.js'
 import { ClientRace, Hud } from './client-race.js'
-import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, releaseControls } from './race.js'
+import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeeds, releaseControls } from './race.js'
 import { Results } from './standings.js'
 import { Lobby, showEquipment } from './lobby.js'
 import { RivalView } from './rival-view.js'
@@ -52,7 +52,7 @@ const racer = new RacerImporter(menu, data => {
   if (!online) return racer.shared('Reconnecting. Try again in a moment.')
   send('protein', data)
 }, solo)
-let renderer, socket, room, id, race, hud, world
+let renderer, socket, room, id, race, hud, world, frozenFrame
 let localOnly = false, observer = false
 let page = 'title', online = false, picked = { car: 0, jet: 0, buffer: 0 }
 let token = storage.read('key', true), lastSeries = -1, toastTimer
@@ -80,6 +80,7 @@ function startGraphics() {
 }
 
 function resize() {
+  frozenFrame = null
   // Cap fill rate on high-DPI screens. The DOM HUD stays at native resolution.
   const cap = Math.sqrt(2300000 / (innerWidth * innerHeight))
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, cap) * scale)
@@ -110,10 +111,14 @@ function render(now) {
   const dt = last ? Math.min((now - last) / 1000, 0.2) : 1 / 60
   last = now
   if (page === 'race' && race?.racers.length) {
+    // Keep the final frame on screen until a new snapshot or resize.
+    if (race.paused && frozenFrame === race.racers) return
     const focus = race.animate(now, dt, keys)
     if (!focus) return
-    world.render(renderer, now / 1000, dt, race, focus)
-    hud.draw(focus, now)
+    const time = race.displayTime(now)
+    world.render(renderer, time / 1000, race.paused ? 0 : dt, race, focus)
+    hud.draw(focus, time)
+    frozenFrame = race.paused && world.models.size ? race.racers : null
   } else if (page === 'lobby' || page === 'title') {
     menu.render(renderer, now / 1000, page === 'lobby', anchor)
     if (page === 'lobby' && fold) {
@@ -144,6 +149,8 @@ function navigate(next) {
   else release()
   $('dialog').close()
   page = next
+  if (next !== 'race') sound.setPaused(false)
+  frozenFrame = null
   for (const screen of labels) visible(screen, page === screen)
   visible('tools', page === 'title' || page === 'lobby')
   if (page === 'title' || page === 'lobby') {
@@ -280,10 +287,12 @@ function receive(msg) {
     for (const version of shapes.keys()) if (!active.has(version)) shapes.delete(version)
     updateRoom()
   } else if (msg.type === 'tick' && race) {
-    race.receive(msg, performance.now())
+    const now = performance.now()
+    race.receive(msg, now)
     hud.events(msg.events)
-    world.sparks.emit(msg.events, performance.now() / 1000)
-    world.combat.emit(msg.events, performance.now() / 1000)
+    const time = race.displayTime(now) / 1000
+    world.sparks.emit(msg.events, time)
+    world.combat.emit(msg.events, time)
     if (room.phase === 'results') updateRoom()
   } else if (msg.type === 'full') {
     toast('All eight seats are full.')
@@ -315,8 +324,9 @@ function updateRoom() {
   }
 
   // Hold just the current preview and one WebGL world, even in a long series.
-  if (fold?.track.course !== course || fold.track.trackDifficulty !== room.trackDifficulty) {
-    fold = new Overview(new Track(room.course, course, room.trackDifficulty))
+  if (fold?.track.course !== course || fold.track.trackDifficulty !== room.trackDifficulty ||
+      fold.track.trackWidth !== room.trackWidth) {
+    fold = new Overview(new Track(room.course, course, room.trackDifficulty, room.trackWidth))
     const mix = composition(course)
     $('residueMix').replaceChildren(mix, mix.title)
     describeProtein($('proteinFact'), course)
@@ -335,7 +345,17 @@ function updateRoom() {
     if (room.phase === 'racing') world.lineup(room.lineup, id, $('tags')).catch(graphicsError)
   }
   if (room.phase === 'racing') {
+    const joining = page !== 'race'
     navigate('race')
+    if (room.paused && !race.paused) release()
+    race.setPaused(room.paused, performance.now())
+    sound.setPaused(room.paused)
+    $('race').classList.toggle('paused', room.paused)
+    visible('pauseNotice', room.paused && !host)
+    $('watch').disabled = room.paused
+    $('touch').inert = room.paused
+    if (joining && host && room.paused) modal('gameMenu')
+    if ($('dialog').open && !$('gameMenu').hidden) describeMenu()
     return
   }
   if (room.phase === 'results') {
@@ -389,7 +409,9 @@ function updateRoom() {
 }
 
 function showKart() {
-  showEquipment(picked)
+  const speed = raceSpeeds[room.raceSpeed].factor
+  showEquipment(picked, speed)
+  racer.updateSpeed(speed)
   Array.from($('swatches').children).forEach((el, i) => el.classList.toggle('selected', !picked.protein && i === picked.car))
   if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, undefined, picked.protein).catch(graphicsError)
 }
@@ -485,15 +507,24 @@ function setupLobby() {
   on('watch', () => race?.watchNext())
 }
 
+function describeMenu() {
+  const racing = page === 'race'
+  const host = racing && id === room.host
+  $('menuTitle').textContent = !racing ? 'Settings' : room.paused ? 'Race paused' : 'Race menu'
+  $('menuHint').textContent = !racing ? 'Saved in this browser.' :
+    host ? (solo ? 'Close the menu to resume.' : 'Close the menu to resume for everyone.') :
+    room.paused ? 'Waiting for the host to resume.' : 'The race continues while your menu is open.'
+  $('resume').textContent = !racing ? 'Done' : host ? 'Resume' : 'Close menu'
+  visible('quitRace', racing)
+}
+
 function modal(view) {
   release()
   if (view === 'gameMenu') {
-    const racing = page === 'race'
-    settings.describeMix(sound)
-    $('menuTitle').textContent = racing ? 'Race menu' : 'Settings'
-    $('menuHint').textContent = racing ? 'The race keeps going while this menu is open.' : 'Saved in this browser.'
-    $('resume').textContent = racing ? 'Resume' : 'Done'
-    visible('quitRace', racing)
+    if (page === 'race' && id === room.host) send('pause', { paused: true })
+    // A rejoining host can see the paused menu before the first audio frame.
+    settings.describeMix(sound.raceMix, race?.track.theme.id)
+    describeMenu()
   }
   for (const name of ['guide', 'share', 'gameMenu', 'overview', 'importCourse', 'importRacer', 'cupPicker', 'rivalView']) visible(name, name === view)
   $('dialog').showModal()
@@ -522,6 +553,11 @@ function setupTools() {
     fold.pitch = clamp(fold.pitch + e.movementY * 0.012, -1.5, 1.5)
   }
   on('raceMenu', () => modal('gameMenu'))
+  $('dialog').addEventListener('close', () => {
+    if (page === 'race' && id === room.host && !$('gameMenu').hidden && !$('dialog').open) {
+      send('pause', { paused: false })
+    }
+  })
   for (const btn of ['close', 'gotIt', 'resume']) on(btn, () => $('dialog').close())
   $('dialog').addEventListener('click', e => {
     if (e.target !== $('dialog')) return
@@ -568,6 +604,7 @@ function setupTools() {
 
 const held = new Map()
 function input(source, value) {
+  if (page === 'race' && race.paused) return
   if (value) held.set(source, value)
   else held.delete(source)
   keys = 0
@@ -594,6 +631,7 @@ function setupControls() {
   document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0)
   addEventListener('keydown', e => {
     if ($('dialog').open && settings.capture(e)) return
+    if (e.code === 'Escape' && e.repeat) e.preventDefault()
     const { mapping } = settings
     const racing = page === 'race' && !$('dialog').open
     const drivingAlt = racing && (e.code === 'AltLeft' || e.code === 'AltRight' ||
@@ -626,7 +664,7 @@ function setupControls() {
       if (mapping[e.code] === KEY.LEFT) $('prevCar').click()
       if (mapping[e.code] === KEY.RIGHT) $('nextCar').click()
     }
-    if (page === 'race' && mapping[e.code]) {
+    if (page === 'race' && !race.paused && mapping[e.code]) {
       e.preventDefault()
       if (race.watching) {
         const key = mapping[e.code]
@@ -659,7 +697,7 @@ function setupControls() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       release()
-      sound.engine(0, 0)
+      if (!race?.paused) sound.engine(0, 0)
     }
   })
   setInterval(() => { if (page === 'race' && keys && !race?.watching) send('input', { keys }) }, 180)

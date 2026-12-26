@@ -53,10 +53,10 @@ function drawSlot(id, i) {
   return card
 }
 
-function raceCard(course, i, level) {
+function raceCard(course, i, { trackDifficulty, trackWidth }) {
   const theme = getTheme(course.theme)
   const index = courses.indexOf(course)
-  const track = new Track(index < 0 ? customSlot : index, course, level)
+  const track = new Track(index < 0 ? customSlot : index, course, trackDifficulty, trackWidth)
   const card = backdrop(theme, i)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 195
@@ -132,7 +132,14 @@ export class CupPicker {
 
   update(room, host, tracks) {
     this.host = host
-    this.level = room.trackDifficulty
+    const { trackDifficulty, trackWidth } = room
+    if (this.road?.trackDifficulty !== trackDifficulty || this.road?.trackWidth !== trackWidth) {
+      this.road = { trackDifficulty, trackWidth }
+      for (const preview of this.previews) {
+        const { index, course } = preview.model.track
+        preview.model = new Overview(new Track(index, course, trackDifficulty, trackWidth))
+      }
+    }
     $('cupActions').hidden = !host
     $('singleRace').hidden = this.random || room.total === 1
     const length = Math.min(MAX_PLAYERS, room.seats.length + room.bots)
@@ -184,7 +191,7 @@ export class CupPicker {
     this.selected = tracks
     this.lineup = tracks || []
     $('cupTracks').replaceChildren()
-    this.previews = this.lineup.map((course, i) => raceCard(course, i, this.level))
+    this.previews = this.lineup.map((course, i) => raceCard(course, i, this.road))
     this.status(tracks ? 'Current race order' : '')
   }
 
@@ -193,7 +200,7 @@ export class CupPicker {
     this.showDraw(null)
     if (library) {
       this.lineup = libraryDraw(courses)
-      this.previews = this.lineup.map((course, i) => raceCard(course, i, this.level))
+      this.previews = this.lineup.map((course, i) => raceCard(course, i, this.road))
       return this.status('Offline draw · 4 tracks from the library')
     }
     const worker = this.worker = new Worker('./structure-worker.js', { type: 'module' })
@@ -211,7 +218,7 @@ export class CupPicker {
       if (data.themes) return $('cupTracks').replaceChildren(...data.themes.map(drawSlot))
       if (data.course) {
         try {
-          this.previews.push(raceCard(data.course, this.lineup.length, this.level))
+          this.previews.push(raceCard(data.course, this.lineup.length, this.road))
           this.lineup.push(data.course)
         } catch {
           return fail('Could not build this road. Try another draw.')
@@ -239,7 +246,7 @@ export class CupPicker {
       button.setAttribute('aria-pressed', button.dataset.cup === cup.id)
     }
     $('cupTracks').replaceChildren()
-    this.previews = cup.tracks.map((course, i) => raceCard(course, i, this.level))
+    this.previews = cup.tracks.map((course, i) => raceCard(course, i, this.road))
     $('cupTracks').scrollTop = 0
     this.length()
     $('chooseCup').disabled = false

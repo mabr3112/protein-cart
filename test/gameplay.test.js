@@ -179,22 +179,51 @@ test('Dropped lipids catch one rival across a barrel seam and spare the owner, j
   }
 })
 
-test('Wider loops and sheet flares keep clear sightlines open and leave the helix circumference unchanged', () => {
+test('Race speed scales forward travel and boosts while steering and jump timing stay the same', () => {
+  for (const [speed, factor] of [0.7, 1, 1.3].entries()) {
+    const race = new Race(straight, [player, { ...player, id: 2, bot: true }], Math.random, speed)
+    const [p, bot] = race.racers
+    const normal = newDriver(player, p.x, p.d)
+    assert.equal(topSpeed(p), topSpeed(normal) * factor)
+    assert.equal(bot.speedFactor, factor)
+    for (const keys of [KEY.GAS, KEY.GAS | KEY.RIGHT, KEY.GAS | KEY.LEFT | KEY.DRIFT,
+      KEY.GAS | KEY.BOOST, KEY.GAS | KEY.JUMP, KEY.BRAKE]) {
+      for (const kart of [p, normal]) {
+        kart.x = kart.d = kart.vx = 0
+        if (keys & KEY.DRIFT) kart.v = topSpeed(kart)
+        setKeys(kart, keys)
+        advance(kart, 12)
+      }
+      assert.ok(Math.abs(p.v - normal.v * factor) < 1e-8)
+      assert.ok(Math.abs(p.d - normal.d * factor) < 1e-8)
+      assert.ok(Math.abs(p.yaw - normal.yaw) < 1e-8)
+      assert.equal(p.turn, normal.turn)
+      assert.equal(p.jump, normal.jump)
+      assert.equal(p.boosting, normal.boosting)
+    }
+    const view = new ClientRace(straight, [player], player.id)
+    view.receive(race.snapshot(), 0)
+    assert.equal(topSpeed(view.racers[0]), topSpeed(p))
+  }
+})
+
+test('Loops, sheet flares and both helix radii grow by ten percent', () => {
   const track = new Track(2, { ...straight.course, sheets: [[4, 8]], helices: [[11, 16]] })
   const [start, end] = track.sheets[0]
-  assert.ok(Math.abs(2 * track.sample(150, 'span') - 12.7 * 1.3 * 1.05) < 1e-6)
-  assert.ok(Math.abs(2 * track.sample(start + 14, 'span') - 19.8 * 1.5 * 1.05) < 1e-6)
+  assert.ok(Math.abs(2 * track.sample(150, 'span') - 12.7 * 1.3 * 1.05 * 1.1) < 1e-6)
+  assert.ok(Math.abs(2 * track.sample(start + 14, 'span') - 19.8 * 1.5 * 1.05 * 1.1) < 1e-6)
   assert.ok(2 * track.sample(end - 33, 'span') > 38)
   assert.ok(straight.frames.every(f => !f.guard))
+  for (const h of lyz.helices) assert.equal(h.radius, (h.inside ? 10.8 : 7.6) * 1.1)
   for (const f of track.frames) if (f.tube === 1) assert.equal(f.span, Math.PI * f.radius)
 })
 
-test('A drop into a tunnel gets rails even on a straight imported backbone', () => {
+test('Tunnel approaches on an imported backbone stay open through the lip', () => {
   const track = new Track(2, { ...straight.course, helices: [[3, 7], [11, 16]] })
   const h = track.helices.find(h => h.inside)
   const lip = h.start - h.enter
   assert.equal(track.sample(lip - 80, 'guard'), 0)
-  assert.equal(track.sample(lip, 'guard'), 1)
+  assert.equal(track.sample(lip, 'guard'), 0)
   assert.equal(track.sample(h.start + 10, 'guard'), 0)
   assert.ok(track.frames.every(f => Math.abs(f.rise) < 1e-8))
 })

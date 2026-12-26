@@ -1,4 +1,4 @@
-import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, lateral, launchPower,
+import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, lateral, launchPower,
   LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, rank, setKeys, STEP, unpack } from './race.js'
 import { MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
 import { racerModel } from './rivals.js'
@@ -26,6 +26,26 @@ export class ClientRace {
     this.slicks = []
     this.time = -COUNTDOWN - FLYOVER
     this.endAt = 240
+    this.pausedAt = null
+    this.pausedMs = 0
+  }
+
+  get paused() {
+    return this.pausedAt !== null
+  }
+
+  setPaused(paused, now) {
+    if (paused === this.paused) return
+    if (paused) this.pausedAt = now
+    else {
+      this.pausedMs += now - this.pausedAt
+      this.pausedAt = null
+    }
+  }
+
+  // Particles and scenery use a smooth clock independent of network ticks.
+  displayTime(now) {
+    return (this.pausedAt ?? now) - this.pausedMs
   }
 
   receive(tick, now) {
@@ -37,13 +57,13 @@ export class ClientRace {
       ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged }))
     this.slicks = tick.slicks.map(([d, x]) => ({ kind: 'lipid', d, x }))
     this.racers = tick.racers.map(row => {
-      const current = unpack(row)
+      const current = unpack(row, tick.speedFactor)
       const last = this.racers.find(p => p.id === current.id)
       const error = last ? last.d - current.d : 0
       const dx = last ? lateral(this.track, current.d, current.x, last.x) : 0
       // Start a fall where the kart actually cleared the curb. A delayed
       // packet can otherwise show the old on-road pose dropping through it.
-      const continuous = last && !current.finish && !current.fall && Math.abs(error) < 10 && Math.abs(dx) < 6
+      const continuous = !this.paused && last && !current.finish && !current.fall && Math.abs(error) < 10 && Math.abs(dx) < 6
       if (continuous) {
         current.d += error
         current.x += dx
@@ -68,6 +88,7 @@ export class ClientRace {
   }
 
   animate(now, dt, keys) {
+    if (this.paused) return this.racers.find(p => p.id === this.focus)
     // Limit extrapolation during a stall or when returning from another tab.
     const delta = Math.min(0.1, dt, Math.max(0, 0.18 - (now - this.received) / 1000))
     if (this.time > 0) {
@@ -469,7 +490,8 @@ export class Hud {
         const rock = track.items[i]
         if (rock.d - p.d > Math.max(28, speed * 1.12)) break
         if (rock.kind === 'proline') {
-          warning = rock.d - p.d <= speed * 0.59 ? 'Proline · Jump!' : 'Proline ahead'
+          // A jump at the first prompt still clears even the tallest wall.
+          warning = rock.d - p.d <= speed * AIR_TIME * 0.75 ? 'Proline · Jump!' : 'Proline ahead'
           break
         }
       }
@@ -496,6 +518,6 @@ export class Hud {
       if (driver) dot.style.left = Math.max(0, driver.d / track.length * 100) + '%'
     }
     this.map.draw(racers, p)
-    this.sound.engine(p.v, boostLevel(p))
+    this.sound.engine(p.v, boostLevel(p), p.jet)
   }
 }

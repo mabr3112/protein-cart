@@ -102,7 +102,7 @@ export class Settings {
       input.checked = input.value === sound.raceMix
       input.onchange = () => {
         sound.setRaceMix(input.value)
-        this.describeMix(sound)
+        this.describeMix(sound.raceMix, sound.theme)
         storage.write('raceMix', input.value)
       }
     }
@@ -127,8 +127,8 @@ export class Settings {
     }
   }
 
-  describeMix(sound) {
-    const song = sound.scene === 'race' && raceScore(sound.theme, sound.raceMix)
+  describeMix(mix, theme) {
+    const song = theme && raceScore(theme, mix)
     $('mixInfo').textContent = song ? song.title + ' · ' + song.bpm + ' BPM' : 'Overdrive plays a darker, faster mix.'
   }
 

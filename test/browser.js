@@ -4,12 +4,12 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
-import { BOOST_UNIT, KEY, buffers } from '../public/race.js'
+import { BOOST_UNIT, DRIFT_LENGTH, KEY, buffers } from '../public/race.js'
 import { courses, customSlot } from '../public/circuits.js'
 import { pilot } from './pilot.js'
 
 const flags = new Set(process.argv.slice(2))
-const game = await serve({ port: 0, local: !flags.has('--lan') })
+const game = await serve({ port: 0, local: !flags.has('--lan'), development: true })
 const errors = []
 const wait = async (condition, name, ms = 10000) => {
   const end = performance.now() + ms
@@ -125,6 +125,16 @@ try {
   await guest.tap('#nextCar')
   await host.waitForSelector('#start:disabled')
   assert.equal(await guest.locator('#course').isDisabled(), true)
+  assert.ok(await guest.locator('#raceSpeed').isDisabled())
+  assert.ok(await guest.locator('#trackWidth').isDisabled())
+  await host.selectOption('#raceSpeed', '2')
+  await host.locator('#trackWidth').press('End')
+  await guest.waitForFunction(() => document.getElementById('raceSpeed').value === '2' &&
+    document.getElementById('widthValue').value === '125%')
+  assert.equal(room.track.trackWidth, 125)
+  await host.click('#resetWidth')
+  await host.selectOption('#raceSpeed', '1')
+  await wait(() => room.track.trackWidth === 100 && room.raceSpeed === 1, 'restore Medium and default width')
   await guest.tap('#start')
   await host.waitForSelector('#start:enabled')
   await host.click('#start')
@@ -394,7 +404,13 @@ try {
   room.race.random = Math.random
   Object.assign(shooter, { d: 8, x: 0 })
   Object.assign(racer, { d: 128, x: 0 })
-  await Promise.all([host, guest].map(page => page.waitForSelector('#itemRoll:visible')))
+  await Promise.all([host, guest].map(async page => {
+    const reel = await page.waitForSelector('#itemRoll:visible')
+    assert.ok(await reel.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return Math.abs(box.left + box.width / 2 - innerWidth / 2) < 1
+    }))
+  }))
   assert.equal(await guest.textContent('#itemName'), 'Heme')
   assert.equal(await guest.textContent('#rollName'), 'Heme')
   assert.equal(await host.textContent('#rollName'), 'Shield')
@@ -438,9 +454,11 @@ try {
   assert.equal(racer.driftSide, -1)
   await host.keyboard.up('ArrowRight')
   await wait(() => racer.keys === (held | KEY.LEFT), 'earlier direction restored')
-  // Hold the original turn through the charge. On a slow software renderer
-  // neutral steering can outlast the server's lost-input timeout.
+  // A slow frame can leave a charged HUD on screen after the host has
+  // expired the input. Confirm a fresh held turn and its charge before lifting.
   await host.waitForSelector('#drift.charged:visible')
+  const lastInput = racer.lastInput
+  await wait(() => racer.lastInput > lastInput && racer.drift >= DRIFT_LENGTH, 'drift charged on the host')
   await Promise.all([
     wait(() => racer.mini > 0 && !racer.drift, 'release for mini-boost'),
     host.keyboard.up('AltLeft'),

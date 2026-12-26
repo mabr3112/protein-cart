@@ -70,6 +70,22 @@ test('Changing the local mix follows the race clock and leaves other cues alone'
   assert.equal(starts.length, 3)
 })
 
+test('A late spectator can change mixes during a pause without losing the race clock', () => {
+  const sound = new Sound(false)
+  const times = []
+  sound.music = { start: (scene, elapsed) => times.push(elapsed) }
+  sound.setPaused(true)
+  sound.pausedAt -= 10
+  sound.mode('race', 35, 'caldera-of-bells')
+  sound.setPaused(true)
+  sound.setRaceMix('original')
+  assert.equal(times.length, 2)
+  assert.ok(times.every(time => Math.abs(time - 35) < 0.001))
+  sound.setPaused(false)
+  sound.setRaceMix('overdrive')
+  assert.ok(times[2] >= 35 && times[2] < 36)
+})
+
 test('All themes round-trip on every built-in and an imported PDB without changing the race', async () => {
   const text = courses[0].ca.slice(0, 27).map((v, i) => {
     const kind = ['GLY', 'LYS', 'PRO', 'VAL'][i % 4]

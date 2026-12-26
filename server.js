@@ -72,11 +72,11 @@ function assets() {
   return files
 }
 
-export async function serve({ port = 8080, local = false } = {}) {
+export async function serve({ port = 8080, local = false, development = false } = {}) {
   const files = assets()
   const addrs = [{ address: '127.0.0.1', netmask: '255.0.0.0' }, ...local ? [] : interfaces()]
   const servers = []
-  const room = new Room()
+  const room = new Room(undefined, { development })
   // A Random Cup shares up to four 500-residue paths in one transaction.
   const wss = new WebSocketServer({ noServer: true, maxPayload: 96 * 1024, perMessageDeflate: false })
   wss.on('connection', socket => {
@@ -84,7 +84,8 @@ export async function serve({ port = 8080, local = false } = {}) {
     socket.on('pong', () => { socket.isAlive = true })
     const client = {
       send(data) {
-        if (socket.readyState === WebSocket.OPEN && (data.type !== 'tick' || socket.bufferedAmount < 128 * 1024)) {
+        // A paused snapshot has no following tick to replace it.
+        if (socket.readyState === WebSocket.OPEN && (data.type !== 'tick' || room.paused || socket.bufferedAmount < 128 * 1024)) {
           if (socket.bufferedAmount > 512 * 1024) return socket.terminate()
           socket.send(JSON.stringify(data))
         }
@@ -190,12 +191,14 @@ function openBrowser(url) {
 if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
   const launch = (embedded || process.argv.includes('--open')) && !process.argv.includes('--no-open')
   const local = process.argv.includes('--local')
+  // npm start opts in. Setup installations also use Node, but ship the standard road.
+  const development = !embedded && process.argv.includes('--dev')
   let port = Number(process.env.PORT ?? 8080)
   let game
   // Prefer a stable address so browser saves survive between launches.
   for (;;) {
     try {
-      game = await serve({ port, local })
+      game = await serve({ port, local, development })
       break
     } catch (error) {
       if (!launch || process.env.PORT || error.code !== 'EADDRINUSE' || port >= 8090) throw error

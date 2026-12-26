@@ -6,7 +6,7 @@ import { Road } from './road.js'
 import { Pickups, Sparks } from './pickups.js'
 import { CombatFX, shieldBubble } from './combat-fx.js'
 import { BLAST_STUN } from './items.js'
-import { makeFrame, clamp } from './track.js'
+import { makeFrame, clamp, smooth } from './track.js'
 import { AIR_TIME, COUNTDOWN, DRIFT_TIME, KART_SCALE, boostLevel, driftStage, jumpHeight } from './race.js'
 import { Flyover } from './flyover.js'
 import { Mirror } from './mirror.js'
@@ -163,6 +163,20 @@ export class World {
     target.pos.addScaledVector(frame.right, look * 3)
     camera.position.addScaledVector(frame.up, lift * 0.39)
     target.pos.addScaledVector(frame.up, lift * 0.27)
+    // At a helix lip the straight chase line can cut through the pavement
+    // behind the kart. Follow the surface from closer in as it uncurls.
+    // Move the aim point in the opposite direction to keep the kart in view.
+    const behind = d - distance
+    const drop = track.sample(behind, 'lift') - track.sample(d, 'lift')
+    const opening = track.sample(behind, 'tube') - tube
+    const across = Math.abs(x) / section.span
+    const pull = Math.max(smooth(2, 5, drop), smooth(0, 0.15, opening) * smooth(0.04, 0.52, across))
+    if (pull > 0) {
+      track.frame(d - distance / 2, x * 0.9, 6.4 + lift * 0.39, eyes)
+      point.subVectors(eyes.pos, camera.position).multiplyScalar(pull)
+      camera.position.add(point)
+      target.pos.sub(point)
+    }
     // Dampen rapid roll in the local cross-section. Limit the lag so the
     // floor always stays under the kart, even on the way out of a tunnel.
     let lag = 0

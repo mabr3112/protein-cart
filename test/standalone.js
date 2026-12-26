@@ -43,6 +43,9 @@ export async function checkHost(binary, args = []) {
         socket.once('close', () => reject(Error('Lost connection to packaged host')))
       })
       assert.equal(state.seats.at(-1).name, name)
+      assert.equal(state.development, false)
+      assert.equal(state.trackWidth, 100)
+      assert.equal(state.raceSpeed, 1)
     }
     console.log('Verified assets, QR invite and two players on ' + url)
   } finally {

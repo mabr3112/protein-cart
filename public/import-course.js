@@ -96,6 +96,10 @@ export class CourseImporter {
     this.controls()
   }
 
+  buildTrack(course, index = customSlot) {
+    return new Track(index, course, this.current.trackDifficulty, this.current.trackWidth)
+  }
+
   shared(error) {
     if (!this.sharing) return
     this.sharing = false
@@ -202,11 +206,11 @@ export class CourseImporter {
   choose() {
     this.resetPreview()
     const key = $('savedTracks').value
-    if (key.startsWith('builtin-')) return this.show(new Track(Number(key.slice(8))))
+    if (key.startsWith('builtin-')) return this.show(this.buildTrack(undefined, Number(key.slice(8))))
     if (key === 'lobby') return this.show(this.current)
     if (key === 'file') return this.show(this.file)
     this.run(loadTrack(JSON.parse(key)), course => {
-      this.show(new Track(customSlot, course))
+      this.show(this.buildTrack(course))
       this.savedKey = key
     })
   }
@@ -217,7 +221,7 @@ export class CourseImporter {
     this.resetPreview()
     $('savedTracks').selectedIndex = -1
     this.run(readTrackFile(file), course => {
-      this.file = new Track(customSlot, course)
+      this.file = this.buildTrack(course)
       $('fileChoice').textContent = 'File · ' + course.name
       $('fileChoice').hidden = false
       $('savedTracks').value = 'file'
@@ -309,7 +313,7 @@ export class CourseImporter {
     this.resetPreview()
     try {
       const course = courseFromChain(this.data.pdb, chain, first, last)
-      this.show(new Track(customSlot, course), chain.inferred ? 'Sections estimated from shape' : 'File annotations')
+      this.show(this.buildTrack(course), chain.inferred ? 'Sections estimated from shape' : 'File annotations')
     } catch (e) {
       this.status(e.message)
     }

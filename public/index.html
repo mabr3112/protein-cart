@@ -327,7 +327,15 @@
             <select id="bots" aria-label="CPU racers"></select>
             <label for="difficulty">CPU level</label><select id="difficulty"></select>
             <label for="trackDifficulty">Track level</label>
-            <select id="trackDifficulty" title="All levels have banked loops. Medium and Hard have 5% narrower roads and marked helix exits. Prolines get taller at each level."></select>
+            <select id="trackDifficulty" title="All levels have banked loops and open helix ends. Medium and Hard have 5% narrower roads and marked helix exits. Prolines get taller at each level."></select>
+            <label for="raceSpeed">Race speed</label>
+            <select id="raceSpeed" title="Every kart uses the same speed setting. Slow runs at 70%, Medium at 100% and Fast at 130%."></select>
+          </div>
+          <div id="widthTuning" hidden>
+            <label for="trackWidth"><small>Dev</small> Track width</label>
+            <input id="trackWidth" type="range" step="1" aria-describedby="widthValue">
+            <output id="widthValue" for="trackWidth">100%</output>
+            <button type="button" id="resetWidth" title="Reset track width to 100%" aria-label="Reset track width">Reset</button>
           </div>
         </div>
         <button class="button primary" id="start"><span>Start race</span></button>
@@ -339,7 +347,7 @@
           <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> <kbd data-bind="left" data-alt>←</kbd><kbd data-bind="right" data-alt>→</kbd> Steer</span>
           <span><kbd data-bind="jump">Space</kbd> Jump</span>
           <span><kbd data-bind="drift">Alt</kbd> Drift</span>
-          <span><kbd>Esc</kbd> Menu</span>
+          <span><kbd>Esc</kbd> Pause / menu</span>
           <span><kbd data-bind="mute">M</kbd> Sound</span>
           <span><kbd data-bind="fullscreen">F</kbd> Fullscreen</span>
         </div>
@@ -353,6 +361,11 @@
       </aside>
     </section>
     <section id="race" hidden>
+      <div id="pauseNotice" role="status" hidden>
+        <svg aria-hidden="true"><use href="#ic-pause"/></svg>
+        Race paused
+        <small>Waiting for the host to resume</small>
+      </div>
       <div id="flyover" hidden>
         <div id="flyProtein" class="proteinCaption" hidden></div>
         <div id="flyLabel">
@@ -366,10 +379,6 @@
         <div id="pursuit" hidden><i id="rearDot"></i><span id="rearName"></span><span id="gap"></span></div>
       </div>
       <div id="rank"><span id="place">1</span><span id="field">/ 4</span><small id="heat"></small></div>
-      <div id="itemRoll" role="status" hidden>
-        <div class="rollWindow" aria-hidden="true"><div id="itemReel"></div></div>
-        <div class="rollResult"><b id="rollName"></b><span id="rollDetail"></span></div>
-      </div>
       <div id="itemRack" hidden>
         <div id="activeItem">
           <svg><use/></svg>
@@ -378,12 +387,19 @@
         </div>
         <div id="nextItem"><svg><use/></svg><span></span></div>
       </div>
-      <div id="progress">
-        <div id="lane"></div>
-        <div class="section">
-          <span id="structure">Start</span><span id="residue"></span>
-          <div id="helixExit" hidden><svg><use href="#ic-arrows"/></svg>Exit <span id="exitDistance"></span></div>
+      <div id="raceSignals">
+        <div id="progress">
+          <div id="lane"></div>
+          <div class="section">
+            <span id="structure">Start</span><span id="residue"></span>
+            <div id="helixExit" hidden><svg><use href="#ic-arrows"/></svg>Exit <span id="exitDistance"></span></div>
+          </div>
         </div>
+        <div id="itemRoll" role="status" hidden>
+          <div class="rollWindow" aria-hidden="true"><div id="itemReel"></div></div>
+          <div class="rollResult"><b id="rollName"></b><span id="rollDetail"></span></div>
+        </div>
+        <div id="notice"></div>
       </div>
       <div class="time-controls"><span id="time">0:00.00</span>
         <button id="raceMenu" class="round" title="Race menu (Esc)" aria-label="Race menu"><svg><use href="#ic-pause"/></svg></button>
@@ -411,18 +427,19 @@
         <svg><use href="#ic-bolt"/></svg><kbd data-bind="boost">Shift</kbd>
       </div>
       <div id="velocity"><span id="speed">0</span><small>km/h</small></div>
-      <div id="notice"></div>
       <div id="drift" hidden></div>
       <div id="countdown"></div>
       <div id="launchHint" hidden>
         <svg><use href="#ic-bolt"/></svg><span id="launchText"></span><kbd data-bind="boost">Shift</kbd>
         <div id="launchGauge"><i id="launchNeedle"></i></div>
       </div>
-      <div id="waitProtein" class="proteinCaption" hidden></div>
-      <button id="watch" title="Switch kart with ← or →" hidden>
-        <small id="watchState"></small><b id="watchName"></b>
-        <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> Next kart <svg><use href="#ic-right"/></svg></span>
-      </button>
+      <div id="spectator">
+        <div id="waitProtein" class="proteinCaption" hidden></div>
+        <button id="watch" title="Switch kart with ← or →" hidden>
+          <small id="watchState"></small><b id="watchName"></b>
+          <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> Next kart <svg><use href="#ic-right"/></svg></span>
+        </button>
+      </div>
       <div id="touch">
         <div class="steer">
           <button data-key="32" aria-label="Jump">Jump</button>
@@ -470,6 +487,7 @@
       <div id="guide" hidden>
         <h2>How to play</h2>
         <p>Race from the N-terminus to the C-terminus. Tap to adjust your line or hold to turn. Let go to keep your new heading, even during boost.</p>
+        <p>Choose <b>Race speed</b> in the lobby. Medium is the original pace. Slow and Fast change every kart’s speed by 30% while steering stays the same.</p>
         <p>Choose <b>Upload racer</b> in the garage to open a file or fetch a PDB ID. Drag the protein to rotate it between the jets. Pick colors by structure, a solid color or an N-to-C spectrum. Press <b>Use racer</b> to keep your changes.</p>
         <p>Smaller folds accelerate faster. Larger folds push harder and keep more speed after hits. Helices favor speed, sheets favor steering. Change jets to balance your fold.</p>
         <div id="keys">
@@ -479,7 +497,7 @@
         <p>Hold the accelerator. Tap <kbd data-bind="boost">Shift</kbd> halfway through <b>2</b>. With 1.4–1.6 seconds left you get a stage II burst at GO. Only the first tap counts. It costs no charge. Tap too early or too late and you start slower. Hide the start helper in Settings.</p>
         <p>Hold <kbd data-bind="drift">Alt</kbd> while turning at speed. Steer into the slide to tighten it or countersteer to go wider. Release at 22 m for a gold stage I boost. At 88 m the jets swell and glow pink. Release for a 30% stronger stage II burst.</p>
         <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Take one of four. Jump for the rows above prolines. Sugar, full tanks and shields apply instantly. Carry two other items and use <kbd data-bind="drop">2</kbd> to play the oldest. A third replaces it. Racers farther back get better odds.</div></div>
-        <div class="tip"><i class="oxygen"></i><div><b>Oxygen</b> Glutamate gives three lanes and aspartate gives two. Load up to seven shots. Tap <kbd data-bind="fire">1</kbd> to slow a rival ahead. Jump as the warning beeps speed up.</div></div>
+        <div class="tip"><i class="oxygen"></i><div><b>Oxygen</b> Glutamate gives three lanes and aspartate gives two. Load up to seven shots. Line up behind a rival and tap <kbd data-bind="fire">1</kbd>. Shots can only turn a little. Jump as the warning beeps speed up.</div></div>
         <div class="tip"><svg><use href="#ic-heme"/></svg><div><b>Heme</b> Press <kbd data-bind="drop">2</kbd> to load three O₂ rounds, even past seven.</div></div>
         <div class="tip"><svg><use href="#ic-mega"/></svg><div><b>Mega shot</b> With three or more rounds, hold <kbd data-bind="fire">1</kbd> for one second and release to fire a homing shot. Keep 12 m clear of the blast. Hear a siren? Jump as it speeds up.</div></div>
         <div class="tip"><svg><use href="#ic-sulfur"/></svg><div><b>Sulfur burst</b> Steer around the yellow column at each cysteine. Even in midair, contact makes you slip and blurs the road for five seconds.</div></div>
@@ -493,7 +511,7 @@
         <div class="tip"><svg><use href="#ic-super"/></svg><div><b>Super boost</b> Autopilot takes the wheel at high speed for 10 seconds. Only racers far behind can draw it or a telepathic shot.</div></div>
         <div class="tip"><svg><use href="#ic-lipid-pickup"/></svg><div><b>Lipids</b> Boxes give one or three drops. Tap <kbd data-bind="drop">2</kbd> once per slick. When the queue is empty, the same key drops lipids collected at isoleucine. A drop trips the first rival to cross it and expires after 10 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-lipid"/></svg><div><b>Slicks</b> Lose 10% speed and slide for 1.4 seconds. Jump over a natural slick at valine or leucine for a one-hit shield that lasts 5 seconds.</div></div>
-        <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>α-Helices</b> Follow gold Cα pads around the cylinder. The exit arrow points toward the turquoise lines. Straighten up between them before the road unfolds.</div></div>
+        <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>α-Helices</b> Follow gold Cα pads around the cylinder. Both ends are open. Follow the exit arrow toward the turquoise lines. You can still steer back as the road unfolds.</div></div>
         <p>Floating gold arrows show the turn over a crest. Down means a straight drop. Gold rails catch you on blind bends. Mint diamonds mark glycine pinch points. Jump the striped proline walls. Clear a gold section to earn a boost.</p>
         <p>Stay on the ribbon. Falling sets you back 32 m. On a phone, use the on-screen controls.</p>
         <button id="gotIt" class="button primary">Got it</button>
@@ -688,7 +706,7 @@
       </div>
       <div id="gameMenu" hidden>
         <h2 id="menuTitle">Race menu</h2>
-        <p id="menuHint">The race keeps going while this menu is open.</p>
+        <p id="menuHint"></p>
         <div class="options">
           <div>
             <h3>Sound</h3>

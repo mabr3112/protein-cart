@@ -19,20 +19,24 @@ export class Overview {
       return p
     }
     const add = (a, b, style, radius) => this.lines.push({ a, b, style, radius })
+    // Exaggerate the ribbon for the thumbnail, keeping the width slider
+    // and the pad rings in sync with the road the host selected.
+    const tubeRadius = 0.094 * track.widthScale
     let start, prev
     for (let i = 0; i < track.frames.length; i += 6) {
       const f = track.frames[i]
       const cur = point(f.pos)
       if (!start) start = cur
       if (prev) {
-        const [type, r] = f.tube > 0.6 ? [f.inside ? 4 : 0, 0.094] : f.arrow ? [1, 0.062 + f.arrow * (f.width - 9) * 0.006] : [2, 0.029]
-        add(prev, cur, type, r)
+        if (f.tube > 0.6) add(prev, cur, f.inside ? 4 : 0, tubeRadius)
+        else if (f.arrow) add(prev, cur, 1, 0.062 * track.widthScale + f.arrow * (f.width - 9 * track.widthScale) * 0.006)
+        else add(prev, cur, 2, f.width * 0.003)
       }
       prev = cur
     }
     for (const { d, x } of track.pads) {
       const { inside, radius } = track.section(d)
-      const pad = point(track.frame(d, x, (inside ? -1 : 1) * (this.size * 0.094 - radius)).pos)
+      const pad = point(track.frame(d, x, (inside ? -1 : 1) * (this.size * tubeRadius - radius)).pos)
       add(pad, pad, 3, 0.02)
     }
     this.start = start
