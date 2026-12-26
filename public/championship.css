@@ -376,19 +376,9 @@
   #settings .cpu{column-gap:4px}
   #settings .cpu #inspectRivals svg{display:none}
   #settings .cpu select{padding-inline:.1em}
-  #widthTuning{gap:.45em;font-size:11px}
-}
-@media (max-height:455px) and (orientation:landscape),(max-aspect-ratio:1/1) and (max-height:910px){
-  #roomPanel:has(#widthTuning:not([hidden])){padding-block:5px;gap:2px}
-  #widthTuning{border:0;margin:0;padding:0}
-  #widthTuning #resetWidth{padding-block:0}
 }
 @media (max-height:380px) and (orientation:landscape){
-  /* Give the start button room on short touchscreens. */
-  body.touch #lobby{--foot:26px}
-  body.touch #briefing{grid-template-rows:1fr}
-  body.touch #briefing .driving{display:none}
-  #roomPanel:has(#widthTuning:not([hidden])){padding-inline:7px}
+  #roomPanel{padding-inline:7px}
   #settings .cpu{column-gap:2px}
   #settings .cpu :is(label,#inspectRivals){font-size:9px}
   #roomPanel #settings,.cpu{row-gap:2px}
@@ -480,6 +470,17 @@ body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
 #randomPanel:not([hidden])~#cupTracks{min-height:min(41vh,410px);align-content:start}
 #randomPanel:not([hidden])~#cupTracks h3{overflow-wrap:anywhere}
 #randomPanel:not([hidden])~#cupTracks .proteinCaption{font-variant-numeric:tabular-nums}
+.raceEdit{display:flex;gap:.45em;align-items:center;margin-top:.3em}
+.raceEdit select{color:var(--aqua);padding:.18em .25em;font-size:.92em;min-height:28px;flex:1;max-width:14em;
+  background-color:#0a1c30dd;border-color:#76b6bf80;border-radius:4px;text-overflow:ellipsis}
+.raceEdit select+select{flex:0 0 7em;color:var(--gold);border-color:#d6a9608c}
+.raceEdit select:disabled{appearance:auto;text-align:left;opacity:.65}
+@media (max-width:760px),(orientation:landscape) and (max-height:540px){
+  .raceEdit{gap:.24em}
+  .raceEdit select{padding-inline:.15em;font-size:1em}
+  .raceEdit select+select{flex-basis:1.75em;font:700 17px system-ui;appearance:none;padding:0 .36em;text-overflow:clip}
+  .raceEdit option{font-size:15px}
+}
 #cupTracks li.drawSlot{grid-template-columns:1.25em auto minmax(0,1fr);grid-template-rows:auto;
   background:linear-gradient(95deg,#07112ada 5%,#0a14299c 35%,#0e193333),var(--sky) var(--focus) 51%/cover}
 #cupTracks .drawSlot b{grid-row:1}

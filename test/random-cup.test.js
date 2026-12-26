@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { courses } from '../public/circuits.js'
-import { checkedDraw, eligible, libraryDraw } from '../public/random-cup.js'
+import { checkedDraw, eligible, entryId, libraryDraw, libraryRedraw } from '../public/random-cup.js'
 import { rng } from '../public/random.js'
 import { drawRcsbCup } from '../public/rcsb.js'
 import { parseStructure } from '../public/structure.js'
@@ -32,6 +32,21 @@ test('Offline draws shuffle the proteins and themes independently without modify
     assert.throws(() => checkedDraw(tracks))
   }
   assert.throws(() => checkedDraw(draws[0].slice(0, 3)))
+})
+
+test('A single library redraw keeps the theme and excludes every current PDB entry', () => {
+  const tracks = libraryDraw(courses, rng(18))
+  const original = structuredClone(tracks)
+  for (const [i, course] of tracks.entries()) {
+    const replacement = libraryRedraw(courses, tracks, i, rng(i))
+    assert.equal(replacement.theme, course.theme)
+    assert.ok(!tracks.map(entryId).includes(entryId(replacement)))
+    const next = tracks.slice()
+    next[i] = replacement
+    assert.equal(checkedDraw(next).length, 4)
+  }
+  assert.deepEqual(tracks, original)
+  assert.throws(() => libraryRedraw(tracks, tracks, 0), /No other matching/)
 })
 
 test('Filtering an mmCIF for a search hit skips other entities and keeps its annotation', () => {

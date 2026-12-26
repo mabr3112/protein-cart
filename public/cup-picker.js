@@ -1,10 +1,10 @@
 import { courses, cups, cupSets, customSlot, pointsForPlace, randomCup } from './circuits.js'
 import { sectionCounts } from './course.js'
-import { CUP_SIZE, libraryDraw } from './random-cup.js'
+import { CUP_SIZE, libraryDraw, libraryRedraw } from './random-cup.js'
 import { describeProtein } from './protein-info.js'
 import { Overview } from './overview.js'
 import { MAX_PLAYERS } from './race.js'
-import { getTheme } from './themes.js'
+import { getTheme, themes } from './themes.js'
 import { Track } from './track.js'
 
 const $ = id => document.getElementById(id)
@@ -80,7 +80,7 @@ function raceCard(course, i, { trackDifficulty, trackWidth }) {
   const slot = $('cupTracks').children[i]
   if (slot) slot.replaceWith(card)
   else $('cupTracks').append(card)
-  return { canvas, model: new Overview(track) }
+  return { canvas, label, model: new Overview(track) }
 }
 
 export class CupPicker {
@@ -106,7 +106,7 @@ export class CupPicker {
     $('chooseCup').onclick = () => {
       if (this.random) {
         if (this.selected) return $('dialog').close()
-        if (this.lineup.length !== CUP_SIZE || !this.host || this.sharing) return
+        if (this.lineup.length !== CUP_SIZE || !this.host || this.sharing || this.worker) return
         this.sharing = true
         this.status('Sharing the four tracks…')
         send('cup', { id: randomCup.id, tracks: this.lineup })
@@ -131,6 +131,7 @@ export class CupPicker {
   }
 
   update(room, host, tracks) {
+    const changedHost = this.host !== host
     this.host = host
     const { trackDifficulty, trackWidth } = room
     if (this.road?.trackDifficulty !== trackDifficulty || this.road?.trackWidth !== trackWidth) {
@@ -147,7 +148,7 @@ export class CupPicker {
     if (!this.random) return
     $('drawTools').hidden = !host
     if (!host && room.cup !== randomCup.id) return $('dialog').close()
-    if (this.selected && this.selected !== tracks) this.showDraw(tracks)
+    if (this.selected && (this.selected !== tracks || changedHost)) this.showDraw(tracks)
   }
 
   open(room, host, tracks, random) {
@@ -180,24 +181,83 @@ export class CupPicker {
     $('drawStatus').classList.toggle('searching', !!this.worker)
     $('drawOnline').disabled = !!this.worker || this.sharing
     $('drawLibrary').disabled = this.sharing
-    $('chooseCup').disabled = this.lineup.length !== CUP_SIZE || this.sharing
+    $('chooseCup').disabled = this.lineup.length !== CUP_SIZE || this.sharing || !!this.worker
     $('chooseCup').textContent = this.selected ? 'Back to lobby' : 'Use Random Cup'
     $('drawOnline').textContent = this.worker ? 'Searching RCSB…' : this.lineup.length ? 'Redraw from RCSB' : 'Draw from RCSB'
+    if (this.host && this.lineup.length === CUP_SIZE) this.raceControls()
     this.length()
+  }
+
+  raceControls() {
+    for (const [i, preview] of this.previews.entries()) {
+      if (!preview.theme) {
+        const theme = preview.theme = document.createElement('select')
+        theme.setAttribute('aria-label', 'Theme for race ' + (i + 1))
+        theme.title = getTheme(this.lineup[i].theme).name
+        for (const t of themes) theme.add(new Option(t.name, t.id))
+        theme.value = this.lineup[i].theme
+        theme.onchange = () => this.replaceRace(i, { ...this.lineup[i], theme: theme.value }, 'Theme changed')
+
+        const redraw = preview.redraw = document.createElement('select')
+        redraw.title = 'Redraw protein for race ' + (i + 1)
+        redraw.setAttribute('aria-label', redraw.title)
+        redraw.add(new Option('↻ Redraw', ''))
+        redraw.options[0].disabled = true
+        redraw.add(new Option('From RCSB', 'online'))
+        redraw.add(new Option('From library', 'library'))
+        redraw.value = ''
+        redraw.onchange = () => {
+          const library = redraw.value === 'library'
+          redraw.value = ''
+          this.roll(library, i)
+        }
+        const tools = document.createElement('div')
+        tools.className = 'raceEdit'
+        tools.append(theme, redraw)
+        preview.label.lastChild.replaceWith(tools)
+      }
+      preview.theme.disabled = preview.redraw.disabled = this.sharing || !!this.worker
+      for (const option of preview.theme.options) {
+        option.disabled = this.lineup.some((c, j) => i !== j && c.theme === option.value)
+      }
+    }
+  }
+
+  replaceRace(i, course, message) {
+    const previous = this.previews[i]
+    const focused = document.activeElement
+    this.previews[i] = raceCard(course, i, this.road)
+    this.stop()
+    this.lineup[i] = course
+    this.selected = null
+    this.status('Race ' + (i + 1) + ' · ' + message)
+    if (focused === previous.theme) this.previews[i].theme.focus({ preventScroll: true })
+    if (focused === previous.redraw) this.previews[i].redraw.focus({ preventScroll: true })
   }
 
   showDraw(tracks) {
     this.stop()
     this.selected = tracks
-    this.lineup = tracks || []
+    // Keep edits local until the host shares the whole cup.
+    this.lineup = tracks ? tracks.slice() : []
     $('cupTracks').replaceChildren()
     this.previews = this.lineup.map((course, i) => raceCard(course, i, this.road))
     this.status(tracks ? 'Current race order' : '')
   }
 
-  roll(library = false) {
+  roll(library = false, index) {
     if (!this.host || this.sharing) return
-    this.showDraw(null)
+    const single = index !== undefined
+    if (single) {
+      if (this.worker || this.lineup.length !== CUP_SIZE) return
+      if (library) {
+        try {
+          return this.replaceRace(index, libraryRedraw(courses, this.lineup, index), 'New library protein')
+        } catch (e) {
+          return this.status(e.message, true)
+        }
+      }
+    } else this.showDraw(null)
     if (library) {
       this.lineup = libraryDraw(courses)
       this.previews = this.lineup.map((course, i) => raceCard(course, i, this.road))
@@ -209,15 +269,18 @@ export class CupPicker {
       this.stop()
       this.status(message, true)
     }
-    this.status('Finding proteins with annotated helices and sheets…')
+    this.status(single ? 'Finding a new protein for race ' + (index + 1) + '…' :
+      'Finding proteins with annotated helices and sheets…')
     this.timer = setTimeout(() => fail('RCSB took too long. Retry or use the library.'), 40000)
     worker.onerror = () => fail('Could not load the draw. Retry or use the library.')
     worker.onmessage = ({ data }) => {
       if (worker !== this.worker) return
       if (data.error) return fail(data.error)
       if (data.themes) return $('cupTracks').replaceChildren(...data.themes.map(drawSlot))
+      if (single && !data.course) return
       if (data.course) {
         try {
+          if (single) return this.replaceRace(index, data.course, 'New RCSB protein')
           this.previews.push(raceCard(data.course, this.lineup.length, this.road))
           this.lineup.push(data.course)
         } catch {
@@ -227,7 +290,9 @@ export class CupPicker {
       if (this.lineup.length === CUP_SIZE) this.stop()
       this.status('RCSB · ' + data.checked + ' checked · ' + this.lineup.length + ' of ' + CUP_SIZE + ' tracks ready')
     }
-    worker.postMessage({ type: 'randomCup' })
+    const redraw = single ? { theme: this.lineup[index].theme,
+      exclude: this.lineup.map(({ pdb, name }) => ({ pdb, name })) } : undefined
+    worker.postMessage({ type: 'randomCup', redraw })
   }
 
   length() {

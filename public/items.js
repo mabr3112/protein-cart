@@ -7,6 +7,9 @@ export const TELE_HOVER = 1.5
 export const TELE_WINDOW = 0.1
 export const TELE_DIVE = 0.3
 export const BLAST_STUN = 2.6
+export const AUTO_TIME = 8
+export const GRAVITY_TIME = 8
+export const GRAVITY_FACTOR = 1.4
 export const SHOT_SPEEDS = { oxygen: 155, mega: 99.2, insulin: 148, tele: 210 }
 
 // Weights interpolate between the front and back of the active field.
@@ -21,6 +24,7 @@ export const rewards = {
   insulin: { name: 'Insulin', color: '#ff86d3', front: 0, back: 10 },
   tank:    { name: 'Full tank', color: '#ffd656', front: 0, back: 16 },
   iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, back: 13 },
+  gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, back: 8 },
   tele:    { name: 'Telepathic shot', color: '#69bbff', front: 0, back: 12, comeback: true },
   super:   { name: 'Super boost', color: '#ffeb92', front: 0, back: 12, comeback: true },
 }

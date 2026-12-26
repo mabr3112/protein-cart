@@ -41,8 +41,13 @@ try {
   await page.reload()
   await page.click('#join')
   await page.waitForSelector('#lobby:visible')
-  assert.ok(await page.isHidden('#invite') && await page.isHidden('#showChat'))
+  assert.ok(await page.isHidden('#invite') && await page.isHidden('#chatPanel'))
   assert.ok(await page.isHidden('#widthTuning'))
+  await page.click('#gear')
+  await page.locator('#trackWidth').press('End')
+  await page.waitForFunction(() => document.getElementById('widthValue').value === '125%')
+  assert.ok(await page.isVisible('#bindings'))
+  await page.click('#resume')
   assert.equal(await page.inputValue('#raceSpeed'), '1')
   await page.click('#loadPdb')
   const pdb = courses[0].ca.map((xyz, i) => 'ATOM  ' + String(i + 1).padStart(5) + '  CA  ALA A' +
@@ -76,6 +81,7 @@ try {
   await page.keyboard.up('w')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#race.paused')
+  assert.ok(await page.isHidden('#drivingTuning') && await page.isHidden('#widthTuning'))
   await page.waitForFunction(() => document.getElementById('menuTitle').textContent === 'Race paused')
   // The worker sends the paused room and its final tick separately. Let
   // the HUD draw that tick before checking that the clock stays frozen.

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, Paving, glow, unlit, pavingMaterial } from './art.js'
-import { EDGE_LIMIT, EXIT_APPROACH, EXIT_LANE, TAU, clamp, exitLane, exitLimit, makeFrame, smooth, trackLevels } from './track.js'
+import { EDGE_LIMIT, EXIT_APPROACH, EXIT_LANE, ORBIT_HEIGHT, TAU, clamp, exitLane, exitLimit, makeFrame, smooth, trackLevels } from './track.js'
 
 const V = T.Vector3
 const white = '#fff3d4', dark = '#151932', bronze = '#985639', gold = '#e6ae5b'
@@ -491,19 +491,23 @@ function orbits(track, road) {
     }
   }
   const gates = []
+  const spills = new Set(track.items.filter(o => o.arc).map(o => o.ca))
   for (const { pads, inside, radius } of track.helices) {
     if (inside) continue
-    for (let i = 1; i < pads.length - 1; i += 5) {
-      const { d, unwrapped } = pads[i]
+    // Give each outward cysteine its own ring, including terminal
+    // residues. Omit the decorative orbit if a spill is next to it.
+    for (const [i, { d, ca, unwrapped }] of pads.entries()) {
+      const spill = spills.has(ca)
+      if (!spill && (i % 5 !== 1 || i === pads.length - 1 || spills.has(ca - 1) || spills.has(ca + 1))) continue
       const frame = track.frame(d)
       const center = frame.pos.addScaledVector(frame.up, -radius)
-      if (!track.hasSpace(center, 33, d, 42)) continue
+      if (!spill && !track.hasSpace(center, 33, d, 42)) continue
       const gate = new T.Object3D()
       gate.position.copy(center)
       gate.quaternion.copy(frame.rotation)
       gate.rotateZ(-unwrapped / radius)
       // Preserve room for the chase camera above a jumping kart.
-      gate.scale.setScalar((radius + 9.8) / 15)
+      gate.scale.setScalar((radius + ORBIT_HEIGHT) / 15)
       gate.updateMatrix()
       gates.push(gate.matrix)
     }

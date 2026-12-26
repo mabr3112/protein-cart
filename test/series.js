@@ -8,7 +8,7 @@ import { KEY } from '../public/race.js'
 import { pilot } from './pilot.js'
 
 const flags = new Set(process.argv.slice(2))
-const game = await serve({ port: 0, local: !flags.has('--lan') })
+const game = await serve({ port: 0, local: !flags.has('--lan'), development: true })
 const { room, urls } = game
 const errors = []
 const short = courses[0].ca.slice(0, 5)
@@ -54,20 +54,47 @@ try {
   })
   const a = await player(urls[0], false)
   const b = await player(urls[1] || urls[0], true)
+  for (const page of [a, b]) {
+    await page.waitForSelector('#seats .seat:nth-child(2)')
+    assert.ok(await page.isVisible('#chatText') && await page.isVisible('#settings'))
+    assert.deepEqual((await page.locator('#seats .seat small').allTextContents()).sort(), ['Choosing', 'Host'])
+    assert.deepEqual((await page.locator('#seats .seat span').allTextContents()).sort(), ['RAD29', 'RAD35'])
+  }
+  // A room update must leave the guest's unfinished name and focus intact.
+  await b.fill('#name', 'Comet')
   await a.fill('#name', 'Pilot')
-  await a.click('#showChat')
   await a.fill('#chatText', 'W A S D M F <img src=x> hello!')
   await a.keyboard.press('Enter')
-  await b.waitForSelector('#unread:visible')
+  await b.waitForSelector('#messages div')
+  await b.waitForSelector('#seats strong:text-is("Pilot")')
+  assert.ok(await b.locator('#name').evaluate(input => input === document.activeElement))
+  assert.equal(await b.inputValue('#name'), 'Comet')
+  assert.ok(await b.isVisible('#seats') && await b.isVisible('#settings'))
   await b.click('#showChat')
+  await a.waitForSelector('#seats strong:text-is("Comet")')
+  assert.ok(await b.isVisible('#seats') && await b.isHidden('#settings'))
   assert.match(await b.innerText('#messages'), /Pilot.*<img src=x> hello!/)
   assert.equal(await b.locator('#messages img').count(), 0)
   assert.equal(room.phase, 'lobby')
   await b.fill('#chatText', 'Ready to race')
   await b.click('#sendChat')
   await a.waitForFunction(() => document.getElementById('messages').childElementCount === 2)
-  await a.click('#showRacers')
-  await b.click('#showRacers')
+  await b.click('#showChat')
+  await b.click('#start')
+  await a.waitForSelector('#seats .here')
+  assert.equal(await a.textContent('#seats .here'), 'Ready')
+  for (const [page, width, height] of [[a, 1536, 728], [b, 568, 320], [b, 320, 568]]) {
+    const original = page.viewportSize()
+    await page.setViewportSize({ width, height })
+    assert.ok(await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect()
+      const log = box('#chatLog'), last = box('#messages div:last-child')
+      return box('#seats .seat:last-child').bottom <= log.top + 1 &&
+        last.bottom > log.top && last.bottom <= log.bottom &&
+        box('#start').bottom <= box('#roomPanel').bottom
+    }), 'Show both racers, the latest message and the start button at ' + width + '×' + height)
+    await page.setViewportSize(original)
+  }
   await a.click('#nextBuffer')
   await b.click('#nextBuffer')
   await b.click('#nextBuffer')
@@ -81,6 +108,8 @@ try {
   for (const [i, id] of ['music', 'engine', 'boost', 'pickups', 'action', 'interface'].entries()) {
     await a.locator('#' + id + 'Volume').fill(String(i * 15))
   }
+  await a.click('#resume')
+  await a.click('#gear')
   await a.click('#key-gas-0')
   await a.keyboard.press('i')
   await a.click('#key-drift-0')
@@ -97,9 +126,7 @@ try {
   assert.equal(await a.inputValue('#pickupsVolume'), '45')
   assert.equal(await a.inputValue('#musicVolume'), '0')
   await a.click('#resume')
-  await a.click('#showChat')
   assert.match(await a.innerText('#messages'), /Ready to race/)
-  await a.click('#showRacers')
   console.log('Private lobby chat, safe text, name, buffers, remapping and volume persistence passed.')
 
   await a.click('#loadPdb')
@@ -161,15 +188,25 @@ try {
   await a.keyboard.up('q')
   await a.keyboard.up('i')
   await a.waitForSelector('#bindings:visible')
+  await a.waitForSelector('#drivingTuning:visible')
+  assert.ok(await a.isHidden('#widthTuning'))
+  await a.locator('#tuneInertia').fill('140')
+  await a.locator('#tuneSpeed').fill('125')
+  await a.locator('#tuneHandling').fill('75')
+  await until(() => room.tuning.handling === 75, 'host tuning')
+  assert.deepEqual(room.tuning, { inertia: 140, speed: 125, handling: 75 })
+  assert.ok(room.race.racers.every(p => p.speedFactor === 1.25 && p.tuning.handling === 75))
   assert.match(await a.textContent('#mixInfo'), /Iceblink/)
   await b.keyboard.press('Escape')
   await b.waitForSelector('#gameMenu:visible')
+  assert.ok(await b.isHidden('#drivingTuning'))
   assert.match(await b.textContent('#mixInfo'), /Pressure Crack/)
   await b.click('#resume')
   assert.equal(room.paused, true)
   assert.equal(room.race.time, pausedTime)
   await a.click('#resume')
   await until(() => !room.paused, 'host resumes')
+  assert.equal(room.race.speedFactor, 1.25)
   await b.waitForSelector('#pauseNotice', { state: 'hidden' })
   await b.keyboard.press('Escape')
   await b.waitForSelector('#gameMenu:visible')
@@ -177,6 +214,9 @@ try {
   await b.keyboard.press('Escape')
   await a.click('#raceMenu')
   await until(() => room.paused, 'pause button')
+  await a.click('#resetTuning')
+  await until(() => room.race.speedFactor === 1, 'reset developer tuning')
+  assert.deepEqual(room.tuning, { inertia: 100, speed: 100, handling: 100 })
   await a.keyboard.press('Escape')
   await until(() => !room.paused, 'Escape resumes')
   for (let leg = 0; leg < 2; leg++) {

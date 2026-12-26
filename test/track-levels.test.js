@@ -23,7 +23,7 @@ test('All levels use the former Hard banking, with Medium and Hard 5% narrower t
   }
 })
 
-test('The developer width scales each surface once without changing the route or pad angles', () => {
+test('Lobby track width scales each surface once without changing the route or pad angles', () => {
   const base = roads[2]
   for (const width of [75, 125]) {
     const factor = width / 100
@@ -80,7 +80,7 @@ test('Drive past the exit curb before falling or steer back during the opening',
           // takes you off it. On Medium and Hard, coasting is enough.
           const steer = recover ? inward : track.trackDifficulty ? 0 : outward
           Object.assign(p, { d: helix.end - 0.25, v: 50, keys: KEY.GAS | steer,
-            x: side * 0.9 * Math.PI * helix.radius })
+            x: side * 0.85 * Math.PI * helix.radius })
           let crossed = false
           for (let i = 0; i < 60 && !p.fall && p.d < helix.end + helix.exit + 3; i++) {
             drive(p, track, STEP)

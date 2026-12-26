@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race HUD &amp; jets · Protein Cart</title>
+  <link rel="icon" href="../../assets/icon.svg">
+  <link rel="stylesheet" href="../gallery.css">
+  <link rel="stylesheet" href="selected.css">
+  <script defer src="selected.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 3.8 20 12 6 20.2Z" fill="currentColor"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+    <g id="jetPod" stroke="none">
+      <path d="M36 22h42l16 8v17l-16 8H36l-9-6V28z" fill="#19243f" stroke="#0a1126" stroke-width="4"/>
+      <path d="M42 22h35l13 8v13l-12 9H42z" fill="#899cc1"/>
+      <path d="M42 22h35l13 8v5H42z" fill="#fff3d4"/>
+      <path d="M54 22h8v30h-8zM77 22l13 8v13l-13 9z" fill="currentColor"/>
+      <path d="M42 21h7v33h-7zM70 21h5v33h-5z" fill="#f3ad53"/>
+      <path d="M30 26h11v24H30z" fill="#3c5071"/>
+      <path d="M26 26h6v24h-6zM34 29h5v3h-5zM34 36h5v3h-5zM34 43h5v3h-5z" fill="#ffd387"/>
+      <path d="M26 28 1 38l25 10Z" fill="currentColor"/>
+      <path d="M26 33 11 38l15 5Z" fill="#fffbe0"/>
+    </g>
+    <symbol id="jet-0" viewBox="0 0 100 76">
+      <path d="m36 24-9-18 17 2 25 16m-33 27-9 18 17-2 25-16" fill="#16608d" stroke="currentColor"/>
+      <use href="#jetPod"/>
+    </symbol>
+    <symbol id="jet-1" viewBox="0 0 100 76">
+      <path d="M66 25 25 3l8 13-21-4 23 19m31 20L25 73l8-13-21 4 23-19" fill="#bc382f" stroke="#ffb74f"/>
+      <use href="#jetPod" transform="translate(0 -7.6) scale(1 1.2)"/>
+    </symbol>
+    <symbol id="jet-2" viewBox="0 0 100 76">
+      <path d="M28 0h19l39 38-39 38H28l16-38Z" fill="#66339d" stroke="#e269ae"/>
+      <use href="#jetPod" transform="translate(9 -10) scale(.83)"/>
+      <use href="#jetPod" transform="translate(9 22) scale(.83)"/>
+    </symbol>
+    <symbol id="jet-3" viewBox="0 0 100 76">
+      <path d="M37 24 83 3 73 28v20l10 25-46-21Z" fill="#006859" stroke="currentColor"/>
+      <path d="M47 8h23q26 0 26 30T70 68H47Z" fill="#244469" stroke="#ffe0a6" stroke-width="4"/>
+      <path d="m53 15-46 6 36 10m10 30L7 55l36-10" fill="currentColor" stroke="none"/>
+      <ellipse cx="46" cy="38" rx="26" ry="31" fill="#0b262d" stroke="#006859" stroke-width="7"/>
+      <ellipse cx="46" cy="38" rx="21" ry="25" stroke="currentColor" stroke-width="7"/>
+      <ellipse cx="46" cy="38" rx="14" ry="17" stroke="#ffe4a0" stroke-width="3"/>
+    </symbol>
+    <symbol id="jet-4" viewBox="0 0 100 76">
+      <path d="M23 3 92 38 23 73 37 38Z" fill="#9d2648" stroke="currentColor"/>
+      <use href="#jetPod" transform="translate(11 -5) scale(.71 .59)"/>
+      <use href="#jetPod" transform="translate(11 36) scale(.71 .59)"/>
+      <use href="#jetPod" transform="translate(0 11) scale(1 .71)"/>
+    </symbol>
+  </svg>
+  <div class="shell">
+    <header>
+      <a class="brand" href="../../index.html" title="Race themes"><img src="../../assets/title.svg" alt="Protein Cart"></a>
+      <h1>Boost <span>&amp;</span> HUD</h1>
+      <nav aria-label="Sound gallery">
+        <a href="index.html" aria-current="page">Race HUD</a>
+        <a href="../index.html">Rocket trials</a>
+        <a href="../effects/index.html">Race effects</a>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <div class="heading">
+          <h2>C · Compact</h2>
+          <div class="switches" role="group" aria-label="Item reel size">
+            <span>Item reel</span>
+            <button data-size="150" aria-pressed="true">150%</button>
+            <button data-size="200" aria-pressed="false">200%</button>
+          </div>
+        </div>
+        <div id="stage">
+          <img id="scene" alt="Lysozyme Sprint with the 150% reel and a triple lipid reward" src="reel-150.jpg">
+          <video id="film" playsinline muted hidden></video>
+          <button id="enlarge" aria-label="Full-size view" title="Full size (F)"><svg><use href="#expand"/></svg></button>
+        </div>
+        <div class="row">
+          <div class="switches" role="group" aria-label="Screen">
+            <button data-view="reel" aria-pressed="true">Desktop</button>
+            <button data-view="phone" aria-pressed="false">Portrait</button>
+            <button data-view="landscape" aria-pressed="false">Landscape</button>
+            <button data-view="dashboard" aria-pressed="false">No reel</button>
+          </div>
+          <button class="primary" id="run"><svg><use href="#play"/></svg><span>Play overtake</span></button>
+        </div>
+      </section>
+      <section class="library">
+        <div class="heading">
+          <h2>Rocket boosts</h2>
+          <label class="volume"><svg><use href="#speaker"/></svg><input id="level" aria-label="Volume" type="range" min="0" max="100" value="70"></label>
+        </div>
+        <div id="jets"></div>
+        <div class="row"><button id="all" class="secondary"><svg><use href="#play"/></svg><span>Play all five</span></button>
+          <a id="open" href="../sounds/atlas-ratchet.wav" target="_blank" rel="noopener">Open WAV ↗</a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span id="status" role="status">Choose a jet to hear its boost. Play the overtake to see the reel spin.</span>
+      <span class="keys"><kbd>1</kbd> – <kbd>5</kbd> Jet &nbsp; <kbd>Shift</kbd> Overtake &nbsp; <kbd>←</kbd> <kbd>→</kbd> Reel &nbsp; <kbd>F</kbd> Full size</span>
+    </footer>
+  </div>
+  <audio id="booster" preload="auto" src="../sounds/atlas-ratchet.wav"></audio>
+</body>
+</html>

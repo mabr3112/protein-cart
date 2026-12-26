@@ -5,7 +5,7 @@ import WebSocket from 'ws'
 import { Room } from '../room.js'
 import { ClientRace } from '../public/client-race.js'
 import { interfaces, serve } from '../server.js'
-import { COUNTDOWN, DRIFT_LENGTH, FLYOVER, KEY, STEP } from '../public/race.js'
+import { COUNTDOWN, defaultTuning, DRIFT_LENGTH, FLYOVER, KEY, STEP } from '../public/race.js'
 import { steer } from './pilot.js'
 import { courses, customSlot } from '../public/circuits.js'
 import { libraryDraw } from '../public/random-cup.js'
@@ -22,7 +22,7 @@ function fake(room, key, now = 0) {
   return client
 }
 
-test('Only a host can change race speed, and only development rooms accept a width', () => {
+test('Only a lobby host can change race speed and width, including outside development mode', () => {
   for (const development of [false, true]) {
     const room = new Room('test', { development })
     const host = fake(room), guest = fake(room)
@@ -41,12 +41,62 @@ test('Only a host can change race speed, and only development rooms accept a wid
     assert.ok(!guest.player.ready)
     guest.action('ready', { ready: true })
     host.action('setup', { trackWidth: 75 })
-    assert.equal(guest.player.ready, !development)
-    assert.equal(guest.received.room.trackWidth, development ? 75 : 100)
-    assert.equal(room.track.trackWidth, development ? 75 : 100)
+    assert.ok(!guest.player.ready)
+    assert.equal(guest.received.room.trackWidth, 75)
+    assert.equal(room.track.trackWidth, 75)
     host.action('setup', { course: 1, trackWidth: 125 })
-    assert.equal(room.track.trackWidth, development ? 125 : 100)
+    assert.equal(room.track.trackWidth, 125)
     assert.equal(room.track.course, courses[1])
+  }
+})
+
+test('Only a paused development host can tune the field, with the same settings on reconnect and the next heat', () => {
+  for (const development of [false, true]) {
+    const room = new Room('test', { development })
+    const host = fake(room), guest = fake(room)
+    const tuning = { inertia: 25, speed: 150, handling: 200 }
+    host.action('setup', { raceSpeed: 2 })
+    host.action('queue', { action: 'add', index: 1 })
+    host.action('tuning', { tuning })
+    guest.action('ready', { ready: true })
+    host.action('start')
+    host.action('tuning', { tuning })
+    host.action('pause', { paused: true })
+    host.action('setup', { trackWidth: 90 })
+    assert.equal(room.trackWidth, 100)
+    guest.action('tuning', { tuning })
+    for (const bad of [null, { speed: 150 }, { ...tuning, mass: 100 }, { ...tuning, inertia: 24 },
+      { ...tuning, speed: '110' }, { ...tuning, speed: 62.5 }, { ...tuning, handling: 201 }]) {
+      host.action('tuning', { tuning: bad })
+    }
+    assert.deepEqual(room.race.tuning, defaultTuning)
+    assert.deepEqual(room.tuning, defaultTuning)
+    const time = room.race.time
+    host.action('tuning', { tuning })
+    const expected = development ? tuning : defaultTuning
+    assert.deepEqual(guest.received.room.tuning, expected)
+    assert.deepEqual(guest.received.tick.tuning, expected)
+    assert.equal(room.race.time, time)
+    room.disconnect(host, 100)
+    const back = fake(room, host.received.hello.key, 500)
+    assert.equal(back.received.room.paused, true)
+    assert.deepEqual(back.received.room.tuning, expected)
+    back.action('pause', { paused: false })
+    back.action('tuning', { tuning: defaultTuning })
+    for (const leg of [0, 1]) {
+      assert.equal(room.leg, leg)
+      for (const driver of room.race.racers) {
+        assert.deepEqual(driver.tuning, expected)
+        assert.equal(driver.speedFactor, 1.3 * (expected.speed / 100))
+      }
+      room.race.time = room.race.endAt
+      room.step(1000 + leg)
+      back.action('again')
+    }
+    assert.deepEqual(room.tuning, expected)
+    back.action('leave')
+    guest.action('leave')
+    assert.deepEqual(room.tuning, defaultTuning)
   }
 })
 

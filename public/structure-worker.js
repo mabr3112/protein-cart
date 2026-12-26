@@ -6,7 +6,7 @@ import { download, drawRcsbCup, limit } from './rcsb.js'
 self.onmessage = async ({ data }) => {
   try {
     if (data?.type === 'randomCup') {
-      await drawRcsbCup(progress => self.postMessage(progress))
+      await drawRcsbCup(progress => self.postMessage(progress), Math.random, data.redraw)
       return
     }
     const file = typeof data === 'string' ? await download(data) : data

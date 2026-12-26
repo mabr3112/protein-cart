@@ -29,6 +29,7 @@ export function interfaces(table = networkInterfaces()) {
 const mime = {
   '.txt': 'text/plain', '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.svg': 'image/svg+xml', '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
 }
 
 export function gameFiles() {

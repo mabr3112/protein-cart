@@ -1,11 +1,12 @@
-/* Keep the rack beside the mirror and the charge meter by the O₂ cells. */
+/* Local HUD preferences in the lobby and pause menu. */
+.reelOption{display:flex;align-items:center;justify-content:space-between;color:var(--mist);margin-top:.56em}
+#reelSize{width:auto;color:var(--gold);padding:.28em .52em}
 .startOption{display:flex;align-items:center;gap:.56em;color:var(--mist);cursor:pointer;margin-top:.66em}
 .startOption input{width:1.12em;height:1.12em;accent-color:var(--gold);cursor:pointer;margin:0;padding:0;color-scheme:dark}
 #itemRack{
-  position:absolute;top:calc(var(--glass-top) + var(--glass-height)*.5);
-  right:calc(50% + var(--glass-width)*.5 + 2.1vw);transform:translateY(-50%);
+  position:absolute;
   display:flex;align-items:center;gap:.34em;filter:drop-shadow(0 3px 4px #010416a1);
-  font-size:clamp(10px,min(1.3vw,2.32vh),26px);white-space:nowrap;
+  font-size:calc(1.03 * var(--unit));white-space:nowrap;
 }
 #activeItem,#nextItem{
   display:flex;align-items:center;gap:.5em;position:relative;
@@ -17,19 +18,24 @@
 #itemName{color:var(--item);font:italic 900 1.13em/1.1 Heavy,sans-serif}
 #itemAction{display:block;color:#fffbef;font:700 .77em/1.3 Barlow,sans-serif;letter-spacing:.015em}
 #activeItem kbd{font-size:.77em;margin-left:.23em;min-width:1.6em}
-#nextItem{height:2.5em;width:2.5em;justify-content:center;gap:0;border-color:var(--item,#d9bc8b88)}
-#nextItem svg{width:1.79em;height:1.79em}
-#nextItem span{position:absolute;bottom:.11em;right:.21em;font-size:.81em;color:white;text-shadow:var(--shade)}
+#nextItem{height:2.83em;min-width:2.83em;justify-content:center;gap:.42em;padding-inline:.42em;border-color:var(--item,#d9bc8b88)}
+#nextItem svg{width:1.86em;height:1.86em}
+#nextItem small{display:block;color:var(--mist);font:700 .66em/1.2 Barlow,sans-serif}
+#nextName{color:var(--item);font-size:.91em}
+#nextItem span{position:absolute;bottom:.11em;left:1.74em;font-size:.81em;color:white;text-shadow:var(--shade)}
 #nextItem.empty{background:#0b152d94;box-shadow:none}
-#nextItem.empty svg{display:none}
+#nextItem.empty svg,#nextItem.empty div{display:none}
 #nextItem.empty:before{content:'';width:.55em;height:.55em;transform:rotate(45deg);border:1px solid #c0b9a2aa}
 /* Center the brass reel with the race readouts above the driving line. */
+#race{--reel-scale:1.5}
+#race[data-reel-size="200"]{--reel-scale:2}
 #itemRoll{
-  position:relative;display:flex;align-items:center;gap:.56em;z-index:2;
+  --reel-unit:clamp(12px,min(1.32vw,2.18vh),24px);
+  position:relative;flex:none;display:flex;align-items:center;gap:.56em;z-index:2;
   padding:.26em .68em .26em .3em;width:12.3em;
   background:linear-gradient(112deg,#20546a,#11233efa 40%,#091326f5);
   border:1px solid #ffd088;border-radius:.32em;box-shadow:0 .2em .5em #0007,inset 0 0 0 2px #091427;
-  font-size:clamp(12px,min(1.32vw,2.18vh),24px);white-space:nowrap;animation:rollOut .27s 1.99s forwards;
+  font-size:calc(var(--reel-unit) * var(--reel-scale));white-space:nowrap;animation:rollOut .27s 1.99s forwards;
 }
 .rollWindow{
   position:relative;overflow:hidden;flex:none;width:2.86em;height:2.86em;
@@ -52,7 +58,7 @@
   .rollResult{animation:none}
 }
 #race.watching #itemRack kbd,#resources.queued #lipidStock kbd{display:none}
-#effects{position:absolute;right:0;bottom:calc(100% + .26em);display:grid;justify-items:end;gap:.29em}
+#effects{position:absolute;display:grid;gap:.29em}
 #effectStrip{display:flex;align-items:center;gap:.33em}
 #effectStrip>span,#megaCharge{
   display:flex;align-items:center;gap:.36em;
@@ -65,6 +71,23 @@
 #effectStrip #iptgTime{color:#dbb4ff}
 #effectStrip #autoTime{color:var(--gold)}
 #effectStrip #sulfurTime{color:#fff151}
+#effectStrip #gravityTime{color:#e1c4ff}
+/* A violet falloff and descending bands stay at the edges of the camera.
+   The center, mirrors, and instruments retain their normal contrast. */
+#gravityLens{display:none;pointer-events:none;position:absolute;inset:0;overflow:hidden}
+#race.heavy #gravityLens{
+  display:block;background:radial-gradient(ellipse at 50% 40%,transparent 45%,#6e35cb20 64%,#6b29ccd1 97%),
+    linear-gradient(0deg,#a068fc4d,transparent 23%);box-shadow:inset 0 0 4vmin #bb90ff8c;
+}
+#gravityLens:before,#gravityLens:after{
+  content:'';position:absolute;left:0;top:-12vh;bottom:0;width:13vw;
+  background:repeating-linear-gradient(15deg,transparent 0 8.6vh,#ebd1ff38 9.5vh,#e7c7ff70 9.66vh,transparent 9.7vh 10vh);
+  mask-image:linear-gradient(to right,#000,transparent);
+  animation:gravityFall .82s linear infinite;
+}
+#gravityLens:after{left:auto;right:0;scale:-1 1}
+@keyframes gravityFall{to{transform:translateY(10.35vh)}}
+@media(prefers-reduced-motion:reduce){#gravityLens:before,#gravityLens:after{animation:none}}
 /* Only the game canvas goes soft. Readouts and controls stay sharp. */
 body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.875px,.285vh,3.9px))}
 #drift:before{content:'';position:absolute;bottom:0;left:25%;width:2px;height:7px;z-index:1;background:var(--paper)}
@@ -91,48 +114,42 @@ body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.875px,.285vh,3.9p
 #touch [data-key="64"].ready{border-color:#ffbf65;background:#852412;box-shadow:0 0 .68em #ff864f}
 #notice.danger{color:#ff8c56}
 @media (min-aspect-ratio: 2/1),(max-height:550px) and (orientation:landscape) {
-  #itemRack{font-size:clamp(9px,min(1.38vw,2.92vh),18px)}
   #activeItem{gap:.3em;padding:.35em .52em .35em .3em}
   #effectStrip>span,#megaCharge{font-size:1em}
 }
 @media (max-aspect-ratio:1/1){
   #time{font-size:clamp(11px,3.55vw,18px);padding-inline:.16em}
-  #itemRoll{position:absolute;left:50%;top:calc(1.5vh + 20px);transform:translate(-50%,-50%);font-size:clamp(9px,2.65vw,12px)}
-  #itemRack,#map{top:calc(var(--glass-top) + var(--glass-height) + max(64px,2.4vh + 47px))}
-  #itemRack{font-size:clamp(12px,3.35vw,16px);left:6vw;right:auto;transform:none}
+  #itemRoll{--reel-unit:clamp(9px,2.65vw,12px);align-self:flex-start;margin-left:-7vw}
+  #map{top:calc(var(--glass-top) + var(--glass-height) + max(64px,2.4vh + 47px))}
+  #itemRack{font-size:min(2.84vw,19px)}
   #effectStrip>span,#megaCharge{font-size:1em}
   #activeItem{padding:.32em .48em .32em .24em}
   #effects{gap:.24em}
-  #effectStrip{max-width:46vw;width:max-content;flex-wrap:wrap;justify-content:end}
   #effectStrip>span{font-size:.86em}
 }
 @media (max-aspect-ratio:1/1) and (max-width:365px) {
   .time-controls{gap:3px}
   #itemRoll{width:11.5em}
 }
-@media (min-aspect-ratio:1/1) and (max-width:880px) {
-  #itemRoll{font-size:clamp(9px,1.35vw,11px)}
+@media (orientation:landscape) and (max-width:880px) {
+  #itemRoll{--reel-unit:clamp(9px,1.35vw,11px)}
   #time{font-size:.93em}
   .time-controls{gap:6px}
 }
 @media (max-width:680px) and (orientation:landscape) {
-  #map{width:min(17vw,105px)}
-  #itemRack{font-size:clamp(9px,1.58vw,10px);right:calc(50% + var(--glass-width)*.5 + 6px)}
   #activeItem svg{width:1.8em;height:1.8em}
   #activeItem kbd,#itemAction{display:none}
+  #activeItem:after{content:attr(data-count);position:absolute;bottom:.11em;left:1.55em;font-size:.81em;text-shadow:var(--shade)}
 }
 @media (max-height:540px) and (orientation:landscape) {
-  body.touch #effectStrip{position:fixed;top:calc(4vh + 54px);right:var(--edge);flex-direction:column;align-items:end}
-  #race:has(#drift:not([hidden])) #effects{right:64px}
   #megaCharge{min-width:0}
   body.touch #megaCharge{font-size:clamp(8px,1.3vw,12px)}
 }
+@media (min-width:621px) and (max-height:540px) and (orientation:landscape) {
+  body.touch #itemRoll{position:absolute;left:calc(50% - 48vw);top:38px}
+}
 @media (max-width:530px) and (orientation:landscape) {
-  #activeItem div,#megaCharge svg{display:none}
-  body.touch #resources{font-size:8px}
-  #lipidStock{display:none}
-  #drift{font-size:9px;bottom:40px}
-  #race:has(#drift:not([hidden])) #effects{right:47px}
+  #activeItem div{display:none}
 }
 @media (max-height:350px) and (orientation:landscape) {
   #effectStrip>span,#megaCharge{font-size:.87em}

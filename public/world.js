@@ -7,7 +7,7 @@ import { Pickups, Sparks } from './pickups.js'
 import { CombatFX, shieldBubble } from './combat-fx.js'
 import { BLAST_STUN } from './items.js'
 import { makeFrame, clamp, smooth } from './track.js'
-import { AIR_TIME, COUNTDOWN, DRIFT_TIME, KART_SCALE, boostLevel, driftStage, jumpHeight } from './race.js'
+import { COUNTDOWN, DRIFT_TIME, KART_SCALE, boostLevel, driftStage, jumpHeight, jumpTime } from './race.js'
 import { Flyover } from './flyover.js'
 import { Mirror } from './mirror.js'
 
@@ -235,8 +235,7 @@ export class World {
       point.copy(frame.pos).addScaledVector(frame.up, 1.27 + height + bob - 13 * drop * drop)
       model.position.copy(point).addScaledVector(frame.right, Math.sign(p.x) * drop * 3)
       model.quaternion.copy(frame.rotation)
-      // The cylinder already rolls the whole kart. Avoid banking it twice
-      // and ease through the change of heading when crossing a gold pad.
+      // The cylinder already rolls the whole kart. Avoid banking it twice.
       const barrel = track.sample(p.d, 'tube')
       const ease = Math.abs(p.d - view.lastD) < 14 ? barrel * Math.exp(-dt * 22) : 0
       const bank = (p.vx + p.shove) * (0.022 - 0.014 * Math.abs(slide))
@@ -246,7 +245,7 @@ export class World {
       view.lean = lean + ((view.lean ?? lean) - lean) * ease
       model.rotateY(-view.yaw - slide * (0.52 + pop * 0.13) + (p.slip ? Math.sin(t * 18) * 0.65 : 0))
       model.rotateZ(-clamp(view.lean, -0.52, 0.52) + drop * 5 + (p.hit > 1 ? Math.cos(t * 25) * 0.19 : 0))
-      model.rotateX(Math.sin(t * 2.7 + id) * 0.026 - drop - Math.sin(p.jump / AIR_TIME * Math.PI * 2) * 0.21 + pop * 0.14)
+      model.rotateX(Math.sin(t * 2.7 + id) * 0.026 - drop - Math.sin(p.jump / jumpTime(p) * Math.PI * 2) * 0.21 + pop * 0.14)
       if (tumble) {
         model.rotateY(-Math.PI * 4 * tumble ** 1.6)
         model.rotateZ(Math.PI * 2 * tumble)

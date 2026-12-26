@@ -1,18 +1,18 @@
 import * as T from 'three'
 import { Batch, glow } from './art.js'
-import { LIPID_RADIUS, makeFrame } from './track.js'
+import { LIPID_RADIUS, RADIUS, makeFrame } from './track.js'
 import { MAX_PLAYERS } from './race.js'
 import { molecules } from './assets/chemistry.js'
 import { atomColor, compounds, sticks } from './chemistry.js'
 import { insulinDart, itemCase, shieldBadge } from './item-art.js'
-import { sulfurColumn } from './sulfur.js'
+import { sulfurCascade, sulfurColumn } from './sulfur.js'
 import { BOX_START } from './items.js'
 
 const V = T.Vector3
 const palette = { oxygen: '#ff2643', sugar: '#ffc817', atp: '#61ff70', lipid: '#bc62ff', lipidPickup: '#f67cff',
   shield: '#55ffe5', box: '#47ffdf', insulin: '#ff5acd' }
-const pickupScale = { oxygen: 1.28, sugar: 1.38, atp: 1.21, lipid: LIPID_RADIUS / 2, lipidPickup: 1.08,
-  shield: 0.97, box: 1.13 }
+const pickupScale = { oxygen: 1.37, sugar: 1.58, atp: 1.47, lipid: LIPID_RADIUS / 2, lipidPickup: 1.14,
+  shield: 1.43, box: 1.13 }
 const shapes = {}
 const gloss = new T.MeshPhongMaterial({ vertexColors: true, specular: 0xaaa6bf, shininess: 32, side: T.DoubleSide })
 gloss.userData.shared = true
@@ -98,10 +98,15 @@ export class Pickups {
       this.lights[kind] = light
       this.group.add(light)
     }
-    const vents = track.items.filter(o => o.kind === 'sulfur').length
+    const vents = track.items.filter(o => o.kind === 'sulfur' && !o.arc).length
+    const arcs = track.items.filter(o => o.arc).length
     if (vents) {
       this.meshes.sulfur = sulfurColumn(vents)
       this.group.add(this.meshes.sulfur)
+    }
+    if (arcs) {
+      this.meshes.cascade = sulfurCascade(arcs, RADIUS * track.widthScale)
+      this.group.add(this.meshes.cascade)
     }
     this.all = Object.values(this.meshes).concat(Object.values(this.lights))
   }
@@ -109,6 +114,7 @@ export class Pickups {
   update(d, time, hidden, shots, slicks, raceTime) {
     for (const mesh of this.all) mesh.count = 0
     if (this.meshes.sulfur) this.meshes.sulfur.material.uniforms.time.value = time
+    if (this.meshes.cascade) this.meshes.cascade.material.uniforms.time.value = time
     for (const slick of slicks) {
       if (slick.d > d - 115 && slick.d < d + 210) this.place(slick, time)
     }
@@ -128,14 +134,15 @@ export class Pickups {
 
   place(o, time, flying = false) {
     const kind = o.kind
-    const mesh = this.meshes[kind]
+    const mesh = o.arc ? this.meshes.cascade : this.meshes[kind]
     if (mesh.count === mesh.instanceMatrix.count) return
     if (kind === 'sulfur') {
-      this.track.frame(o.d, o.x, 0.06, frame)
+      const seg = this.track.section(o.d)
+      this.track.frame(o.d, o.x, o.arc ? -seg.radius : 0.06, frame)
       dummy.position.copy(frame.pos)
       dummy.quaternion.copy(frame.rotation)
-      const seg = this.track.section(o.d)
-      dummy.scale.set(o.halfWidth, seg.inside && seg.tube ? 9.4 : 14.5, Math.min(1.7, o.halfWidth))
+      if (o.arc) dummy.scale.setScalar(1)
+      else dummy.scale.set(o.halfWidth, seg.inside && seg.tube ? 9.4 : 14.5, Math.min(1.7, o.halfWidth))
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
       return

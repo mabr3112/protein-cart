@@ -1,6 +1,6 @@
-import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, lateral, launchPower,
+import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, jumpTime, lateral, launchPower,
   LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, rank, setKeys, STEP, unpack } from './race.js'
-import { MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
+import { AUTO_TIME, GRAVITY_FACTOR, GRAVITY_TIME, MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
 import { racerModel } from './rivals.js'
 import { clamp, smooth } from './track.js'
 import { describeProtein } from './protein-info.js'
@@ -57,7 +57,7 @@ export class ClientRace {
       ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged }))
     this.slicks = tick.slicks.map(([d, x]) => ({ kind: 'lipid', d, x }))
     this.racers = tick.racers.map(row => {
-      const current = unpack(row, tick.speedFactor)
+      const current = unpack(row, tick.speedFactor, tick.tuning)
       const last = this.racers.find(p => p.id === current.id)
       const error = last ? last.d - current.d : 0
       const dx = last ? lateral(this.track, current.d, current.x, last.x) : 0
@@ -188,14 +188,15 @@ const feedback = {
 }
 
 const itemHints = {
-  single: 'Drop slick', triple: 'Drop slick', heme: 'Load 3 O₂', insulin: 'Fire drain dart', iptg: 'Free boost · 20s',
-  tele: 'Target first place', super: 'Autopilot · 10s',
+  single: 'Drop slick', triple: 'Drop slick', insulin: 'Fire drain dart', tele: 'Target first place',
+  gravity: 'Rivals · ' + GRAVITY_FACTOR + ' g · ' + GRAVITY_TIME + 's',
 }
 const itemFeedback = {
-  heme: 'Heme · +3 O₂', iptg: 'Free boost!', super: 'Autopilot!', insulin: 'Insulin away', tele: 'Telepathic shot!',
+  insulin: 'Insulin away', tele: 'Telepathic shot!', gravity: 'Centrifuge fired!',
 }
 const icon = kind => '#ic-' + (kind === 'single' || kind === 'triple' ? 'lipid-pickup' : kind)
-const instant = { sugar: '+1 boost added', tank: '+100% added', shield: 'Active · 3 hits' }
+const instant = { sugar: '+1 boost added', tank: '+100% added', shield: 'Active · 3 hits',
+  heme: '+3 O₂ loaded', iptg: 'Free boost · 20s', super: 'Autopilot · ' + AUTO_TIME + 's' }
 const kinds = Object.keys(rewards)
 
 function showEffect(id, seconds, label) {
@@ -224,7 +225,7 @@ export class Hud {
     $('waitProtein').hidden = true
     $('countdown').textContent = ''
     $('itemRoll').hidden = true
-    $('race').classList.remove('sulfur')
+    $('race').classList.remove('sulfur', 'heavy')
     $('chargeBar').classList.remove('active')
     $('race').classList.toggle('watching', race.watching)
     $('lane').replaceChildren()
@@ -281,7 +282,7 @@ export class Hud {
       } else if (id === this.race.focus) {
         if (kind === 'box') {
           this.roll(owner)
-          this.sound.play('box')
+          this.sound.play(['heme', 'iptg', 'super'].includes(owner) ? owner : 'box')
           continue
         }
         if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
@@ -314,6 +315,7 @@ export class Hud {
       if (active) {
         const { name, color } = rewards[active.kind]
         $('activeItem').style.setProperty('--item', color)
+        $('activeItem').dataset.count = active.kind === 'triple' ? '×' + active.uses : ''
         $('activeItem').querySelector('use').setAttribute('href', icon(active.kind))
         update('itemName', name)
         update('itemAction', itemHints[active.kind] + (active.kind === 'triple' ? ' ×' + active.uses : ''))
@@ -322,6 +324,7 @@ export class Hud {
       } else button.setAttribute('aria-label', 'Drop lipid')
       const spare = $('nextItem')
       spare.classList.toggle('empty', !next)
+      update('nextName', next ? rewards[next.kind].name : '')
       spare.setAttribute('aria-label', next ? 'Next item, ' + rewards[next.kind].name : 'Empty slot')
       spare.querySelector('span').textContent = next?.kind === 'triple' ? '×3' : ''
       spare.style.setProperty('--item', next ? rewards[next.kind].color : '')
@@ -334,6 +337,11 @@ export class Hud {
     showEffect('iptgTime', p.iptg, 'IPTG ')
     showEffect('autoTime', p.auto, 'Auto ')
     showEffect('sulfurTime', p.sulfur, 'Sulfur ')
+    // Keep the lens local. Spectators can follow a target without
+    // receiving that kart's gravity cue, including after finishing.
+    const heavy = p.id === this.race.id && !p.finish && p.gravity > 0
+    $('race').classList.toggle('heavy', heavy)
+    showEffect('gravityTime', heavy ? p.gravity : 0, 'High gravity ')
     const meter = $('megaCharge')
     meter.hidden = p.ammo < 3 || !!p.stun || !!p.fall
     const full = p.fireHold >= MEGA_TIME - 1e-8
@@ -423,7 +431,7 @@ export class Hud {
       update('gap', Math.round(p.d - tail.d) + ' m')
       $('rearDot').style.background = racerModel(tail).color
     }
-    update('speed', Math.round(p.v * 3.6))
+    update('speed', track.residuesPerSecond(p.v * Math.cos(p.yaw), p.d).toFixed(1))
     update('ammoCount', p.ammo)
     update('lipidCount', p.lipids)
     if (p.id !== this.rolledFor || time >= this.rollUntil) $('itemRoll').hidden = true
@@ -484,6 +492,8 @@ export class Hud {
     const until = endAt - time
     // Time the jump by speed down the road, even on a steep diagonal.
     let warning = exit?.unsafe ? 'Steer ' + exit.direction + '!' : ''
+    // At 1.4 g the lower arc only clears a Hard wall near its peak.
+    const jumpLead = jumpTime(p) * (p.gravity ? 0.6 : 0.75)
     if (!p.jump && !p.shield && !p.auto) {
       const speed = p.v * Math.cos(p.yaw)
       for (let i = track.nextItem(p.d); i < track.items.length; i++) {
@@ -491,12 +501,12 @@ export class Hud {
         if (rock.d - p.d > Math.max(28, speed * 1.12)) break
         if (rock.kind === 'proline') {
           // A jump at the first prompt still clears even the tallest wall.
-          warning = rock.d - p.d <= speed * AIR_TIME * 0.75 ? 'Proline · Jump!' : 'Proline ahead'
+          warning = rock.d - p.d <= speed * jumpLead ? 'Proline · Jump!' : 'Proline ahead'
           break
         }
       }
     }
-    if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= 0.53 ? 'Mega · Jump!' : 'Mega shot!'
+    if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= jumpLead ? 'Mega · Jump!' : 'Mega shot!'
     $('notice').classList.toggle('danger', !!(p.megaIncoming || p.stun))
     const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Knocked out!' :
       warning || (p.hit ? 'O₂ hit!' : p.slip ? (p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!') : this.stamp > time ? this.notice :

@@ -129,19 +129,19 @@ kbd{font:inherit;color:#c5dbe2;padding:1px 5px;border:1px solid #71869988;border
   .seek{grid-column:1/4}
 }
 #extras{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;border-top:1px solid #c89b5d77;margin-top:10px;padding:4px 8px}
-#extras button{display:flex;align-items:center;gap:7px;color:var(--gold);padding:10px 0}
-#extras #garage{color:var(--aqua)}
+#extras :is(button,a){display:flex;align-items:center;gap:7px;color:var(--gold);padding:10px 0;white-space:nowrap}
+#extras :is(#garage,#overdrive){color:var(--aqua)}
 #extras #cupAlbum{color:#ffe0a5}
-@media(min-width:951px){
-  #extras #cupAlbum{grid-column:span 2;justify-content:center;order:-1;background:linear-gradient(90deg,transparent,#ae68284a,transparent);border-bottom:1px solid #c89b5d55}
+@media(min-width:951px) and (max-width:1110px){
+  #extras :is(button,a){font-size:14px;gap:5px}
 }
 @media(min-width:951px) and (max-height:785px){
   #choices button{height:clamp(31px,4.42vh,36px)}
-  #extras button{padding-block:7px}
+  #extras :is(button,a){padding-block:7px}
 }
 #extras button svg{flex-shrink:0}
 #extras svg{font-size:19px}
-#extras button:hover{color:white}
+#extras :is(button,a):hover{color:white}
 dialog{padding:0;background:#0a1427;color:var(--text);border:1px solid var(--line);max-width:96vw;max-height:96dvh;box-shadow:0 12px 50px #010716}
 dialog::backdrop{background:#010916dc}
 .dialogTools{height:56px;display:flex;align-items:center;gap:14px;padding:0 11px 0 17px;border-bottom:1px solid #be975a88}
@@ -157,14 +157,19 @@ dialog img.phone{width:min(92vw,440px)}
 dialog img.parts{width:min(94vw,700px,calc((96dvh - 60px)*.74667))}
 dialog [hidden]{display:none}
 @media(max-width:950px){
-  #extras{display:flex;border:0;gap:17px;margin:0;padding:0}
+  #extras{display:flex;border:0;gap:12px;margin:0;padding:0}
+  #extras :is(button,a){font-size:14px;gap:5px}
 }
 @media(max-width:763px){
   aside{flex-wrap:wrap}
   #extras{gap:0;order:1;width:100%;border-top:1px solid #bd975844}
-  #extras button{padding:9px 5px;gap:6px;font-size:clamp(13px,3.8vw,16px)}
+  #extras :is(button,a){padding:9px 5px;gap:6px;font-size:clamp(13px,3.8vw,16px)}
   #mobile{max-width:56vw;font-size:15px;padding:6px}
   #brand img{width:min(23vw,84px)}
+}
+@media(max-width:455px){
+  #extras{display:grid;grid-template-columns:1fr 1fr}
+  #extras :is(button,a){justify-content:center;padding:7px}
 }
 @media(max-width:490px),(max-height:400px){
   .dialogTools{height:44px;padding:0 8px;gap:8px;justify-content:space-between}
@@ -194,6 +199,9 @@ dialog [hidden]{display:none}
       <button id="cupAlbum" title="Watch the crowning and browse the Grand Prix" aria-label="Grand Prix" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zm0 2H2v1c0 3 2 6 5 6m11-7h4v1c0 3-2 6-5 6m-5 3v4m-5 2h10l-2-2H9z"/><path d="M12 5.5l2 3-2 3-2-3z" fill="currentColor" stroke="none"/></svg><span>Grand Prix</span>
       </button>
+      <a id="overdrive" href="overdrive/selected/index.html" title="Try the race HUD, rocket boosts and sound effects">
+        <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg><span>Boost &amp; HUD</span>
+      </a>
     </nav>
     <select id="mobile" aria-label="Race theme"></select>
   </aside>

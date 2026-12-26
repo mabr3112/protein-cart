@@ -1,9 +1,10 @@
 import { buffers, cars, difficulties, jets, raceSpeeds } from './race.js'
 import { cupInfo, randomCup } from './circuits.js'
-import { trackLevels, TRACK_WIDTH } from './track.js'
+import { trackLevels } from './track.js'
 import { getTheme } from './themes.js'
 import { moleculeIcon } from './chemistry.js'
 import { racerModel } from './rivals.js'
+import { rockets } from './rocket.js'
 
 const $ = id => document.getElementById(id)
 
@@ -17,7 +18,7 @@ function meter(name, text, amount) {
   $(name + 'Bar').style.width = Math.min(100, 100 * amount) + '%'
 }
 
-export function showEquipment(picked, speedFactor = 1) {
+export function showEquipment(picked, track, speedFactor) {
   const car = racerModel(picked), jet = jets[picked.jet], buffer = buffers[picked.buffer]
   $('model').textContent = car.id
   $('model').title = car.id + ' · ' + car.residues + ' residues · ' + Math.round(100 * car.mass) + '% mass'
@@ -27,12 +28,13 @@ export function showEquipment(picked, speedFactor = 1) {
   const speed = (car.top * jet.speed - slowest) / (fastest - slowest)
   const accel = car.launch * jet.acceleration
   const handling = jet.handling * car.handling
-  meter('speed', picked.protein ? (car.top * jet.speed * speedFactor * 3.6).toFixed(1) + ' km/h' :
+  meter('speed', picked.protein ? track.residuesPerSecond(car.top * jet.speed * speedFactor).toFixed(1) + ' res/s' :
     'kcat ' + Number(car.kcat.toPrecision(3)) + ' s⁻¹', 0.4 + 0.6 * speed)
   meter('accel', picked.protein ? (accel * speedFactor).toFixed(1) + ' m/s²' :
     'KM ' + Number(car.km.toPrecision(3)) + ' µM', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
   $('jetName').textContent = jet.name
-  $('chooseJet').title = jet.name + (jet.acceleration > 1 ? ' · +' + Math.round(100 * (jet.acceleration - 1)) + '% acceleration' : '')
+  $('chooseJet').title = jet.name + (jet.acceleration > 1 ? ' · +' + Math.round(100 * (jet.acceleration - 1)) + '% acceleration' : '') +
+    ' · Boost sound: ' + rockets[picked.jet].name
   $('chooseJet').setAttribute('aria-label', 'Change jets · ' + $('chooseJet').title)
   $('jetIcon').querySelector('use').setAttribute('href', '#jet-' + picked.jet)
   $('jetIcon').style.color = jet.color
@@ -81,14 +83,6 @@ export class Lobby {
     $('trackDifficulty').onchange = () => send('setup', { trackDifficulty: Number($('trackDifficulty').value) })
     $('raceSpeed').replaceChildren(...raceSpeeds.map(({ name }, i) => new Option(name, i)))
     $('raceSpeed').onchange = () => send('setup', { raceSpeed: Number($('raceSpeed').value) })
-    const width = $('trackWidth')
-    width.min = TRACK_WIDTH.min
-    width.max = TRACK_WIDTH.max
-    // Let the host scrub the readout without rebuilding every client's track
-    // on every pixel of a drag. Commit the geometry on release.
-    width.oninput = () => { $('widthValue').value = width.value + '%' }
-    width.onchange = () => send('setup', { trackWidth: width.valueAsNumber })
-    $('resetWidth').onclick = () => send('setup', { trackWidth: TRACK_WIDTH.normal })
     $('removeFirst').onclick = () => send('queue', { action: 'remove', index: 0 })
     $('singleMode').onclick = () => {
       if (this.tracks.length > 1) send('queue', { action: 'single' })
@@ -98,8 +92,7 @@ export class Lobby {
       const open = $('orderToggle').getAttribute('aria-expanded') !== 'true'
       $('orderToggle').setAttribute('aria-expanded', open)
     }
-    $('showChat').onclick = () => this.chat($('chatPanel').hidden)
-    $('showRacers').onclick = () => this.chat(false)
+    $('showChat').onclick = () => this.chat(!$('roomPanel').classList.contains('chatting'))
     $('chatForm').onsubmit = e => {
       e.preventDefault()
       const text = $('chatText').value.trim()
@@ -114,29 +107,25 @@ export class Lobby {
 
   chat(open) {
     $('roomPanel').classList.toggle('chatting', open)
-    $('lobbyList').hidden = open
-    $('chatPanel').hidden = !open
-    $('showChat').setAttribute('aria-pressed', open)
-    if (open) {
-      this.unread = 0
-      $('unread').hidden = true
-      $('chatText').focus()
-      $('messages').scrollTop = $('messages').scrollHeight
-    } else $('chatText').blur()
+    const button = $('showChat')
+    button.title = open ? 'Collapse chat' : 'Expand chat'
+    button.setAttribute('aria-label', button.title)
+    button.setAttribute('aria-expanded', open)
+    button.querySelector('use').setAttribute('href', open ? '#ic-collapse' : '#ic-expand')
+    if (open) $('chatText').focus()
+    else $('chatText').blur()
+    $('chatLog').scrollTop = 0
   }
 
   history(messages) {
     this.chat(false)
     $('messages').replaceChildren()
     $('chatText').value = ''
-    this.unread = 0
-    $('unread').hidden = true
-    for (const msg of messages) this.message(msg, true)
+    for (const msg of messages) this.message(msg)
   }
 
-  message(msg, history = false) {
+  message(msg) {
     const log = $('messages')
-    const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
     const row = document.createElement('div')
     const name = document.createElement('b')
     name.textContent = msg.name
@@ -144,11 +133,6 @@ export class Lobby {
     row.append(name, ' ', msg.text)
     log.append(row)
     if (log.childElementCount > 50) log.firstChild.remove()
-    if (follow) log.scrollTop = log.scrollHeight
-    if (!history && $('chatPanel').hidden) {
-      $('unread').hidden = false
-      $('unread').textContent = ++this.unread
-    }
   }
 
   update(room, host) {
@@ -158,14 +142,6 @@ export class Lobby {
     $('trackDifficulty').disabled = !host
     $('raceSpeed').value = room.raceSpeed
     $('raceSpeed').disabled = !host
-    $('widthTuning').hidden = !room.development
-    $('resetWidth').hidden = !host
-    $('trackWidth').disabled = !host
-    if (room.trackWidth !== this.width || host !== this.host) {
-      this.width = room.trackWidth
-      $('trackWidth').value = room.trackWidth
-      $('widthValue').value = room.trackWidth + '%'
-    }
     if (this.host === host && this.drawn === this.tracks) return
     this.host = host
     const list = $('trackOrder')

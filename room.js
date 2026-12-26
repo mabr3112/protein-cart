@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Track, trackLevels, TRACK_WIDTH } from './public/track.js'
-import { buffers, cars, DEFAULT_RACE_SPEED, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
+import { buffers, cars, DEFAULT_RACE_SPEED, defaultTuning, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
   rank, releaseControls, setKeys, STEP } from './public/race.js'
 import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } from './public/circuits.js'
 import { checkedDraw } from './public/random-cup.js'
@@ -44,6 +44,7 @@ export class Room {
     this.trackDifficulty = 0
     this.trackWidth = TRACK_WIDTH.normal
     this.raceSpeed = DEFAULT_RACE_SPEED
+    this.tuning = defaultTuning
     this.lobby()
   }
 
@@ -91,6 +92,7 @@ export class Room {
   start(entries) {
     this.select(this.queue[this.leg])
     this.race = new Race(this.track, entries, Math.random, this.raceSpeed)
+    this.race.setTuning(this.tuning)
     this.phase = 'racing'
     this.paused = false
     this.series++
@@ -112,7 +114,7 @@ export class Room {
       type: 'room', phase: this.phase, paused: this.paused, series: this.series, course: this.course,
       custom: custom && { name: custom.name, pdb: custom.pdb, revision: this.revision },
       bots: this.bots, difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
-      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, development: this.development,
+      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, development: this.development, tuning: this.tuning,
       leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
       remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
       points: this.phase === 'results' ? this.points : undefined,
@@ -260,7 +262,14 @@ export class Room {
         this.tickClients()
         return
       }
-      if (this.paused) return
+      if (this.paused) {
+        if (host && this.development && msg.type === 'tuning' && this.race.setTuning(msg.tuning)) {
+          this.tuning = this.race.tuning
+          this.announce()
+          this.tickClients()
+        }
+        return
+      }
       if (msg.type !== 'input' || !Number.isInteger(msg.keys) || msg.keys < 0 || msg.keys > KEY_MASK || (msg.keys & ~KEY_MASK)) return
       const driver = this.race.racers.find(r => r.id === p.id)
       if (driver && !driver.finish) {
@@ -322,7 +331,7 @@ export class Room {
         const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
         const changeLevel = validIndex(msg.trackDifficulty, trackLevels) && this.trackDifficulty !== msg.trackDifficulty
         const changeSpeed = validIndex(msg.raceSpeed, raceSpeeds) && this.raceSpeed !== msg.raceSpeed
-        const changeWidth = this.development && Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
+        const changeWidth = Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
           msg.trackWidth >= TRACK_WIDTH.min && msg.trackWidth <= TRACK_WIDTH.max
         if (changeCourse) this.queue[0] = this.tracks[msg.course]
         if (changeLevel) this.trackDifficulty = msg.trackDifficulty

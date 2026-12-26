@@ -1,0 +1,206 @@
+/* Preview only. Set data-layout on the game's #race overlay.
+   The original tank sets --fill on every cell. Gold means available,
+   turquoise means recharging. The rear view uses the original canvas. */
+#race[data-layout] {
+  --dash-plate: linear-gradient(110deg, #172f49f5, #071328ee 76%);
+  --brass: linear-gradient(#fff1bb, #d2924f 38%, #634336 68%, #ffc779);
+  --glass: linear-gradient(90deg, #ba5422, #ffae36 27%, #ffeb83 62%, #ef8827);
+  --pilot: linear-gradient(90deg, #216079, #84fff1 48%, #268d9f);
+  --base: 4.5vh;
+}
+#race[data-layout] #boostLabel {display:flex;align-items:center;gap:.32em}
+#race[data-layout] #chargeBar i {isolation:isolate}
+#race[data-layout] #boostCount {text-shadow:0 2px 2px #040b1b}
+#race[data-layout] .charge svg {flex:none}
+#race[data-layout] #resources {border-bottom:2px solid #e4a866aa;background:linear-gradient(100deg,#041323ed,#0a1a31ce);border-radius:.13em}
+#race[data-layout] #ammo span {height:1.04em;border-color:#bc9970}
+#race[data-layout] #ammo span.on {border-color:#ffce93}
+#race[data-layout] #time {text-shadow:0 1px 3px #010619,0 1px 6px #000b}
+
+/* A. Stand the tank on its end. The first charge sits at the bottom. */
+#race[data-layout=A] .charge {
+  left:2.55vw;bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column;
+  gap:.25em;font-size:min(1.63vw,3vh);filter:drop-shadow(0 .15em .24em #01081a);
+}
+#race[data-layout=A] #boostLabel {
+  flex-direction:column-reverse;gap:0;letter-spacing:.13em;font-size:.67em;
+  color:#fff1cf;margin-bottom:.3em;text-shadow:0 2px 3px #02061b,0 0 7px #020614;
+}
+#race[data-layout=A] #boostCount {font-size:2.85em;line-height:1;letter-spacing:0;paint-order:stroke fill;-webkit-text-stroke:.13em var(--ink)}
+#race[data-layout=A] #chargeBar {
+  flex-direction:column-reverse;gap:.21em;width:1.52em;height:23vh;padding:.15em;
+  background:linear-gradient(90deg,#ffdfa4,#895236 22%,#dcaf74 50%,#65432e 84%,#ffcc6d);
+  border-radius:.45em .45em 0 0;transform:none;
+}
+#race[data-layout=A] #chargeBar i {border-radius:.08em;background:linear-gradient(90deg,#060e1e,#223653,#081224)}
+#race[data-layout=A] #chargeBar i:last-child {border-radius:.2em .2em 0 0}
+#race[data-layout=A] #chargeBar i:before {inset:auto 0 0;width:100%;height:var(--fill);background:var(--pilot);border-radius:inherit}
+#race[data-layout=A] #chargeBar i.ready:before {background:var(--glass);box-shadow:0 0 .45em #ffa02d66,inset 0 2px #ffebae}
+#race[data-layout=A] .charge svg {margin:-.46em 0 0;font-size:1.63em;background-color:#081729}
+#race[data-layout=A] #resources {left:var(--edge);right:auto;bottom:var(--base)}
+#race[data-layout=A] #effects {left:0;right:auto;justify-items:start}
+
+/* B. A wide, sloping fuel gauge under the speed readout. */
+#race[data-layout=B] .charge {
+  left:auto;right:var(--edge);bottom:var(--base);font-size:min(1.88vw,3.35vh);gap:.33em;
+  padding:.18em .5em .18em .24em;background:linear-gradient(95deg,#071325dd 56%,#061023fa);
+  border-block:1px solid #a87d4f;border-radius:1.2em .16em .16em 1.2em;
+}
+#race[data-layout=B] .charge svg {order:-1;margin:0;font-size:1.43em}
+#race[data-layout=B] #chargeBar {width:17vw;height:1.56em;margin:0 .2em}
+#race[data-layout=B] #chargeBar i:after {
+  content:'';position:absolute;inset:0;background:linear-gradient(180deg,#fff3,transparent 52%,#29100a46);
+}
+#race[data-layout=B] #velocity {bottom:calc(var(--base) + 4.77vw);display:flex;align-items:baseline;gap:.4em}
+#race[data-layout=B] #velocity small {font-size:.92em}
+#race[data-layout=B] #resources {left:var(--edge);right:auto;bottom:var(--base);font-size:1.1em}
+#race[data-layout=B] #effects {left:0;right:auto;justify-items:start}
+
+/* C. A shared instrument strip, with a central speed window. */
+#race[data-layout=C] {--base:3.85vh;--dock:4.7vw}
+#race[data-layout=C] :is(#resources,.charge,#velocity) {
+  height:3.82vw;bottom:var(--base);min-height:0;
+  background:var(--dash-plate);border-block:2px solid #d6ad6d;
+  filter:drop-shadow(0 .1em .14em #030717af);
+}
+#race[data-layout=C] :is(#resources,.charge) {width:23.1vw;justify-content:center;gap:.46em;font-size:1.35vw}
+#race[data-layout=C] #resources {right:calc(50% + var(--dock));padding:.2em 1em .2em .4em;border-radius:1em 0 0 .2em}
+#race[data-layout=C] #effects {left:1.4em;right:auto;justify-items:start;bottom:calc(100% + .35em)}
+#race[data-layout=C] .charge {left:calc(50% + var(--dock));padding:.2em .4em .2em 1em;border-radius:0 .2em 1em 0}
+#race[data-layout=C] #chargeBar {width:10.8vw}
+#race[data-layout=C] #velocity {
+  right:50%;transform:translateX(50%) skewX(-11deg);justify-items:center;align-content:center;
+  bottom:calc(var(--base) - .56vw);height:4.94vw;width:calc(var(--dock)*2 + .98vw);
+  border:2px solid #f5ce89;border-radius:.32em;box-shadow:inset 0 0 0 3px #071125,inset 0 0 0 4px #b7894673;
+  background:radial-gradient(ellipse at 42% -50%,#344b62,#0b1930 68%);z-index:1;
+}
+#race[data-layout=C] #velocity > * {transform:skewX(11deg)}
+#race[data-layout=C] #speed {font-size:3.44vw;line-height:.96}
+#race[data-layout=C] #velocity small {font:700 .83vw/1 Barlow;letter-spacing:.18em}
+#race[data-layout=C] #drift {bottom:calc(var(--base) + 5.2vw)}
+@media (orientation:landscape) {
+  #race[data-layout=C] #rank {left:12vw;top:1.4vh}
+  #race[data-layout=C] #place {font-size:5.7vw}
+  #race[data-layout=C] #itemRack {right:calc(50% + var(--glass-width)*.5 + 1.52vw)}
+  #race[data-layout=C] .time-controls {right:11.5vw;top:2.7vh}
+  #race[data-layout=C] #map {right:2vw;top:1.6vh;width:9vw}
+  #race[data-layout=C] #raceSignals {top:calc(var(--glass-top) + var(--glass-height) + 1.6vh);width:27vw}
+  #race[data-layout=C] .section {margin-top:.64em}
+}
+
+/* D. Individual boost cells wrap clockwise around the speedometer. */
+#race[data-layout=D] {--dial:min(14.9vw,27vh)}
+#race[data-layout=D] .charge,#race[data-layout=D] #velocity {
+  right:var(--edge);left:auto;bottom:2.65vh;width:var(--dial);height:var(--dial);
+  font-size:calc(var(--dial) / 10);justify-content:center;align-items:center;
+}
+#race[data-layout=D] .charge {
+  border-radius:50%;background:radial-gradient(circle at 50% 50%,#081125fc 42%,#234564fa 62%,#091325f5 65%);
+  border:.11em solid #ffc981;box-shadow:0 0 0 .11em var(--ink),inset 0 0 0 .12em #050b17,0 .22em .4em #020819ad;
+}
+#race[data-layout=D] .charge:before {
+  content:"";position:absolute;inset:1.32em;border-radius:50%;background:repeating-conic-gradient(from 2deg,#ffdfa4 0 1.7deg,transparent 1.7deg 9deg);
+  mask:radial-gradient(circle,transparent 63%,#000 64% 70%,transparent 71%),conic-gradient(#000 129deg,transparent 130deg 230deg,#000 231deg);
+  mask-composite:intersect;
+}
+#race[data-layout=D] #chargeBar {
+  position:absolute;inset:.26em;width:auto;height:auto;display:block;padding:0;
+  border:none;box-shadow:none;background:none;transform:none;
+}
+#race[data-layout=D] #chargeBar i {
+  position:absolute;inset:0;transform:rotate(calc(-126deg + var(--n)*64deg));
+  border-radius:50%;background:conic-gradient(#02091a 62deg,transparent 62.5deg);
+  mask:radial-gradient(circle,transparent 54%,#000 55% 70%,transparent 71%);
+  box-shadow:none;
+}
+#race[data-layout=D] #chargeBar i:nth-child(1) {--n:0}
+#race[data-layout=D] #chargeBar i:nth-child(2) {--n:1}
+#race[data-layout=D] #chargeBar i:nth-child(3) {--n:2}
+#race[data-layout=D] #chargeBar i:nth-child(4) {--n:3}
+#race[data-layout=D] #chargeBar i:before {
+  --band:calc(.1722 * var(--fill));
+  width:100%;height:100%;
+  background:conic-gradient(#61e2dc var(--band),#32485b var(--band) 62deg,transparent 62.5deg);
+  mask:radial-gradient(circle,transparent 56%,#000 57% 68%,transparent 69%);box-shadow:none;
+}
+#race[data-layout=D] #chargeBar i.ready:before {
+  background:radial-gradient(circle,transparent 55%,#c96114 56%,#ffb73c 62%,#fff5ba 68%,#ffb84b);
+  mask:conic-gradient(#000 62deg,transparent 62.5deg);
+}
+#race[data-layout=D] #boostLabel {position:absolute;bottom:1.28em;left:43%;font-size:.71em;letter-spacing:.05em}
+#race[data-layout=D] .charge svg {position:absolute;bottom:.63em;left:23.5%;margin:0;font-size:1.04em}
+#race[data-layout=D] .charge kbd {position:absolute;left:50%;bottom:-.68em;transform:translateX(-50%);font-size:.54em}
+#race[data-layout=D] #velocity {align-content:center;justify-items:center;gap:.22em}
+#race[data-layout=D] #speed {font-size:2.8em;line-height:.96}
+#race[data-layout=D] #velocity small {font-size:.72em;letter-spacing:.12em}
+#race[data-layout=D] #resources {left:var(--edge);right:auto;bottom:var(--base);font-size:1.05em}
+#race[data-layout=D] #effects {left:0;right:auto;justify-items:start}
+
+/* E. Slanted gauges on both sides. The bottom stays open for drift. */
+#race[data-layout=E] :is(#resources,.charge) {
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  bottom:22vh;font-size:min(1.38vw,2.4vh);background:none;border:none;gap:.45em;padding:0;
+  filter:drop-shadow(0 .15em .16em #030717f5);text-shadow:var(--shade);
+}
+#race[data-layout=E] #resources {left:15.5vw;right:auto;bottom:26.95vh}
+#race[data-layout=E] .charge {left:auto;right:15.5vw}
+#race[data-layout=E] :is(#chargeBar,#ammo) {
+  width:1.64em;height:17vh;gap:.22em;border:none;box-shadow:none;background:none;transform:skewX(-11deg);
+  padding:0;display:flex;flex-direction:column-reverse;
+}
+#race[data-layout=E] #ammo {transform:skewX(11deg)}
+#race[data-layout=E] #ammo span,#race[data-layout=E] #chargeBar i {
+  width:100%;flex:1;background:#0c1a32da;border:1px solid #ffd08b;box-shadow:0 0 0 .1em #09132abb;transform:none;
+}
+#race[data-layout=E] #ammo span.on {background:linear-gradient(90deg,#c11c3a,#ff6d44,#ffdf94)}
+#race[data-layout=E] #chargeBar i:before {inset:auto 0 0;width:100%;height:var(--fill);background:var(--pilot)}
+#race[data-layout=E] #chargeBar i.ready:before {background:var(--glass)}
+#race[data-layout=E] #lipidStock {
+  position:absolute;bottom:.12em;left:calc(100% + 1.65em);padding:0;border:0;
+}
+#race[data-layout=E] #effects {left:3.7em;right:auto;bottom:-2em;justify-items:start}
+#race[data-layout=E] #megaCharge {font-size:.74em}
+#race[data-layout=E] #boostLabel {flex-direction:column-reverse;gap:.1em;margin-right:-3.1em}
+#race[data-layout=E] #boostCount {font-size:2.4em}
+#race[data-layout=E] .charge svg {margin:0 1em 0 0}
+#race[data-layout=E] .charge kbd {margin-right:2.5em}
+#race[data-layout=E] #resources .oxygen {margin-left:-1.6em}
+#race[data-layout=E] #ammoCount {font-size:1.55em;margin-left:-1em;text-align:center}
+#race[data-layout=E] #resources>kbd {margin:.3em 0 0 1.8em}
+#race[data-layout=E] #velocity {right:50%;bottom:3.5vh;transform:translateX(50%);align-items:baseline;display:flex;gap:.38em}
+#race[data-layout=E] #speed {font-size:4.4vw}
+#race[data-layout=E] #velocity small {font-size:.8em}
+#race[data-layout=E] #drift {bottom:13vh}
+/* Portrait samples keep the thumb controls clear. */
+@media (orientation:portrait) {
+  #race[data-layout] {--base:calc(4.5vh + 31vw)}
+  #race[data-layout] #resources {font-size:3.07vw;gap:.32em;bottom:var(--base);left:var(--edge);right:auto}
+  #race[data-layout=A] .charge {left:3.2vw;font-size:3.56vw;top:50%}
+  #race[data-layout=A] #chargeBar {height:19vh}
+  #race[data-layout=A] #velocity {bottom:var(--base)}
+  #race[data-layout=B] .charge {font-size:3.15vw;right:var(--edge);bottom:var(--base);min-height:2.2em;gap:.21em}
+  #race[data-layout=B] #chargeBar {width:23vw}
+  #race[data-layout=B] #resources {font-size:2.74vw}
+  #race[data-layout=B] #velocity {bottom:calc(var(--base) + 8.5vw)}
+  #race[data-layout=C] {--dock:7vw;--base:calc(5vh + 31vw)}
+  #race[data-layout=C] :is(#resources,.charge) {height:8.5vw;font-size:2.36vw;gap:.31em;width:40vw;bottom:var(--base)}
+  #race[data-layout=C] #resources {right:calc(50% + var(--dock));left:auto}
+  #race[data-layout=C] .charge {padding-inline:1.4em .15em}
+  #race[data-layout=C] #velocity {height:10.1vw;width:17vw;bottom:calc(var(--base) - .8vw);border-width:1px}
+  #race[data-layout=C] #speed {font-size:6.4vw}
+  #race[data-layout=C] #velocity small {font-size:2vw;letter-spacing:.07em}
+  #race[data-layout=C] #chargeBar {width:18vw}
+  #race[data-layout=D] {--dial:29vw}
+  #race[data-layout=D] .charge,#race[data-layout=D] #velocity {bottom:var(--base)}
+  #race[data-layout=D] #boostLabel {left:42%}
+  #race[data-layout=D] .charge svg {left:22%}
+  #race[data-layout=E] :is(#resources,.charge) {font-size:3.4vw;bottom:calc(var(--base) + 12vw)}
+  #race[data-layout=E] #resources {left:9vw;bottom:calc(var(--base) + 20vw)}
+  #race[data-layout=E] .charge {right:9vw}
+  #race[data-layout=E] :is(#chargeBar,#ammo) {height:12vh}
+  #race[data-layout=E] #velocity {bottom:var(--base);right:var(--edge);transform:none}
+  #race[data-layout=E] #speed {font-size:7.7vw}
+  #race[data-layout=E] #effects {left:-1em;bottom:-5.5em}
+  #race[data-layout=E] #lipidStock {bottom:-2.7em;left:0}
+  #race[data-layout=E] #megaCharge {font-size:.86em;min-width:0}
+}

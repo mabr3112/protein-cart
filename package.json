@@ -1,6 +1,6 @@
 {
   "name": "protein-cart",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,6 +12,7 @@
     "start": "node server.js --dev",
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.js",
+    "test:hud": "node test/hud.js",
     "test:racers": "node test/racers.js",
     "test:series": "node test/series.js",
     "test:prix": "node test/grand-prix.js",

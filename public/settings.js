@@ -1,4 +1,5 @@
-import { KEY } from './race.js'
+import { defaultTuning, KEY, TUNING_LIMITS } from './race.js'
+import { TRACK_WIDTH } from './track.js'
 import { channels, DEFAULT_VOLUME } from './sound.js'
 import { raceScore } from './scores/index.js'
 
@@ -64,12 +65,50 @@ function loadKeys(value) {
 const prompt = 'Select a key to change it. Esc always opens the menu.'
 
 export class Settings {
-  constructor(storage, sound) {
+  constructor(storage, sound, send) {
     this.storage = storage
+    const width = $('trackWidth')
+    width.min = TRACK_WIDTH.min
+    width.max = TRACK_WIDTH.max
+    // Rebuild every client's road only when the host releases the slider.
+    width.oninput = () => { $('widthValue').value = width.value + '%' }
+    width.onchange = () => send('setup', { trackWidth: width.valueAsNumber })
+    $('resetWidth').onclick = () => send('setup', { trackWidth: TRACK_WIDTH.normal })
+
+    this.sliders = {}
+    for (const key of Object.keys(defaultTuning)) {
+      const name = key[0].toUpperCase() + key.slice(1)
+      const row = document.createElement('label')
+      const slider = document.createElement('input')
+      const percent = document.createElement('output')
+      slider.type = 'range'
+      slider.id = 'tune' + name
+      slider.setAttribute('aria-label', name)
+      slider.min = TUNING_LIMITS.min
+      slider.max = TUNING_LIMITS.max
+      slider.oninput = () => { percent.value = slider.value + '%' }
+      slider.onchange = () => {
+        const tuning = {}
+        for (const [id, input] of Object.entries(this.sliders)) tuning[id] = input.valueAsNumber
+        send('tuning', { tuning })
+      }
+      this.sliders[key] = slider
+      row.append(name, percent, slider)
+      $('tuningSliders').append(row)
+    }
+    $('resetTuning').onclick = () => send('tuning', { tuning: defaultTuning })
+
     this.keys = loadKeys(storage.read('keys'))
     const helper = $('startHelper')
     helper.checked = storage.read('startHelper') !== 'off'
     helper.onchange = () => storage.write('startHelper', helper.checked ? 'on' : 'off')
+    const reel = $('reelSize')
+    reel.value = storage.read('reelSize') === '200' ? '200' : '150'
+    $('race').dataset.reelSize = reel.value
+    reel.onchange = () => {
+      $('race').dataset.reelSize = reel.value
+      storage.write('reelSize', reel.value)
+    }
     this.buttons = {}
     for (const [id, [name]] of Object.entries(actions)) {
       const row = document.createElement('div')
@@ -125,6 +164,25 @@ export class Settings {
       row.append(name, percent, slider)
       $('mixer').append(row)
     }
+  }
+
+  update(room, id) {
+    const host = id !== undefined && id === room.host
+    $('widthTuning').hidden = room.phase !== 'lobby' || id === undefined
+    $('resetWidth').hidden = !host
+    $('trackWidth').disabled = !host
+    if (room.trackWidth !== this.width) {
+      this.width = room.trackWidth
+      $('trackWidth').value = room.trackWidth
+      $('widthValue').value = room.trackWidth + '%'
+    }
+    $('drivingTuning').hidden = !(room.development && host && room.paused)
+    for (const [key, slider] of Object.entries(this.sliders)) {
+      if (this.tuning?.[key] === room.tuning[key]) continue
+      slider.value = room.tuning[key]
+      slider.oninput()
+    }
+    this.tuning = room.tuning
   }
 
   describeMix(mix, theme) {

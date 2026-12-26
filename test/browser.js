@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
-import { BOOST_UNIT, DRIFT_LENGTH, KEY, buffers } from '../public/race.js'
+import { BOOST_UNIT, DRIFT_LENGTH, KEY, buffers, giveItem } from '../public/race.js'
 import { courses, customSlot } from '../public/circuits.js'
 import { pilot } from './pilot.js'
 
@@ -89,6 +89,11 @@ try {
   await host.click('#prevBuffer')
   await host.click('#audio')
   assert.deepEqual(await host.locator('#mixer input').evaluateAll(sliders => sliders.map(s => s.valueAsNumber)), Array(6).fill(80))
+  assert.ok(await host.isVisible('#mixer') && await host.isHidden('#bindings'))
+  await host.click('#resume')
+  await host.click('#gear')
+  assert.ok(await host.isHidden('#mixer') && await host.isVisible('#bindings'))
+  assert.ok(await host.isVisible('#widthTuning') && await host.isHidden('#drivingTuning'))
   assert.ok(await host.isChecked('#startHelper'))
   await host.uncheck('#startHelper')
   assert.equal(await host.evaluate(() => localStorage.getItem('pc-startHelper')), 'off')
@@ -126,13 +131,18 @@ try {
   await host.waitForSelector('#start:disabled')
   assert.equal(await guest.locator('#course').isDisabled(), true)
   assert.ok(await guest.locator('#raceSpeed').isDisabled())
+  await guest.tap('#gear')
+  assert.ok(await guest.isVisible('#widthTuning') && await guest.isHidden('#resetWidth'))
   assert.ok(await guest.locator('#trackWidth').isDisabled())
   await host.selectOption('#raceSpeed', '2')
+  await host.click('#gear')
   await host.locator('#trackWidth').press('End')
   await guest.waitForFunction(() => document.getElementById('raceSpeed').value === '2' &&
     document.getElementById('widthValue').value === '125%')
   assert.equal(room.track.trackWidth, 125)
   await host.click('#resetWidth')
+  await host.click('#resume')
+  await guest.tap('#resume')
   await host.selectOption('#raceSpeed', '1')
   await wait(() => room.track.trackWidth === 100 && room.raceSpeed === 1, 'restore Medium and default width')
   await guest.tap('#start')
@@ -273,7 +283,7 @@ try {
   await host.keyboard.up('w')
   await guest.keyboard.up('ArrowUp')
   await host.click('#again')
-  await host.click('#audio')
+  await host.click('#gear')
   await host.check('#startHelper')
   await host.click('#resume')
   await host.selectOption('#course', '1')
@@ -432,18 +442,23 @@ try {
   Object.assign(racer, { d: 128, x: 0 })
   await Promise.all([host, guest].map(async page => {
     const reel = await page.waitForSelector('#itemRoll:visible')
-    assert.ok(await reel.evaluate(el => {
+    assert.ok(await reel.evaluate((el, phone) => {
       const box = el.getBoundingClientRect()
+      // On a landscape phone the enlarged reel fits between rank and
+      // steering, leaving the center of the road clear.
+      if (phone) return box.left >= 0 && box.right < innerWidth / 2 &&
+        box.top > document.querySelector('#rank').getBoundingClientRect().bottom &&
+        box.bottom < document.querySelector('.steer').getBoundingClientRect().top
       return Math.abs(box.left + box.width / 2 - innerWidth / 2) < 1
-    }))
+    }, page === guest))
   }))
-  assert.equal(await guest.textContent('#itemName'), 'Heme')
   assert.equal(await guest.textContent('#rollName'), 'Heme')
+  assert.equal(await guest.textContent('#rollDetail'), '+3 O₂ loaded')
   assert.equal(await host.textContent('#rollName'), 'Shield')
+  assert.equal(await guest.isVisible('#itemRack'), false)
   assert.equal(await host.isVisible('#itemRack'), false)
   assert.equal(racer.blocks, 3)
-  await guest.tap('#dropLipid')
-  await wait(() => shooter.ammo === 10 && racer.blocks === 3, 'automatic shield and touch heme load')
+  assert.equal(shooter.ammo, 10)
   await host.waitForSelector('#shieldTime:visible')
   await guest.keyboard.down('1')
   await guest.waitForSelector('#megaCharge.ready:visible')
@@ -453,7 +468,15 @@ try {
   assert.ok(shooter.ammo === 7 && !racer.stun)
   await host.waitForFunction(() => window.alarms.length > 0)
   for (const page of [guest, viewer]) assert.deepEqual(await page.evaluate(() => window.alarms), [])
-  console.log('Four-box pickup, touch and keyboard use, charged release, targeted alarm and shield passed.')
+  giveItem(shooter, 'gravity')
+  await guest.tap('#dropLipid[aria-label="Use Centrifuge"]')
+  await host.waitForSelector('#race.heavy #gravityTime:visible')
+  assert.ok(racer.gravity > 0 && !shooter.gravity)
+  for (const page of [guest, viewer]) {
+    assert.equal(await page.isVisible('#gravityTime'), false)
+    assert.equal(await page.locator('#race.heavy').count(), 0)
+  }
+  console.log('Instant heme and shield, charged release, alarm and opponent-only gravity passed.')
   await viewer.tap('#raceMenu')
   await viewer.tap('#quitRace')
   await viewer.waitForSelector('#title:visible')

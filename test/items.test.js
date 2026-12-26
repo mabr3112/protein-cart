@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Track } from '../public/track.js'
+import { TAU, Track, wrap } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
-import { AIR_TIME, BOOST_UNIT, buffers, giveItem, KEY, MAX_AMMO, Race, releaseControls, setKeys, STEP, unpack } from '../public/race.js'
+import { AIR_TIME, BOOST_UNIT, buffers, giveItem, jumpHeight, jumpTime, KEY, lateral, MAX_AMMO, Race,
+  releaseControls, setKeys, STEP, unpack } from '../public/race.js'
 import { BLAST_STUN, MEGA_TIME, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER } from '../public/items.js'
 
 const flat = new Track(2, { name: 'Straight', pdb: 'Test', helices: [], sheets: [],
@@ -80,7 +81,7 @@ test('Box collection opens at ten seconds, gives instant rewards and respawns af
   const box = flat.items.find(o => o.kind === 'box')
   Object.assign(p, { d: box.d, x: box.x })
   giveItem(p, 'triple')
-  giveItem(p, 'heme')
+  giveItem(p, 'insulin')
   const inventory = structuredClone(p.inventory)
   race.random = () => 0.5
   race.time = 10 - STEP
@@ -98,6 +99,12 @@ test('Box collection opens at ten seconds, gives instant rewards and respawns af
   assert.ok(!race.hidden.has(box.id))
   giveItem(p, 'tank')
   giveItem(p, 'shield')
+  giveItem(p, 'heme')
+  giveItem(p, 'iptg')
+  giveItem(p, 'super')
+  assert.equal(p.ammo, 3)
+  assert.equal(p.iptg, 20)
+  assert.equal(p.auto, 8)
   assert.deepEqual(p.inventory, inventory)
   assert.ok(p.charge > 6 * BOOST_UNIT && p.barrier === 10 && p.blocks === 3)
 })
@@ -164,12 +171,13 @@ test('Tank adds exactly one full capacity, IPTG allows 20 seconds of free boost,
     p.charge = p.boosting = 0
     giveItem(p, 'sugar')
     assert.ok(p.charge === BOOST_UNIT && !p.inventory.length)
-    use(race, 'iptg')
+    giveItem(p, 'iptg')
+    assert.ok(p.iptg === 20 && !p.inventory.length)
     p.charge = 0
     setKeys(p, KEY.BOOST)
     tick(race)
     assert.ok(p.boostPressed && p.boosting)
-    tick(race, 1197)
+    tick(race, 1198)
     assert.ok(p.iptg > 0 && p.boosting > 0 && p.charge >= bars * 0.49 * BOOST_UNIT)
     tick(race, 3)
     assert.ok(!p.iptg && !p.boosting)
@@ -180,7 +188,7 @@ test('Only a deliberate full charge fires a mega shot. Box ammo can overfill, ox
   const race = start(1, fold)
   const [p] = race.racers
   p.ammo = MAX_AMMO
-  use(race, 'heme')
+  giveItem(p, 'heme')
   assert.equal(p.ammo, 10)
   const o = fold.items.find(item => item.kind === 'oxygen')
   Object.assign(p, { d: o.d, x: o.x })
@@ -303,24 +311,27 @@ test('Slicks cost speed and grip. Jumping the natural ones grants a weaker, non-
   assert.equal(p.charge, 0)
 })
 
-test('Autopilot drives a hard track for 10 seconds, carries item state to the browser and hands control back', () => {
+test('Autopilot immediately drives a hard track for 8 seconds, then hands control back', () => {
   const race = start(1, new Track(1, undefined, 2))
   const [p] = race.racers
   p.d = 1100
   p.x = -4
   setKeys(p, KEY.LEFT | KEY.BRAKE)
   giveItem(p, 'shield')
-  use(race, 'super')
+  giveItem(p, 'super')
   giveItem(p, 'triple')
   const client = new ClientRace(race.track, [{ id: p.id, car: 0, jet: 0, buffer: 0 }], p.id)
   client.receive(JSON.parse(JSON.stringify(race.snapshot())), 0)
   client.animate(10, 0.01, KEY.RIGHT)
   const [predicted] = client.racers
   assert.deepEqual(predicted.inventory, p.inventory)
-  assert.ok(predicted.auto > 9 && predicted.blocks === 3 && predicted.d > p.d)
+  assert.ok(predicted.auto > 7.9 && predicted.blocks === 3 && predicted.d > p.d)
   setKeys(p, KEY.LEFT | KEY.BRAKE)
-  tick(race, 599)
-  assert.ok(!p.fall && !p.stun && !p.auto && !p.barrier && p.d > 1950)
+  tick(race, 479)
+  assert.ok(p.auto > 0)
+  tick(race)
+  assert.ok(!p.fall && !p.stun && !p.auto && p.d > 1780)
+  assert.ok(Math.abs(p.barrier - 2) < 1e-8)
   assert.ok(Math.abs(p.x - race.track.sample(p.d, 'offset')) < 0.01)
   tick(race, 2)
   assert.ok(p.turn < 0)
@@ -348,4 +359,116 @@ test('Cysteine columns fit the ribbon, hit airborne drivers and blur for five se
   assert.ok(!p.slip && p.sulfur > 0)
   tick(race)
   assert.equal(p.sulfur, 0)
+})
+
+test('O₂, sugar and ATP accept glancing pickups above the old reach', () => {
+  for (const [kind, offset, jump] of [['oxygen', 2.3, AIR_TIME / 6], ['sugar', 2.9, AIR_TIME / 4],
+    ['atp', 3.2, AIR_TIME / 4]]) {
+    const race = start(1, fold), [p] = race.racers
+    const o = fold.items.find(item => item.kind === kind && !fold.section(item.d).tube)
+    Object.assign(p, { d: o.d, x: o.x + offset, jump })
+    assert.ok(jumpHeight(p) > 1.9)
+    race.collect(p, p.d - 0.1)
+    assert.ok(race.hidden.has(o.id))
+    assert.equal(race.hidden.size, 1)
+  }
+})
+
+test('The whole shield badge catches a jump from takeoff through the landing tick', () => {
+  const { d, x } = fold.items.find(o => o.kind === 'shield')
+  for (const jump of [AIR_TIME - 0.001, AIR_TIME / 2, 0.001, 0]) {
+    for (const side of [-1, 0, 1]) {
+      const race = start(1, fold), [p] = race.racers
+      Object.assign(p, { d, x: x + side * 3.8, jump, v: 50 })
+      race.collect(p, d - 0.1, jump === 0)
+      assert.ok(p.weak && p.barrier === 5 && p.blocks === 1)
+      assert.ok(!p.slip && p.v === 50)
+    }
+  }
+})
+
+test('A shield spends one hit per sulfur burst, natural slick or dropped slick', () => {
+  const race = start(1, fold), [p] = race.racers
+  giveItem(p, 'shield')
+  const sulfur = fold.items.find(o => o.kind === 'sulfur')
+  const lipid = fold.items.find(o => o.kind === 'lipid')
+  const dropped = { d: 10, x: 0, owner: 2, until: 11 }
+  race.slicks.push(dropped)
+  for (const [i, { d, x }] of [sulfur, lipid, dropped].entries()) {
+    Object.assign(p, { d, x, v: 50 })
+    race.collect(p, d - 0.1)
+    assert.equal(p.blocks, 2 - i)
+    assert.ok(!p.slip && !p.sulfur && p.v === 50)
+  }
+  assert.ok(!p.barrier && !race.slicks.length)
+  Object.assign(p, { d: lipid.d, x: lipid.x, jump: AIR_TIME / 2 })
+  race.collect(p, p.d - 0.1)
+  Object.assign(p, { d: sulfur.d, x: sulfur.x })
+  race.collect(p, p.d - 0.1)
+  assert.ok(!p.barrier && !p.slip && !p.sulfur)
+  race.collect(p, p.d - 0.1)
+  assert.ok(p.slip && p.sulfur)
+})
+
+test('An outside cysteine blocks one quarter of a cylinder, including across its seam', () => {
+  const course = { ...fold.course, traits: 'C'.repeat(fold.residues.length) }
+  for (const width of [75, 100, 125]) {
+    const track = new Track(2, course, 2, width)
+    const spills = track.items.filter(o => o.kind === 'sulfur' && o.arc)
+    const outside = track.helices.filter(h => !h.inside).flatMap(h => h.pads)
+    assert.deepEqual(spills.map(o => o.ca), outside.map(o => o.ca))
+    for (const [i, o] of spills.entries()) {
+      const { radius } = track.section(o.d)
+      assert.equal(o.halfWidth * 2, TAU * radius / 4)
+      assert.ok(Math.abs(lateral(track, o.d, o.x, outside[i].x)) > o.halfWidth + outside[i].halfWidth)
+    }
+    const o = spills.find(o => Math.abs(o.x) + o.halfWidth > Math.PI * track.section(o.d).radius)
+    const { radius } = track.section(o.d)
+    for (const side of [-1, 1]) for (const hit of [false, true]) {
+      const race = start(1, track), [p] = race.racers
+      Object.assign(p, { d: o.d, x: wrap(o.x + side * (o.halfWidth + (hit ? -0.01 : 0.01)), radius),
+        jump: AIR_TIME / 2 })
+      race.collect(p, p.d - 0.1)
+      assert.equal(!!p.sulfur, hit)
+    }
+  }
+})
+
+test('Centrifuge shortens every rival jump for eight seconds and leaves the user alone', () => {
+  const race = start(3), [a, user, bot] = race.racers
+  bot.bot = true
+  giveItem(user, 'gravity')
+  tap(user, KEY.DROP)
+  for (const p of race.racers) tap(p, KEY.JUMP)
+  tick(race)
+  assert.equal(user.gravity, 0)
+  assert.equal(user.inventory.length, 0)
+  assert.equal(a.gravity, bot.gravity)
+  assert.equal(a.jump, bot.jump)
+  assert.ok(Math.abs(jumpTime(a) * 1.4 - AIR_TIME) < 1e-8)
+  const peak = jumpHeight({ ...a, jump: jumpTime(a) / 2 })
+  assert.ok(peak > 2.55 && peak < 2.8)
+  const packet = race.snapshot()
+  const rival = unpack(packet.racers[0])
+  assert.ok(rival.gravity > 7.9 && Math.abs(jumpHeight(rival) - jumpHeight(a)) < 0.1)
+  tick(race, 31)
+  assert.ok(!a.jump && user.jump)
+  tick(race, 447)
+  assert.ok(a.gravity > 0 && bot.gravity > 0)
+  tick(race)
+  assert.ok(!a.gravity && !bot.gravity)
+})
+
+test('Changing gravity mid-jump preserves height and never counts as another jump', () => {
+  const race = start(2), [user, target] = race.racers
+  tap(target, KEY.JUMP)
+  tick(race, 10)
+  const height = jumpHeight(target), remaining = target.jump
+  giveItem(user, 'gravity')
+  race.useItem(user)
+  assert.ok(Math.abs(jumpHeight(target) - height) < 1e-8 && target.jump < remaining)
+  target.gravity = STEP
+  tick(race)
+  assert.ok(!target.gravity && jumpHeight(target) > height)
+  assert.equal(race.events.filter(([kind]) => kind === 'jump').length, 1)
 })

@@ -1,7 +1,8 @@
 import { racerModel } from './rivals.js'
 export { cars, colors } from './rivals.js'
 import { clamp, EDGE_LIMIT, EXIT_APPROACH, LIPID_RADIUS, wrap } from './track.js'
-import { BLAST_STUN, BOX_RESPAWN, BOX_START, MEGA_TIME, rollReward, SHOT_SPEEDS, TELE_DIVE, TELE_HOVER, TELE_WINDOW } from './items.js'
+import { AUTO_TIME, BLAST_STUN, BOX_RESPAWN, BOX_START, GRAVITY_FACTOR, GRAVITY_TIME, MEGA_TIME, rollReward,
+  SHOT_SPEEDS, TELE_DIVE, TELE_HOVER, TELE_WINDOW } from './items.js'
 
 export const STEP = 1 / 60
 export const COUNTDOWN = 3
@@ -34,8 +35,13 @@ const PICKUP_BOOST = 20
 export const JUMP_HEIGHT = 3.9
 const GRAVITY = 1.5 * (8 * 3.25 / 0.8 ** 2)
 export const AIR_TIME = Math.sqrt(8 * JUMP_HEIGHT / GRAVITY)
-const JUMP_RECOVERY = AIR_TIME + 0.32
+const TAKEOFF_SPEED = GRAVITY * AIR_TIME / 2
+const JUMP_BUFFER = 0.15
+// Even at 1.4 g the peak (2.79 m) clears a Hard proline with good timing.
+const gravity = p => GRAVITY * (p.gravity > 0 ? GRAVITY_FACTOR : 1)
+export const jumpTime = p => 2 * TAKEOFF_SPEED / gravity(p)
 const HOP_TIME = 0.42
+const pickupHeight = { pad: 0.48, lipid: 0.48, oxygen: 2.45, sugar: 3.15, atp: 3.35, lipidPickup: 2.2, box: 2.45 }
 
 // Aim halfway through "2". Both edges still earn a quarter of the
 // maximum bonus. Keep the neutral and late thresholds at 0.75 and 0.5 s.
@@ -55,10 +61,25 @@ function driftBoost(p, stage) {
   p.miniStage = stage
 }
 
+function altitude(p) {
+  return Math.max(0, p.jump * ((p.landingSpeed ?? TAKEOFF_SPEED) - gravity(p) * p.jump / 2))
+}
+
 export function jumpHeight(p) {
-  const t = p.jump / AIR_TIME
   const hop = p.hop / HOP_TIME
-  return JUMP_HEIGHT * 4 * t * (1 - t) + 1.25 * 4 * hop * (1 - hop)
+  return altitude(p) + 1.25 * 4 * hop * (1 - hop)
+}
+
+// Keep height and velocity continuous if a pulse starts or ends in midair.
+// The remaining flight time also drives the landing input window.
+function setGravity(p, seconds) {
+  if (p.jump && !!p.gravity !== !!seconds) {
+    const height = altitude(p)
+    const velocity = gravity(p) * p.jump - p.landingSpeed
+    p.gravity = seconds
+    p.landingSpeed = Math.sqrt(velocity ** 2 + 2 * gravity(p) * height)
+    p.recovery = p.jump = (velocity + p.landingSpeed) / gravity(p)
+  } else p.gravity = seconds
 }
 export const jets = [
   { name: 'Ion Comet', color: '#34e6ff', speed: 1, handling: 1, acceleration: 1 },
@@ -98,17 +119,25 @@ export const raceSpeeds = [
   { name: 'Fast', factor: 1.3 },
 ]
 export const DEFAULT_RACE_SPEED = 1
+export const defaultTuning = Object.freeze({ inertia: 100, speed: 100, handling: 100 })
+export const TUNING_LIMITS = Object.freeze({ min: 25, max: 200 })
+
+export function validTuning(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === 3 && Object.keys(defaultTuning).every(key =>
+      Number.isInteger(value[key]) && value[key] >= TUNING_LIMITS.min && value[key] <= TUNING_LIMITS.max)
+}
 
 export function newDriver(entry, x, d, speedFactor = 1) {
   return {
-    jet: 0, buffer: 0, difficulty: 1, ...entry, speedFactor, d, x, v: 0, vx: 0, keys: 0, fire: false,
+    jet: 0, buffer: 0, difficulty: 1, ...entry, speedFactor, tuning: defaultTuning, d, x, v: 0, vx: 0, keys: 0, fire: false,
     yaw: 0, turn: 0, pace: 1, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
     ammo: 0, incoming: 0, charge: BOOST_UNIT, kick: 0, pad: 0, boosting: 0, boostTap: false, cooldown: 0,
     lipids: 0, dropTap: false, nextDrop: 0,
     inventory: [], fireHold: 0, megaIncoming: 0, stun: 0, iptg: 0, auto: 0, boostPressed: false,
     barrier: 0, blocks: 0, weak: false, sulfur: 0,
     startPower: null, startTime: 0, hit: 0, slip: 0, edge: 0, fall: 0, shield: 0, finish: 0,
-    jump: 0, jumpTap: false, recovery: 0, shove: 0,
+    jump: 0, jumpTap: false, recovery: 0, gravity: 0, landingSpeed: TAKEOFF_SPEED, shove: 0,
   }
 }
 
@@ -137,7 +166,8 @@ export function topSpeed(p) {
 export function setKeys(p, keys) {
   if ((p.keys & KEY.FIRE) && !(keys & KEY.FIRE) && !p.fall && !p.stun) p.fire = true
   if ((keys & KEY.BOOST) && !(p.keys & KEY.BOOST) && !p.fall) p.boostTap = true
-  if ((keys & KEY.JUMP) && !(p.keys & KEY.JUMP) && !p.fall && !p.recovery) p.jumpTap = true
+  if ((keys & KEY.JUMP) && !(p.keys & KEY.JUMP) && !p.fall && !p.stun &&
+      Math.max(p.jump, p.hop) <= JUMP_BUFFER + 1e-8) p.jumpTap = true
   if ((keys & KEY.DROP) && !(p.keys & KEY.DROP) && !p.fall) p.dropTap = true
   p.keys = keys
 }
@@ -172,15 +202,8 @@ function yawLimit(seg) {
   return HELIX_YAW + (1.22 - HELIX_YAW) * Math.max(0, 1 - 2 * seg.tube)
 }
 
-// Reserve the pad's thrust for the local track tangent. Fade it back into
-// normal steering on expiry instead of abruptly transferring it sideways.
-function padThrust(p) {
-  return Math.min(p.v, PICKUP_BOOST * speedScale(p) * Math.min(1, p.pad * 5))
-}
-
-// Slide along a rail without losing forward speed. Only remove motion into
-// the wall, so the driver can immediately steer away. Let the low tapered
-// ends catch a kart already skimming the curb without snapping it sideways.
+// The wall absorbs sideways motion, but shouldn't automatically point the
+// kart down the next bend. Limit the impact angle so it's easy to steer off.
 function guardContact(p, track) {
   const guard = track.sample(p.d, 'guard')
   if (!guard) return
@@ -191,7 +214,7 @@ function guardContact(p, track) {
   p.x = offset + side * limit
   if (side * p.vx > 0) p.vx = 0
   if (side * p.shove > 0) p.shove = 0
-  if (side * p.yaw > 0) p.yaw = 0
+  if (side * p.yaw > 0.28) p.yaw = side * 0.28
 }
 
 // Item shields are independent of the short recovery immunity (shield).
@@ -210,7 +233,12 @@ const tankCapacity = p => buffers[p.buffer].bars * BOOST_UNIT
 export function giveItem(p, kind) {
   if (kind === 'shield') grantShield(p, false)
   else if (kind === 'tank') p.charge += tankCapacity(p)
-  else if (kind === 'sugar') {
+  else if (kind === 'heme') p.ammo += 3
+  else if (kind === 'iptg') p.iptg = 20
+  else if (kind === 'super') {
+    p.auto = AUTO_TIME
+    p.slip = p.hit = 0
+  } else if (kind === 'sugar') {
     if (p.charge < tankCapacity(p)) p.charge = Math.min(tankCapacity(p), p.charge + BOOST_UNIT)
   } else {
     if (p.inventory.length === 2) p.inventory.shift()
@@ -220,8 +248,9 @@ export function giveItem(p, kind) {
 
 function tickEffects(p, dt) {
   p.sulfur = p.sulfur > dt + 1e-8 ? p.sulfur - dt : 0
-  p.iptg = Math.max(0, p.iptg - dt)
-  p.auto = Math.max(0, p.auto - dt)
+  if (p.gravity) setGravity(p, p.gravity > dt + 1e-8 ? p.gravity - dt : 0)
+  p.iptg = p.iptg > dt + 1e-8 ? p.iptg - dt : 0
+  p.auto = p.auto > dt + 1e-8 ? p.auto - dt : 0
   p.barrier = Math.max(0, p.barrier - dt)
   if (p.barrier < 1e-8) {
     p.barrier = p.blocks = 0
@@ -267,14 +296,17 @@ export function moveKart(p, track, dt) {
   p.hit = Math.max(0, p.hit - dt)
   p.slip = Math.max(0, p.slip - dt)
   p.cooldown = Math.max(0, p.cooldown - dt)
-  p.recovery = Math.max(0, p.recovery - dt)
-  if (p.jumpTap) {
-    p.jump = AIR_TIME
-    p.recovery = JUMP_RECOVERY
+  // A fresh press in the last 150 ms waits for contact. Use only the
+  // fraction of this tick after touchdown for the next launch.
+  const groundedTime = Math.max(0, dt - Math.max(p.jump, p.hop))
+  p.jump = p.jump > dt + 1e-8 ? p.jump - dt : 0
+  p.hop = p.hop > dt + 1e-8 ? p.hop - dt : 0
+  if (p.jumpTap && !p.jump && !p.hop) {
+    p.landingSpeed = TAKEOFF_SPEED
+    p.jump = jumpTime(p) - groundedTime
+    p.jumpTap = false
   }
-  p.jumpTap = false
-  p.jump = Math.max(0, p.jump - dt)
-  p.hop = Math.max(0, p.hop - dt)
+  p.recovery = Math.max(p.jump, p.hop)
   p.shield = Math.max(0, p.shield - dt)
   p.mini = Math.max(0, p.mini - dt)
   if (!p.mini) p.miniStage = 0
@@ -323,31 +355,30 @@ export function moveKart(p, track, dt) {
   // Keep the usual steering as boost starts. Above 110% of cruise, feed
   // half the extra speed into the turn rate and cap even stacked boosts.
   const surge = clamp((p.v / cruise - 1.1) / 2, 0, 0.25)
-  // Ordinary steering loses another fifth of its original 0.8 rate.
-  // Drift steering is independent, retaining 95% of its former rate.
-  const rate = 1.64 * (p.driftSide ? 0.95 : 0.64) * jet.handling * car.handling * (1 + surge) *
+  // Apply the global cut equally to normal and drift steering. The live
+  // settings tune wheel authority and the time it takes to respond separately.
+  const inertia = p.tuning.inertia / 100
+  const rate = 1.64 * 0.8 * (p.driftSide ? 0.95 : 0.64) * (p.tuning.handling / 100) *
+    jet.handling * car.handling * (1 + surge) *
     Math.min(1, p.v / (12 * p.speedFactor)) * (p.slip ? 0.33 : p.jump ? 0.72 : 1)
   // Reversing the wheel takes the same time at any speed. Letting go
   // unwinds it faster without correcting the kart's heading.
   const previous = p.turn
   const easingOff = wheel * previous >= 0 && Math.abs(wheel) < Math.abs(previous)
-  const response = easingOff ? 30 : 17
+  const response = (easingOff ? 30 : 17) / inertia
   p.turn += (wheel - previous) * (1 - Math.exp(-response * dt))
   // Integrate the eased wheel exactly, including partial prediction steps.
   const change = (wheel * dt + (previous - p.turn) / response) * rate
-  const heading = track.sample(p.d, 'heading')
   const limit = yawLimit(seg)
   const startYaw = clamp(p.yaw, -limit, limit)
-  const along = p.pad ? padThrust(p) : 0
-  const thrust = p.v - along
-  const forward = along + thrust * Math.cos(clamp(startYaw + change / 2, -limit, limit))
+  const forward = p.v * Math.cos(clamp(startYaw + change / 2, -limit, limit))
   const nextD = p.d + forward * dt
   const next = track.section(nextD)
   const nextLimit = yawLimit(next)
-  const relative = change - (track.sample(nextD, 'heading') - heading)
+  const relative = change - track.turn(p.d, nextD, p.x)
   p.yaw = clamp(startYaw + relative, -nextLimit, nextLimit)
-  const target = thrust * Math.sin((startYaw + p.yaw) / 2)
-  const grip = p.slip ? 1.25 : p.driftSide ? 7.5 : p.jump ? 9 : 32
+  const target = p.v * Math.sin((startYaw + p.yaw) / 2)
+  const grip = (p.slip ? 1.25 : p.driftSide ? 7.5 : p.jump ? 9 : 32) / inertia
   const travel = dt * Math.max(1, p.v / (car.top * jet.speed * p.speedFactor))
   p.vx += (target - p.vx) * (1 - Math.exp(-grip * travel))
   p.x += (p.vx + p.shove) * dt
@@ -386,7 +417,8 @@ function fall(p) {
   p.fireHold = 0
   p.fall = 1.15
   p.kick = p.pad = p.slip = p.hit = p.v = p.shove = 0
-  p.boosting = p.mini = p.miniStage = p.drift = p.driftSide = p.hop = p.jump = 0
+  p.boosting = p.mini = p.miniStage = p.drift = p.driftSide = p.hop = p.jump = p.recovery = 0
+  p.jumpTap = false
 }
 
 function botInput(p, race) {
@@ -398,12 +430,13 @@ function botInput(p, race) {
   let goal = ahead.offset + Math.sin(time * 0.89 + 3.2 * index) * Math.min(3.2, ahead.width * 0.47)
   let best = -Infinity
   const forward = p.v * Math.cos(p.yaw)
+  const air = jumpTime(p)
   let slick = Infinity, barrier = Infinity, sulfur
   for (let i = track.nextItem(p.d); i < track.items.length; i++) {
     const o = track.items[i]
     const gap = o.d - p.d
     if (gap < 1) continue
-    if (gap > Math.max(70, (JUMP_RECOVERY + 0.25) * forward)) break
+    if (gap > Math.max(70, (air + 0.25) * forward)) break
     if (o.kind === 'proline') {
       barrier = gap
       break
@@ -433,16 +466,18 @@ function botInput(p, race) {
   }
   // Save the jump for a full-width wall if a nearby slick would leave
   // too little time to land, recover and jump again.
-  const evade = p.megaIncoming && p.megaIncoming < AIR_TIME / 2 + 0.05 && (index + Math.floor(time)) % 4 <= p.difficulty
-  const reach = (AIR_TIME / 2 + 0.03) * forward
+  const evade = p.megaIncoming && p.megaIncoming < air / 2 + 0.05 && (index + Math.floor(time)) % 4 <= p.difficulty
+  const reach = (air / 2 + 0.03) * forward
   p.jumpTap = !p.recovery && (evade || barrier < reach || (slick < reach && barrier === Infinity))
-  if (sulfur && sulfur.d - p.d < 14 + forward * 0.58 && Math.abs(sulfur.x - goal) < sulfur.halfWidth + 1) {
-    goal = sulfur.x + (sulfur.x > ahead.offset ? -1 : 1) * (sulfur.halfWidth + 1.4)
+  if (sulfur && !p.barrier && sulfur.d - p.d < 14 + forward * 0.58 &&
+      Math.abs(lateral(track, sulfur.d, goal, sulfur.x)) < sulfur.halfWidth + 1) {
+    const side = sulfur.arc ? lateral(track, sulfur.d, sulfur.x, p.x) : ahead.offset - sulfur.x
+    goal = sulfur.x + (side < 0 ? -1 : 1) * (sulfur.halfWidth + 1.4)
   }
   if (seg.tube < 1 && Math.abs(p.x - seg.offset) > seg.width - 1.8) goal = ahead.offset
   if (track.trackDifficulty && seg.helix && seg.helix.end - p.d < EXIT_APPROACH) goal = ahead.offset
   const dx = lateral(track, p.d, p.x, goal)
-  const bend = track.sample(p.d + look, 'heading') - track.sample(p.d, 'heading')
+  const bend = track.turn(p.d, p.d + look, p.x)
   const aim = Math.atan2(dx, look) + bend * 0.44 - p.yaw - p.turn * 0.068
   p.keys = KEY.GAS
   if (Math.abs(aim) > 0.042) p.keys |= aim > 0 ? KEY.RIGHT : KEY.LEFT
@@ -462,7 +497,7 @@ function botInput(p, race) {
         Math.abs(lateral(track, p.d, p.x, q.x)) < LIPID_RADIUS))
   } else if (item === 'insulin') p.dropTap = target
   else if (item === 'tele') p.dropTap = racers.some(q => !q.finish && q.d > p.d)
-  else p.dropTap = !p.auto && (item !== 'iptg' || !p.iptg)
+  else p.dropTap = item === 'gravity' && racers.some(q => q !== p && !q.finish && !q.gravity)
 }
 
 const round = value => Math.round(value * 100) / 100
@@ -471,7 +506,8 @@ export class Race {
   constructor(track, entries, random = Math.random, raceSpeed = DEFAULT_RACE_SPEED) {
     this.track = track
     this.random = random
-    this.speedFactor = raceSpeeds[raceSpeed].factor
+    this.tuning = defaultTuning
+    this.baseSpeedFactor = this.speedFactor = raceSpeeds[raceSpeed].factor
     this.racers = entries.map((entry, i) => {
       const row = Math.floor(i / 3)
       const width = Math.min(3, entries.length - row * 3)
@@ -487,6 +523,27 @@ export class Race {
     this.nextPace = 5
     this.endAt = Math.max(240, track.length / (30 * this.speedFactor) + 30)
     this.shotId = 0
+  }
+
+  // Preserve the fraction of top speed and the direction of travel across
+  // a live edit. Always start from the lobby preset, even after many edits.
+  setTuning(tuning) {
+    if (!validTuning(tuning)) return false
+    const factor = this.baseSpeedFactor * (tuning.speed / 100)
+    const ratio = factor / this.speedFactor
+    this.tuning = Object.freeze({ ...tuning })
+    for (const p of this.racers) {
+      p.tuning = this.tuning
+      p.speedFactor = factor
+      p.v *= ratio
+      p.vx *= ratio
+    }
+    if (factor !== this.speedFactor && !this.racers.some(p => p.finish)) {
+      const last = Math.max(0, Math.min(...this.racers.map(p => p.d)))
+      this.endAt = Math.max(240, Math.max(0, this.time) + (this.track.length - last) / (30 * factor) + 30)
+    }
+    this.speedFactor = factor
+    return true
   }
 
   // Drop on the surface behind the tail. A barrel can open into a much
@@ -514,15 +571,8 @@ export class Race {
       case 'triple':
         if (!this.dropLipid(p, true)) return
         break
-      case 'heme':
-        p.ammo += 3
-        break
-      case 'iptg':
-        p.iptg = 20
-        break
-      case 'super':
-        p.auto = 10
-        p.slip = p.hit = 0
+      case 'gravity':
+        for (const q of this.racers) if (q !== p && !q.finish) setGravity(q, GRAVITY_TIME)
         break
       case 'tele':
         if (!this.racers.some(q => !q.finish && q.d > p.d)) {
@@ -545,13 +595,14 @@ export class Race {
     p.vx += p.x > 0 ? -12 : 12
   }
 
-  collect(p, from) {
+  collect(p, from, wasJumping = false) {
     const height = jumpHeight(p)
     if (!p.shield && !p.auto && height <= 0.48) {
       for (let i = this.slicks.length - 1; i >= 0; i--) {
         const o = this.slicks[i]
         if (o.owner === p.id || o.d <= from || o.d > p.d || Math.abs(lateral(this.track, o.d, p.x, o.x)) > LIPID_RADIUS) continue
         this.slicks.splice(i, 1)
+        if (this.block(p)) continue
         this.slip(p)
         this.events.push(['lipid', p.id], ['slickHit', o.owner])
       }
@@ -563,10 +614,13 @@ export class Race {
       // A proline spans the entire ribbon, including the curb and tube seam.
       if (item.kind !== 'proline' && Math.abs(lateral(this.track, item.d, p.x, item.x)) > (item.halfWidth ?? 2.05)) continue
       if (item.kind === 'shield') {
-        if (p.jump && height > 0.48 && grantShield(p, true)) this.events.push(['shield', p.id])
+        // The whole jumping lane belongs to the badge, from takeoff
+        // through the landing tick. A proline bounce isn't a jump.
+        if ((p.jump || wasJumping) && grantShield(p, true)) this.events.push(['shield', p.id])
         continue
       }
       if (item.kind === 'sulfur') {
+        if (p.shield || p.auto || this.block(p)) continue
         // The column extends well above even the apex of a jump.
         this.slip(p)
         p.sulfur = 5
@@ -576,7 +630,7 @@ export class Race {
       // A pad at the same Cα rewards jumping the barrier on the gold line.
       if (item.hurdle) {
         if (height <= this.track.level.proline) continue
-      } else if (item.kind !== 'proline' && height > (item.kind === 'pad' || item.kind === 'lipid' ? 0.48 : 1.9)) continue
+      } else if (item.kind !== 'proline' && height > (pickupHeight[item.kind] ?? 1.9)) continue
       switch (item.kind) {
         case 'box': {
           if (this.time + 1e-8 < BOX_START || p.lastBox === item.ca) continue
@@ -604,24 +658,21 @@ export class Race {
           p.v = Math.max(p.v, topSpeed(p) + 15 * speedScale(p))
           break
         case 'pad': {
-          // Redirect once on contact. Retain a third of the actual sideways
-          // momentum, including a drift, and leave the wheel under player control.
+          // A pad adds thrust along the driver's heading, including in drift.
           const impulse = 10 * speedScale(p)
           p.v = Math.max(topSpeed(p) + impulse, p.v + (p.pad || p.kick ? 0 : impulse))
           p.pad = 0.85
-          p.vx /= 3
-          const sideLimit = Math.sin(HELIX_YAW)
-          p.yaw = Math.asin(clamp(p.vx / (p.v - padThrust(p)), -sideLimit, sideLimit))
           break
         }
         case 'proline':
           if (p.shield || p.auto || height > this.track.level.proline) continue
           p.v *= 0.34 + racerModel(p).protection
           p.kick = p.pad = p.drift = p.driftSide = p.mini = p.miniStage = p.jump = 0
+          p.jumpTap = false
           p.hop = p.recovery = HOP_TIME
           break
         case 'lipid':
-          if (p.shield || p.auto) continue
+          if (p.jump || wasJumping || p.shield || p.auto || this.block(p)) continue
           this.slip(p)
           break
       }
@@ -868,6 +919,14 @@ export class Race {
     }
     for (const [id, until] of this.hidden) if (until <= this.time + 1e-8) this.hidden.delete(id)
     while (this.slicks.length && this.slicks[0].until <= this.time) this.slicks.shift()
+    // Resolve items before anyone moves. A gravity pulse must affect
+    // every opponent on the same tick, regardless of starting order.
+    for (const p of this.racers) {
+      if (p.finish || p.fall || p.stun) continue
+      if (p.bot && Math.round(this.time / STEP) % 3 === 0) botInput(p, this)
+      if (p.dropTap) this.useItem(p)
+      p.dropTap = false
+    }
     for (const p of this.racers) {
       if (p.finish) continue
       p.boostPressed = false
@@ -889,27 +948,27 @@ export class Race {
         moveKart(p, this.track, STEP)
         continue
       }
-      if (p.bot && Math.round(this.time / STEP) % 3 === 0) botInput(p, this)
-      if (p.dropTap) this.useItem(p)
       if (p.fire) {
         this.shoot(p)
         p.fireHold = 0
       }
-      p.fire = p.dropTap = false
+      p.fire = false
       if (p.auto && !p.recovery) {
         const { items } = this.track
-        for (let i = this.track.nextItem(p.d); i < items.length && items[i].d <= p.d + (AIR_TIME / 2 + 0.01) * p.v; i++) {
+        const reach = p.d + (jumpTime(p) / 2 + 0.01) * p.v
+        for (let i = this.track.nextItem(p.d); i < items.length && items[i].d <= reach; i++) {
           if (items[i].kind === 'proline') p.jumpTap = true
         }
       }
       const from = p.d
       const mini = p.mini
-      if (p.jumpTap) this.events.push(['jump', p.id])
+      const jumping = p.jump > 0, requested = p.jumpTap
       drive(p, this.track, STEP)
+      if (requested && !p.jumpTap && p.jump) this.events.push(['jump', p.id])
       if (p.mini > mini) this.events.push([p.miniStage === 2 ? 'burst' : 'drift', p.id])
       if (p.fall) this.events.push(['fall', p.id])
       else {
-        this.collect(p, from)
+        this.collect(p, from, jumping)
         if (p.d >= this.track.length) {
           p.finish = this.time - (p.d - this.track.length) / Math.max(1, p.v)
           p.d = this.track.length
@@ -929,15 +988,16 @@ export class Race {
 
   snapshot() {
     return {
-      type: 'tick', time: round(this.time), endAt: Math.ceil(this.endAt), speedFactor: this.speedFactor,
+      type: 'tick', time: round(this.time), endAt: Math.ceil(this.endAt), speedFactor: this.speedFactor, tuning: this.tuning,
       racers: this.racers.map(p => [p.id, round(p.d), round(p.x), round(p.v), round(p.vx),
         p.ammo, p.charge, round(p.kick), round(p.boosting), round(p.hit), round(p.slip),
         round(p.fall), Math.round(p.finish * 1000), round(p.shield), p.keys,
-        round(p.jump), round(p.recovery), round(p.shove), round(p.yaw), round(p.turn),
+        Math.round(p.jump * 1000) / 1000, round(p.recovery), round(p.shove), round(p.yaw), round(p.turn),
         round(p.drift) * p.driftSide, round(p.mini), Math.round(p.pace * 1000) / 1000, round(p.hop),
         round(p.pad), round(p.incoming), p.lipids, p.startPower, round(p.startTime),
         p.inventory.map(o => [o.kind, o.uses]), round(p.fireHold), round(p.megaIncoming), round(p.stun),
-        round(p.iptg), round(p.auto), round(p.barrier), p.blocks, p.weak, p.miniStage, round(p.sulfur)]),
+        round(p.iptg), round(p.auto), round(p.barrier), p.blocks, p.weak, p.miniStage, round(p.sulfur),
+        round(p.gravity), round(p.landingSpeed), p.jumpTap]),
       shots: this.shots.map(s => [s.id, round(s.d), round(s.x), s.kind, s.target, s.lock, s.dodged]),
       slicks: this.slicks.map(s => [round(s.d), round(s.x)]),
       hidden: [...this.hidden.keys()], events: this.events.splice(0),
@@ -945,15 +1005,16 @@ export class Race {
   }
 }
 
-export function unpack(row, speedFactor = 1) {
+export function unpack(row, speedFactor = 1, tuning = defaultTuning) {
   const [id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, ms, shield, keys,
     jump, recovery, shove, yaw, turn, drift, mini, pace, hop, pad, incoming, lipids, startPower, startTime,
-    inventory, fireHold, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur] = row
-  return { id, speedFactor, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
+    inventory, fireHold, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur,
+    gravity, landingSpeed, jumpTap] = row
+  return { id, speedFactor, tuning, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
     drift: Math.abs(drift), driftSide: Math.sign(drift), mini, pace, hop, pad, incoming,
     finish: ms / 1000, shield, keys, cooldown: 0, lipids, startPower, startTime,
     inventory: inventory.map(([kind, uses]) => ({ kind, uses })), fireHold, megaIncoming,
-    stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur }
+    stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur, gravity, landingSpeed, jumpTap }
 }
 
 export function rank(a, b) {

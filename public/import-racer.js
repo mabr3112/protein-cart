@@ -223,11 +223,12 @@ export class RacerImporter {
     $('racerSource').textContent = engine.name + ' jets' + (this.data ? ' · ' + source : '')
   }
 
-  updateSpeed(factor = this.speedFactor) {
+  updateSpeed(track = this.track, factor = this.speedFactor) {
+    this.track = track
     this.speedFactor = factor
     if (!this.active || !this.draft) return
     const engine = jets[this.picked.jet]
-    $('racerSpeed').textContent = (this.draft.top * engine.speed * factor * 3.6).toFixed(1) + ' km/h'
+    $('racerSpeed').textContent = track.residuesPerSecond(this.draft.top * engine.speed * factor).toFixed(1) + ' res/s'
     $('racerAccel').textContent = (this.draft.launch * engine.acceleration * factor).toFixed(1) + ' m/s²'
   }
 }

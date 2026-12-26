@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
-import { buffers } from '../public/race.js'
+import { buffers, jets } from '../public/race.js'
 
 const game = await serve({ port: 0, local: true })
 const { room } = game
@@ -63,10 +63,14 @@ async function choose(page, name, lines) {
 
 async function equip(page, label) {
   await page.fill('#racerLabel', label)
+  const speed = await page.textContent('#racerSpeed')
   await page.click('#useRacer')
   await page.waitForSelector('#dialog:not([open])', { state: 'attached' })
   assert.equal(await page.textContent('#model'), label)
-  assert.match(await page.textContent('#speedStat'), /km\/h/)
+  const { protein, jet } = room.seats.find(p => p.protein?.id === label)
+  const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed)
+  assert.equal(speed, expected.toFixed(1) + ' res/s')
+  assert.equal(await page.textContent('#speedStat'), speed)
   assert.match(await page.textContent('#accelStat'), /m\/s²/)
 }
 
@@ -240,9 +244,9 @@ try {
     room.race.time = 1
     // The flyover hides the previous heat's speed until the first driving frame.
     await Promise.all(players.map(async page => {
-      await page.waitForFunction(() => document.querySelector('#race:not(.inFlight) #speed')?.textContent === '0')
+      await page.waitForFunction(() => document.querySelector('#race:not(.inFlight) #speed')?.textContent === '0.0')
       await page.keyboard.down('w')
-      await page.waitForFunction(() => Number(document.getElementById('speed').textContent) > 10)
+      await page.waitForFunction(() => Number(document.getElementById('speed').textContent) >= 0.3)
       await page.keyboard.up('w')
     }))
     assert.ok(drivers.every(p => p.d > 0))

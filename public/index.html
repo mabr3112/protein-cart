@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./championship.css">
   <link rel="stylesheet" href="./garage.css">
   <link rel="stylesheet" href="./items.css">
+  <link rel="stylesheet" href="./dashboard.css">
   <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -51,6 +52,10 @@
       <path fill="currentColor" stroke="none" d="m29 15 5 13-5-2-9 2z"/>
     </symbol>
     <symbol id="ic-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="ic-gear" viewBox="0 0 24 24" stroke-width="1.9">
+      <path d="M10 2h4l.6 2.8 1.8.8 2.5-1.6 3 4.9-2.4 1.8v2.6l2.4 1.8-3 4.9-2.5-1.6-1.8.8L14 22h-4l-.6-2.8-1.8-.8L5.1 20l-3-4.9 2.4-1.8v-2.6L2.1 8.9l3-4.9 2.5 1.6 1.8-.8Z"/>
+      <circle cx="12" cy="12" r="3.3"/>
+    </symbol>
     <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m-6 0 6-6"/></symbol>
     <symbol id="ic-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
     <symbol id="ic-collapse" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/></symbol>
@@ -160,6 +165,14 @@
         <path d="M11 9h10v13l-5 4-5-4Z" fill="#dc3fa3"/><path d="M9 9h14m-7 0V4m-4 0h8m-4 22v5" stroke="white"/>
         <path d="M12 13h4m-4 4h6m-6 4h4"/>
       </g>
+    </symbol>
+    <symbol id="ic-gravity" viewBox="0 0 32 32" stroke-width="1.7" stroke-linejoin="round">
+      <ellipse cx="16" cy="12" rx="14" ry="6" stroke="#bea3ff" transform="rotate(-16 16 12)"/>
+      <circle cx="16" cy="12" r="8" fill="#6a38c1" stroke="#f7e5ff"/>
+      <path d="M11 11a5 5 0 0 1 5-4" stroke="#fbeaff"/>
+      <path d="M3 16c3 7 28-2 26-8" stroke="#dbbdff"/>
+      <path d="m8 21 8 4 8-4m-16 5 8 4 8-4" stroke="#d7baff" stroke-width="2.6"/>
+      <circle cx="28" cy="9" r="2.4" fill="#ffd46a" stroke="#fff4b8"/>
     </symbol>
     <symbol id="ic-super" viewBox="0 0 32 32" stroke="none">
       <path d="M1 29 9 11 23 25Z" fill="#ff7439"/><path d="M5 26 15 9l8 9Z" fill="#ffdc54"/>
@@ -276,22 +289,29 @@
         </div>
       </div>
       <div id="roomPanel" class="panel">
-        <div class="name-row"><label for="name">Your name</label><input id="name" maxlength="15" autocomplete="off" spellcheck="false" placeholder="Racer"></div>
         <div class="players-title">
-          <h3><button id="showRacers">Racers <span id="seatCount"></span></button></h3>
-          <button id="showChat" aria-pressed="false" aria-controls="chatPanel"><svg><use href="#ic-chat"/></svg>Chat<span id="unread" hidden></span></button>
+          <h3>Racers <span id="seatCount"></span></h3>
           <button id="myTracks" title="Save or open a track"><svg><use href="#ic-save"/></svg>My tracks</button>
           <button id="invite"><svg><use href="#ic-wifi"/></svg>Invite</button>
         </div>
-        <div id="chatPanel" hidden>
-          <div id="messages" role="log" aria-live="polite"></div>
-          <form id="chatForm">
-            <input id="chatText" aria-label="Lobby message" placeholder="Message the lobby…" maxlength="240" autocomplete="off">
-            <button type="submit" id="sendChat">Send<svg><use href="#ic-right"/></svg></button>
-          </form>
-        </div>
         <div id="lobbyList">
-          <div id="seats"></div>
+          <div id="seats" role="list" aria-label="Players and selected racers">
+            <div class="seat" id="ownSeat" role="listitem">
+              <i></i>
+              <label for="name">You <input id="name" aria-label="Your name" maxlength="15" autocomplete="off" spellcheck="false" placeholder="Racer"></label>
+              <span></span><small></small>
+            </div>
+          </div>
+          <div id="chatPanel">
+            <div id="chatLog">
+              <div id="messages" role="log" aria-label="Lobby chat" aria-live="polite"></div>
+            </div>
+            <form id="chatForm">
+              <input id="chatText" aria-label="Lobby message" placeholder="Message the lobby…" maxlength="240" autocomplete="off">
+              <button type="submit" id="sendChat">Send<svg><use href="#ic-right"/></svg></button>
+              <button type="button" id="showChat" aria-expanded="false" aria-controls="chatPanel" title="Expand chat" aria-label="Expand chat"><svg><use href="#ic-expand"/></svg></button>
+            </form>
+          </div>
           <div id="foldSpace">
             <button id="peek" aria-label="View course model">
               <canvas id="fold" width="300" height="300"></canvas>
@@ -331,12 +351,6 @@
             <label for="raceSpeed">Race speed</label>
             <select id="raceSpeed" title="Every kart uses the same speed setting. Slow runs at 70%, Medium at 100% and Fast at 130%."></select>
           </div>
-          <div id="widthTuning" hidden>
-            <label for="trackWidth"><small>Dev</small> Track width</label>
-            <input id="trackWidth" type="range" step="1" aria-describedby="widthValue">
-            <output id="widthValue" for="trackWidth">100%</output>
-            <button type="button" id="resetWidth" title="Reset track width to 100%" aria-label="Reset track width">Reset</button>
-          </div>
         </div>
         <button class="button primary" id="start"><span>Start race</span></button>
       </div>
@@ -361,6 +375,7 @@
       </aside>
     </section>
     <section id="race" hidden>
+      <div id="gravityLens" aria-hidden="true"></div>
       <div id="pauseNotice" role="status" hidden>
         <svg aria-hidden="true"><use href="#ic-pause"/></svg>
         Race paused
@@ -385,7 +400,10 @@
           <div><b id="itemName"></b><span id="itemAction"></span></div>
           <kbd data-bind="drop">2</kbd>
         </div>
-        <div id="nextItem"><svg><use/></svg><span></span></div>
+        <div id="nextItem">
+          <svg><use/></svg><span></span>
+          <div><small>Next</small><b id="nextName"></b></div>
+        </div>
       </div>
       <div id="raceSignals">
         <div id="progress">
@@ -412,6 +430,7 @@
             <span id="iptgTime" hidden><svg><use href="#ic-iptg"/></svg><b></b></span>
             <span id="autoTime" hidden><svg><use href="#ic-super"/></svg><b></b></span>
             <span id="sulfurTime" hidden><svg><use href="#ic-sulfur"/></svg><b></b></span>
+            <span id="gravityTime" hidden><svg><use href="#ic-gravity"/></svg><b></b></span>
           </div>
           <div id="megaCharge" hidden>
             <span id="megaFill"></span><svg><use href="#ic-mega"/></svg>
@@ -426,7 +445,7 @@
         <div id="chargeBar" aria-labelledby="boostLabel"></div>
         <svg><use href="#ic-bolt"/></svg><kbd data-bind="boost">Shift</kbd>
       </div>
-      <div id="velocity"><span id="speed">0</span><small>km/h</small></div>
+      <div id="velocity" title="Residues per second"><span id="speed">0.0</span><small>res/s</small></div>
       <div id="drift" hidden></div>
       <div id="countdown"></div>
       <div id="launchHint" hidden>
@@ -496,19 +515,21 @@
         </div>
         <p>Hold the accelerator. Tap <kbd data-bind="boost">Shift</kbd> halfway through <b>2</b>. With 1.4–1.6 seconds left you get a stage II burst at GO. Only the first tap counts. It costs no charge. Tap too early or too late and you start slower. Hide the start helper in Settings.</p>
         <p>Hold <kbd data-bind="drift">Alt</kbd> while turning at speed. Steer into the slide to tighten it or countersteer to go wider. Release at 22 m for a gold stage I boost. At 88 m the jets swell and glow pink. Release for a 30% stronger stage II burst.</p>
-        <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Take one of four. Jump for the rows above prolines. Sugar, full tanks and shields apply instantly. Carry two other items and use <kbd data-bind="drop">2</kbd> to play the oldest. A third replaces it. Racers farther back get better odds.</div></div>
+        <p>Tap <kbd data-bind="jump">Space</kbd> just before landing to jump again on touchdown. The speed readout shows how many residues you pass per second.</p>
+        <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Take one of four. Jump for rows above prolines. Fuel, shields, heme, IPTG and autopilot activate immediately. Carry two attacks and press <kbd data-bind="drop">2</kbd> to use the oldest. A third replaces it. Racers farther back get better odds.</div></div>
         <div class="tip"><i class="oxygen"></i><div><b>Oxygen</b> Glutamate gives three lanes and aspartate gives two. Load up to seven shots. Line up behind a rival and tap <kbd data-bind="fire">1</kbd>. Shots can only turn a little. Jump as the warning beeps speed up.</div></div>
-        <div class="tip"><svg><use href="#ic-heme"/></svg><div><b>Heme</b> Press <kbd data-bind="drop">2</kbd> to load three O₂ rounds, even past seven.</div></div>
+        <div class="tip"><svg><use href="#ic-heme"/></svg><div><b>Heme</b> Instantly loads three O₂ rounds, even past seven.</div></div>
         <div class="tip"><svg><use href="#ic-mega"/></svg><div><b>Mega shot</b> With three or more rounds, hold <kbd data-bind="fire">1</kbd> for one second and release to fire a homing shot. Keep 12 m clear of the blast. Hear a siren? Jump as it speeds up.</div></div>
-        <div class="tip"><svg><use href="#ic-sulfur"/></svg><div><b>Sulfur burst</b> Steer around the yellow column at each cysteine. Even in midair, contact makes you slip and blurs the road for five seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-sulfur"/></svg><div><b>Sulfur burst</b> Avoid the yellow vents. On the outside of a helix, sulfur pours from a quarter of the ring. Even in midair, contact makes you slip and blurs the road for five seconds.</div></div>
         <div class="tip"><svg><use href="#ic-tele"/></svg><div><b>Telepathic shot</b> The blue shot hunts first place and hovers for 1.5 seconds. Tap <kbd data-bind="boost">Shift</kbd> as it drops. You have 0.1 seconds to start a boost. Jumping and shields won’t save you.</div></div>
-        <div class="tip"><svg><use href="#ic-shield"/></svg><div><b>Shield</b> Blocks three hits from O₂, mega shots or insulin. Expires after 10 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-shield"/></svg><div><b>Shield</b> Blocks three hits from O₂, mega shots, insulin, sulfur or lipid slicks. Expires after 10 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-insulin"/></svg><div><b>Insulin</b> Fire a pink dart at a rival to drain their entire boost tank, including any extra charge.</div></div>
         <div class="tip"><svg><use href="#ic-sugar"/></svg><div><b>Sugar</b> Threonine gives one β-D-glucose to restore a boost charge. Tap <kbd data-bind="boost">Shift</kbd> to spend one. Buffers change strength, duration and capacity. Every tank refills in 40 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-atp"/></svg><div><b>ATP</b> Grab adenosine triphosphate for instant speed.</div></div>
         <div class="tip"><svg><use href="#ic-tank"/></svg><div><b>Full tank</b> Adds 100% of your capacity on top of your current charge. Blue cells show the extra fuel.</div></div>
         <div class="tip"><svg><use href="#ic-iptg"/></svg><div><b>IPTG</b> Boost freely for 20 seconds. Hold Boost for continuous thrust.</div></div>
-        <div class="tip"><svg><use href="#ic-super"/></svg><div><b>Super boost</b> Autopilot takes the wheel at high speed for 10 seconds. Only racers far behind can draw it or a telepathic shot.</div></div>
+        <div class="tip"><svg><use href="#ic-super"/></svg><div><b>Super boost</b> Autopilot takes the wheel immediately for 8 seconds. Only racers far behind can draw it or a telepathic shot.</div></div>
+        <div class="tip"><svg><use href="#ic-gravity"/></svg><div><b>Centrifuge</b> Press <kbd data-bind="drop">2</kbd> to increase gravity for every rival by 40% for 8 seconds. Violet edges mean shorter, lower jumps. Jump closer to the barrier.</div></div>
         <div class="tip"><svg><use href="#ic-lipid-pickup"/></svg><div><b>Lipids</b> Boxes give one or three drops. Tap <kbd data-bind="drop">2</kbd> once per slick. When the queue is empty, the same key drops lipids collected at isoleucine. A drop trips the first rival to cross it and expires after 10 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-lipid"/></svg><div><b>Slicks</b> Lose 10% speed and slide for 1.4 seconds. Jump over a natural slick at valine or leucine for a one-hit shield that lasts 5 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>α-Helices</b> Follow gold Cα pads around the cylinder. Both ends are open. Follow the exit arrow toward the turquoise lines. You can still steer back as the road unfolds.</div></div>
@@ -708,7 +729,11 @@
         <h2 id="menuTitle">Race menu</h2>
         <p id="menuHint"></p>
         <div class="options">
-          <div>
+          <div id="drivingTuning" hidden>
+            <h3>Developer tuning <button id="resetTuning">Reset all</button></h3>
+            <div id="tuningSliders"></div>
+          </div>
+          <div id="soundOptions">
             <h3>Sound</h3>
             <fieldset id="raceMix">
               <legend>Race music</legend>
@@ -719,21 +744,35 @@
             <div id="mixer"></div>
             <button id="toggleSound" class="button secondary">Mute sound</button>
           </div>
-          <div>
-            <h3>Controls <button id="resetKeys">Reset keys</button></h3>
+          <div id="controlOptions">
+            <div id="widthTuning" hidden>
+              <label for="trackWidth">Track width</label>
+              <input id="trackWidth" type="range" step="1" aria-describedby="widthValue">
+              <output id="widthValue" for="trackWidth">100%</output>
+              <button id="resetWidth" title="Reset track width to 100%" aria-label="Reset track width">Reset</button>
+            </div>
+            <h3>Key bindings <button id="resetKeys">Reset keys</button></h3>
             <div id="bindings"></div>
             <p id="bindHelp" role="status"></p>
             <label class="startOption"><input type="checkbox" id="startHelper" checked> Show start boost helper</label>
+            <label class="reelOption">Item reel size
+              <select id="reelSize">
+                <option value="150">150%</option>
+                <option value="200">200%</option>
+              </select>
+            </label>
           </div>
         </div>
         <div class="menuActions">
+          <button id="lobbyGuide" class="link">How to play</button>
           <button id="quitRace" class="link">Leave race</button>
           <button id="resume" class="button primary">Resume</button>
         </div>
       </div>
     </dialog>
     <div id="tools">
-      <button id="audio" class="round" title="Sound and controls" aria-label="Sound and controls"><svg><use href="#ic-volume"/></svg></button>
+      <button id="gear" class="round" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg><use href="#ic-gear"/></svg></button>
+      <button id="audio" class="round" title="Sound settings" aria-label="Sound settings" aria-haspopup="dialog"><svg><use href="#ic-volume"/></svg></button>
       <button id="screen" class="round" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#ic-expand"/></svg></button>
     </div>
     <div id="toast" role="status" hidden></div>

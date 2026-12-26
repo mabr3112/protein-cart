@@ -1,5 +1,5 @@
 import { parseStructure, courseFromChain } from './structure.js'
-import { CUP_SIZE, MIN_AA, MAX_AA, eligible, pdbId, shuffled } from './random-cup.js'
+import { CUP_SIZE, MIN_AA, MAX_AA, eligible, entryId, pdbId, shuffled } from './random-cup.js'
 import { themes } from './themes.js'
 
 export const limit = 64 * 1024 * 1024
@@ -69,9 +69,9 @@ async function search(options) {
   }
 }
 
-async function candidates(random) {
+async function candidates(random, count) {
   const { total_count: total } = await search({ return_counts: true })
-  if (!Number.isSafeInteger(total) || total < CUP_SIZE) throw new Error('Too few proteins returned by RCSB.')
+  if (!Number.isSafeInteger(total) || total < count) throw new Error('Too few proteins returned by RCSB.')
   // Neighbouring IDs often come from one experiment. Interleave shuffled
   // pages from distant parts of the index instead of picking adjacent hits.
   const rows = 32
@@ -113,14 +113,16 @@ function courseForEntry(text, id, entity) {
 
 // Only the host's worker contacts RCSB. Stream accepted cards as we find
 // them, with at most two structures in flight and a finite retry budget.
-export async function drawRcsbCup(progress, random = Math.random) {
-  const skies = shuffled(themes, random).slice(0, CUP_SIZE).map(t => t.id)
-  progress({ themes: skies })
-  const entries = (await candidates(random)).slice(0, 32)
-  const names = new Set()
+export async function drawRcsbCup(progress, random = Math.random, redraw) {
+  const skies = redraw ? [redraw.theme] : shuffled(themes, random).slice(0, CUP_SIZE).map(t => t.id)
+  if (!redraw) progress({ themes: skies })
+  const exclude = redraw?.exclude ?? []
+  const used = new Set(exclude.map(entryId))
+  const names = new Set(exclude.map(c => c.name.toLowerCase()))
+  const entries = (await candidates(random, skies.length)).filter(([id]) => !used.has(id)).slice(0, 32)
   let found = 0, checked = 0
   async function collect() {
-    while (entries.length && found < CUP_SIZE) {
+    while (entries.length && found < skies.length) {
       const [id, entity] = entries.shift()
       let course
       try {
@@ -129,7 +131,7 @@ export async function drawRcsbCup(progress, random = Math.random) {
       } catch {
         // An unavailable or malformed deposition should not spoil a draw.
       }
-      if (found === CUP_SIZE) return
+      if (found === skies.length) return
       checked++
       // Many entries are separate crystal structures of the same protein.
       if (course && names.has(course.name.toLowerCase())) course = undefined
@@ -139,6 +141,11 @@ export async function drawRcsbCup(progress, random = Math.random) {
       }
       progress({ checked, course })
     }
+  }
+  if (redraw) {
+    await collect()
+    if (!found) throw new Error('No new matching protein found. Retry or redraw this race from the library.')
+    return
   }
   await Promise.all([collect(), collect()])
   if (found !== CUP_SIZE) throw new Error('Could not find four matching chains. Try a new draw or use the library.')

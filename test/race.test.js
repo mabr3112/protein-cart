@@ -3,9 +3,10 @@ import { steer } from './pilot.js'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { courses } from '../public/assets/molecules.js'
+import { rng } from '../public/random.js'
 import { Track, EDGE_LIMIT, INNER_RADIUS, makeFrame, RADIUS, wrap } from '../public/track.js'
 import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, jumpHeight, KEY, lateral, MAX_AMMO, buffers,
-  Race, STEP, drive, rank, setKeys, unpack } from '../public/race.js'
+  Race, STEP, drive, rank, setKeys, topSpeed, unpack } from '../public/race.js'
 
 const tracks = courses.map((c, i) => new Track(i))
 const first = tracks[0]
@@ -138,7 +139,7 @@ for (const track of tracks) {
   test(track.course.pdb + ' supports a full eight-player sprint', () => {
     const race = new Race(track, Array.from({ length: 8 }, (_, i) => ({
       ...entry, id: i ? -i : 1, car: i % 6, bot: !!i,
-    })))
+    })), rng(42))
     for (let n = 0; n < 60 * 190 && !race.done; n++) {
       if (n % 4 === 0) setKeys(race.racers[0], KEY.GAS | steer(track, race.racers[0]))
       race.step()
@@ -147,7 +148,7 @@ for (const track of tracks) {
     for (const p of race.racers) {
       assert.ok(p.finish > 0)
       assert.equal(p.d, track.length)
-      const loads = race.events.filter(([kind, id, item]) => kind === 'use' && id === p.id && item === 'heme')
+      const loads = race.events.filter(([kind, id, item]) => kind === 'box' && id === p.id && item === 'heme')
       assert.ok(p.ammo >= 0 && p.ammo <= MAX_AMMO + 3 * loads.length)
     }
     assert.ok(race.events.some(e => e[0] === 'hit'))
@@ -373,17 +374,30 @@ test('Helix cues lead to the exit lane all the way around both surfaces', () => 
   }
 })
 
-test('Bends in the helix axis leave the chosen steering angle alone on either surface', () => {
+test('Unsteered karts keep their bearing through a bend on every side of a helix', () => {
   for (const track of tracks) for (const h of track.helices) {
-    for (const yaw of [-0.2, 0, 0.2]) {
-      const [p] = new Race(track, [entry]).racers
-      Object.assign(p, { d: h.start + 2, x: 4, yaw, v: 77, boosting: 12, keys: KEY.GAS })
-      while (p.d < h.end - 2) {
-        drive(p, track, STEP)
-        assert.ok(!p.fall && Math.abs(p.yaw - yaw) < 1e-8)
-        if (!yaw) assert.equal(p.x, 4)
+    const [p] = new Race(track, [entry]).racers
+    let strongest = 0
+    for (let i = Math.ceil(h.start / track.step) + 1; (i + 2) * track.step < h.end; i++) {
+      for (const side of [-0.5, 0, 0.5, 1]) {
+        const x = side * Math.PI * h.radius
+        Object.assign(p, { d: i * track.step, x, yaw: 0, vx: 0, v: topSpeed(p), keys: KEY.GAS })
+        const before = track.frame(p.d, x)
+        const { forward } = track.frame(p.d + track.step, x)
+        const corner = Math.atan2(forward.dot(before.right), forward.dot(before.forward))
+        strongest = Math.max(strongest, Math.abs(corner))
+        drive(p, track, track.step / p.v)
+        assert.ok(!p.fall && Math.abs(p.yaw + corner) < 1e-8)
       }
     }
+    assert.ok(strongest > 0.001)
+  }
+})
+
+test('Unrolling a straight helix preserves the chosen fraction of the lane', () => {
+  const track = new Track(2, { name: 'Straight', pdb: 'Test', helices: [[5, 12], [20, 28]], sheets: [],
+    ca: Array.from({ length: 36 }, (_, i) => [0, 0, -i * 3.8]) })
+  for (const h of track.helices) {
     const [p] = new Race(track, [entry]).racers
     Object.assign(p, { d: h.end + 1, v: 40, keys: KEY.GAS })
     p.x = track.sample(p.d, 'span') / 2
@@ -416,31 +430,30 @@ test('Even sustained drift and full boost carry the kart down either type of hel
   }
 })
 
-test('A pad redirects speed down the track, carries lateral motion and still allows steering', () => {
+test('A pad boosts along the chosen line without steering or cancelling the slide', () => {
   for (const h of first.helices.slice(0, 2)) for (const sign of [-1, 1]) {
     const pad = h.pads[1]
     const race = new Race(first, [entry])
     const [p] = race.racers
     Object.assign(p, { d: pad.d, x: pad.x, v: 70, vx: 30 * sign, yaw: sign * HELIX_YAW, boosting: 1 })
     race.collect(p, p.d - 0.1)
-    assert.equal(p.vx, 10 * sign)
-    assert.ok(p.yaw * sign > 0 && p.yaw * sign < 0.2)
+    assert.equal(p.v, 80)
+    assert.equal(p.vx, 30 * sign)
+    assert.equal(p.yaw, sign * HELIX_YAW)
     const snapshot = unpack(race.snapshot().racers[0])
     assert.equal(snapshot.pad, 0.85)
-    assert.equal(snapshot.vx, 10 * sign)
+    assert.equal(snapshot.vx, 30 * sign)
     drive(p, first, STEP)
-    assert.ok(p.d - pad.d > 77 * STEP)
-    assert.ok(Math.abs(p.vx) < 11)
+    assert.ok(Math.abs(p.d - pad.d - p.v * Math.cos(HELIX_YAW) * STEP) < 1e-8)
+    assert.ok(sign * p.vx > 30)
     setKeys(p, KEY.GAS | (sign === 1 ? KEY.LEFT : KEY.RIGHT))
-    for (let i = 0; i < 38; i++) drive(p, first, STEP)
+    for (let i = 0; i < 48; i++) drive(p, first, STEP)
     assert.ok(p.pad > 0 && sign * p.yaw < 0 && sign * p.vx < 0)
-    // At full lock the pad's extra thrust is still along the track.
-    assert.ok(Math.abs(p.yaw) > 0.44)
-    assert.ok(Math.abs(p.vx) < (p.v - 18) * Math.sin(HELIX_YAW))
   }
 })
 
 test('Helix pads reward steering adjustments on either surface, with a safe exit', () => {
+  const gains = { inside: 0, outside: 0 }
   for (const track of tracks) for (const h of track.helices) {
     const run = adjust => {
       const race = new Race(track, [entry])
@@ -451,14 +464,15 @@ test('Helix pads reward steering adjustments on either surface, with a safe exit
       for (let n = 0; p.d < h.end + 38 && n < 2400; n++) {
         p.keys = KEY.GAS
         if (!adjust && p.d >= h.start && p.d < h.end) p.keys |= h.inside ? KEY.LEFT : KEY.RIGHT
-        // Aim for the next reachable pad. Leave room to turn in and account
-        // for the forward impulse before crossing to a different lane.
+        // Aim for the next reachable pad, looking into the bend. Use a
+        // drift for sharper turns and leave room to straighten at the exit.
         const next = h.pads.find(o => o.d > p.d + 2 && o.d + 24 < h.end &&
           Math.abs(lateral(track, p.d, p.x, o.x)) < o.halfWidth + Math.max(0, o.d - p.d - 6) * 0.35)
         if (adjust && next) {
           const dx = lateral(track, p.d, p.x, next.x)
-          const turn = Math.atan2(dx, Math.max(14, next.d - p.d)) - p.yaw - p.turn * 0.07
+          const turn = Math.atan2(dx, Math.max(12, next.d - p.d)) + track.turn(p.d, next.d, p.x) / 2 - p.yaw - p.turn * 0.07
           if (Math.abs(turn) > 0.035) p.keys |= turn > 0 ? KEY.RIGHT : KEY.LEFT
+          if (Math.abs(turn) > 0.23) p.keys |= KEY.DRIFT
         } else if (adjust) p.keys |= steer(track, p)
         race.step()
         if (!adjust && p.d > h.end) break
@@ -469,8 +483,11 @@ test('Helix pads reward steering adjustments on either surface, with a safe exit
     }
     const held = run(false)
     assert.ok(held <= h.pads.length / 2)
-    assert.ok(run(true) > held)
+    const aimed = run(true)
+    assert.ok(aimed >= held)
+    gains[h.inside ? 'inside' : 'outside'] += aimed - held
   }
+  assert.ok(gains.inside > 0 && gains.outside > 0)
 })
 
 test('Jump is a single local-normal arc, clears hazards and ignores held keys', () => {

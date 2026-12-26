@@ -6,7 +6,7 @@ import { rng } from './random.js'
 import { placeBoxes } from './items.js'
 
 export const TAU = Math.PI * 2
-// The development slider scales the new default, once per cross-section.
+// The lobby slider scales each cross-section once.
 export const TRACK_WIDTH = { min: 75, max: 125, normal: 100 }
 const ROAD_SCALE = 1.1
 export const RADIUS = 7.6 * ROAD_SCALE
@@ -14,6 +14,9 @@ export const INNER_RADIUS = 10.8 * ROAD_SCALE
 // Maximum grounded overshoot. Keep lamp posts and signs outside this strip.
 export const EDGE_LIMIT = 3
 export const LIPID_RADIUS = 2.8
+export const ORBIT_HEIGHT = 9.8
+// Each brass orbit has four eleven-panel segments with a gap between them.
+const ORBIT_SECTOR = TAU * 5.5 / 48
 export const EXIT_LANE = 3
 export const EXIT_APPROACH = 120
 // span measures one half of the circumference. The road side extends
@@ -266,6 +269,17 @@ export class Track {
     return a + (this.frames[i + 1][field] - a) * (u - i)
   }
 
+  // Resolve the change of course direction along the kart's own surface.
+  // On the side of a helix a climb is a corner, and a quarter turn farther
+  // round the barrel the same corner can be purely vertical.
+  turn(from, to, x) {
+    const bend = this.sample(to, 'heading') - this.sample(from, 'heading')
+    const angle = x * this.sample((from + to) / 2, 'curvature')
+    if (!angle) return bend
+    const rise = this.sample(to, 'pitch') - this.sample(from, 'pitch')
+    return bend * Math.cos(angle) - rise * Math.sin(angle)
+  }
+
   // Nearby portions of a folded chain need not be neighbors in sequence.
   hasSpace(point, radius, d = -1, exclude = 0) {
     const lo = v => Math.floor((v - radius) / CELL)
@@ -329,6 +343,16 @@ export class Track {
       else b = i
     }
     return a + 1
+  }
+
+  // Helices are compressed relative to loops. In a race use the local
+  // Cα interval, extending the end intervals onto the start and finish.
+  // The garage uses the mean spacing along the selected backbone.
+  residuesPerSecond(speed, d) {
+    const sites = this.residues
+    if (d === undefined) return speed * (sites.length - 1) / (sites.at(-1) - sites[0])
+    const i = Math.min(this.residue(d), sites.length - 1)
+    return speed / (sites[i] - sites[i - 1])
   }
 }
 
@@ -396,14 +420,14 @@ function shapeRoad(track) {
     // Beyond them the pavement can run out as it unrolls.
     f.exitSpan = track.trackDifficulty ? f.span - exitLimit(Math.PI * f.radius) * f.tube : f.span
   }
-  // Open bends require manual steering. On a cylinder the kart's heading
-  // is relative to the axis, so a kink in the backbone cannot steer it
-  // around the barrel. Blend those frames across the entry and exit.
-  frames[0].heading = 0
+  // Integrate both components through the mouths and cylinders, too.
+  // Suppressing the turn here used to steer karts through bends for free.
+  frames[0].heading = frames[0].pitch = 0
   for (let i = 1; i < frames.length; i++) {
     const prev = frames[i - 1], f = frames[i]
-    const open = 1 - smooth(0, 0.8, (prev.tube + f.tube) / 2)
-    f.heading = prev.heading + open * Math.atan2(f.forward.dot(prev.right), f.forward.dot(prev.forward))
+    const along = f.forward.dot(prev.forward)
+    f.heading = prev.heading + Math.atan2(f.forward.dot(prev.right), along)
+    f.pitch = prev.pitch + Math.atan2(f.forward.dot(prev.up), along)
   }
 }
 
@@ -479,8 +503,8 @@ function markCrests(track) {
 function oxygenRow(items, track, d, ca, count, roll) {
   const f = track.section(d)
   const room = track.sample(d, 'span') - 1.28
-  const spacing = Math.min(f.inside && f.tube ? 5.2 : 4.45, 2 * room / (count - 1))
-  const radius = Math.min(2.05, spacing * 0.46)
+  const spacing = Math.min(f.inside && f.tube ? 5.2 : 4.85, 2 * room / (count - 1))
+  const radius = Math.min(2.35, spacing * 0.495)
   const mid = (count - 1) / 2
   const center = track.sample(d, 'offset') + roll * Math.min(room - mid * spacing, f.tube ? 5 : 2.6)
   for (let lane = 0; lane < count; lane++) {
@@ -510,15 +534,23 @@ function placeItems(track) {
       if (pad) pad.hurdle = true
       items.push({ d, ca, kind: 'proline', x: offset, halfWidth: span })
     } else if (trait === 'C') {
-      // Span is half the playable width, including any glycine pinch.
-      // Keep vents off the Cα pad spiral and leave a continuous escape lane.
-      const halfWidth = Math.min(3.7, span * (0.25 + 0.1 * Math.abs(roll)))
-      const reach = Math.min(6.7, span - halfWidth)
-      let x = offset + roll * reach
-      if (pad && Math.abs(x - pad.x) < halfWidth + pad.halfWidth + 0.4) {
-        x = offset + (pad.x > offset ? -1 : 1) * (halfWidth + pad.halfWidth + 0.4)
+      if (pad && !track.section(d).inside) {
+        // The middle two segments are clear of the Cα turbo. Put the
+        // spill on one of them, including when it crosses the wrap seam.
+        const radius = track.section(d).radius
+        const sector = roll < 0 ? 1 : 2
+        const x = wrap(pad.x + radius * (ORBIT_SECTOR + sector * TAU / 4), radius)
+        items.push({ d, ca, kind: 'sulfur', x, halfWidth: TAU * radius / 8, arc: true })
+      } else {
+        // Keep vents off the Cα pads and leave a continuous escape lane.
+        const halfWidth = Math.min(3.7, span * (0.25 + 0.1 * Math.abs(roll)))
+        const reach = Math.min(6.7, span - halfWidth)
+        let x = offset + roll * reach
+        if (pad && Math.abs(x - pad.x) < halfWidth + pad.halfWidth + 0.4) {
+          x = offset + (pad.x > offset ? -1 : 1) * (halfWidth + pad.halfWidth + 0.4)
+        }
+        items.push({ d, ca, kind: 'sulfur', x, halfWidth })
       }
-      items.push({ d, ca, kind: 'sulfur', x, halfWidth })
     } else if (trait === 'V' || trait === 'L') {
       // Leave a clear lane around the slick, including on the pad spiral.
       const side = roll < 0 ? -1 : 1
@@ -527,12 +559,12 @@ function placeItems(track) {
         x = (pad.x > 0 ? -1 : 1) * (LIPID_RADIUS + pad.halfWidth + 0.6)
       }
       items.push({ d, ca, kind: 'lipid', x, halfWidth: LIPID_RADIUS })
-      items.push({ d, ca, kind: 'shield', x, halfWidth: LIPID_RADIUS })
+      items.push({ d, ca, kind: 'shield', x, halfWidth: 3.9 })
     } else if (trait === 'D' || trait === 'E') {
       oxygenRow(items, track, d, ca, trait === 'E' ? 3 : 2, roll)
     } else if (trait === 'T' || trait === 'I') {
       const x = offset + roll * Math.min(span - 1.28, pad ? 5 : 2.6)
-      items.push({ d, ca, kind: trait === 'T' ? 'sugar' : 'lipidPickup', x, halfWidth: 2.05 })
+      items.push({ d, ca, kind: trait === 'T' ? 'sugar' : 'lipidPickup', x, halfWidth: trait === 'T' ? 3 : 2.3 })
     }
 
     // ATP has no residue trigger. Place it in irregular gaps between
@@ -541,7 +573,7 @@ function placeItems(track) {
     const mid = (d + residues[i + 1]) / 2
     if (mid >= nextATP && mid - d >= 11 && !track.section(mid).tube) {
       const x = track.sample(mid, 'offset') + (random() * 2 - 1) * Math.min(3, track.sample(mid, 'span') - 1.5)
-      items.push({ d: mid, x, kind: 'atp' })
+      items.push({ d: mid, x, kind: 'atp', halfWidth: 3.25 })
       nextATP = mid + 420 + random() * 260
     }
   }

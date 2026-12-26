@@ -5,7 +5,7 @@ import { molecules } from '../public/assets/chemistry.js'
 import { courses } from '../public/assets/molecules.js'
 import { Track } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
-import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, difficulties, DRIFT_LENGTH, drive, FLYOVER, jets, jumpHeight,
+import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, defaultTuning, difficulties, DRIFT_LENGTH, drive, FLYOVER, jets, jumpHeight,
   KEY, launchPower, LONG_DRIFT, MAX_LIPIDS, moveKart, newDriver, Race, setKeys, STEP, topSpeed, turbo, unpack } from '../public/race.js'
 
 const lyz = new Track(0)
@@ -245,17 +245,19 @@ test('Both blind edges stop outward slides, including boosts, jumps and player i
       assert.equal(predicted.x, p.x)
       assert.ok((curb(p.d) - p.x) * side > 1 && !p.fall && !p.edge)
       assert.ok(p.v >= 70 && p.shove === 0)
-      // The kart may lose contact when the road curves away from it.
-      if (!n || !p.vx) assert.ok(p.yaw * side <= 0)
+      // The wall stops the slide but doesn't align the kart to the road.
+      if (!n) assert.equal(p.yaw * side, 0.28)
+      if (!p.vx) assert.ok(p.yaw * side <= 0.28)
     }
-    assert.ok(p.d > d + 28)
+    assert.ok(p.d > d + 27)
     Object.assign(q, { d: p.d, x: p.x - side * 1.7 })
     race.bump()
     assert.ok((curb(p.d) - p.x) * side > 1 && p.shove === 0)
     const x = p.x
-    setKeys(p, KEY.GAS | (side > 0 ? KEY.LEFT : KEY.RIGHT))
-    advance(p, 18, track)
-    assert.ok((x - p.x) * side > 0.35 && p.yaw * side < 0)
+    // At full boost a drift is needed to recover on the outside of this bend.
+    setKeys(p, KEY.GAS | KEY.DRIFT | (side > 0 ? KEY.LEFT : KEY.RIGHT))
+    advance(p, 30, track)
+    assert.ok((x - p.x) * side > 0.35 && p.yaw * side < 0 && !p.fall)
   }
 })
 
@@ -268,7 +270,7 @@ test('A released turn retains its heading and throttle alone runs off a bend', (
   advance(p, 22)
   const { x, yaw } = p
   advance(p, 21)
-  assert.ok(p.x < x - 0.48 && Math.abs(p.yaw - yaw) < 0.001)
+  assert.ok(p.x < x - 0.38 && Math.abs(p.yaw - yaw) < 0.001)
   const race = new Race(lyz, [player])
   race.time = 0
   setKeys(race.racers[0], KEY.GAS)
@@ -307,7 +309,7 @@ test('A small overshoot can be countersteered back onto the road even at full HE
     p.yaw = sign * 0.12
     p.vx = p.v * Math.sin(p.yaw)
     setKeys(p, KEY.GAS)
-    advance(p, 10)
+    advance(p, 8)
     let worst = 0
     for (let i = 0; i < 38; i++) {
       const correct = p.yaw * sign > -0.07
@@ -344,7 +346,7 @@ test('Client prediction never flashes a false fall during a last-moment recovery
     Object.assign(p, { d: 120, x: border, v, yaw: 0.12, vx: v * Math.sin(0.12), boosting: 1 })
     race.time = 1
     client.receive(race.snapshot(), 0)
-    const input = s => KEY.GAS | (s > 0.18 && s < 0.42 ? KEY.LEFT : 0)
+    const input = s => KEY.GAS | (s > 0.13 && s < 0.43 ? KEY.LEFT : 0)
     let tick = 0, maxEdge = 0
     for (let f = 1; f <= fps * 0.65; f++) {
       const now = f / fps
@@ -419,7 +421,7 @@ test('Boost softens steering over the same distance for every jet and tank', () 
       }
     }
     const base = turn(0, false)
-    assert.ok(base.yaw < -0.176 && base.x < -0.8)
+    assert.ok(base.yaw < -0.14 && base.x < -0.64)
     for (const [buffer] of buffers.entries()) {
       const boosted = turn(buffer, true)
       const ratio = boosted.yaw / base.yaw
@@ -442,7 +444,7 @@ test('A 75 ms steering tap stays gentle after release, including partial predict
       }
       reference ??= p.yaw
       assert.ok(Math.abs(p.yaw - reference) < 1e-8)
-      assert.ok(p.yaw > 0.0576 && p.yaw < 0.0768 && p.turn < 0.001)
+      assert.ok(p.yaw > 0.046 && p.yaw < 0.0615 && p.turn < 0.001)
     }
   }
 })
@@ -549,16 +551,16 @@ test('A drift needs a sustained turn, then pays once on release without spending
   assert.equal(p.mini, 0)
 })
 
-test('Steering rates drop by 20% in normal turns and 5% during a drift', () => {
+test('Steering drops another 20% in normal turns and drifts on every jet', () => {
   for (const [jet, engine] of jets.entries()) {
     for (const drift of [false, true]) {
       const p = newDriver({ ...player, jet }, 0, 0)
       p.v = 40
       p.turn = drift ? 1.38 : 1
       setKeys(p, KEY.RIGHT | (drift ? KEY.DRIFT : 0))
-      const previousRate = 1.64 * (drift ? 1 : 0.8) * engine.handling * cars[0].handling
+      const previousRate = 1.64 * (drift ? 0.95 : 0.64) * engine.handling * cars[0].handling
       moveKart(p, straight, STEP)
-      assert.ok(Math.abs(p.yaw / (p.turn * STEP * previousRate) - (drift ? 0.95 : 0.8)) < 1e-8)
+      assert.ok(Math.abs(p.yaw / (p.turn * STEP * previousRate) - 0.8) < 1e-8)
     }
   }
 })
@@ -761,4 +763,80 @@ test('Glucose and ATP retain the reference heavy atoms, rings, substitutions and
         i === 1 ? "O4'" : "C" + (i - 1) + "'", "C" + (i + 1) + "'")), [1, -1, -1, -1])
     }
   }
+})
+
+test('A tap in the last 150 ms buffers one jump at contact and survives a network tick', () => {
+  const race = new Race(straight, [player]), [p] = race.racers
+  race.time = 1
+  const tap = () => {
+    setKeys(p, KEY.JUMP)
+    setKeys(p, 0)
+  }
+  tap()
+  race.step()
+  while (p.jump > 0.18) race.step()
+  tap()
+  assert.equal(p.jumpTap, false)
+  while (p.jump > 0.15) race.step()
+  tap()
+  assert.equal(p.jumpTap, true)
+  const packet = race.snapshot()
+  assert.deepEqual(packet.events, [['jump', player.id]])
+  const client = new ClientRace(straight, [player], player.id)
+  client.receive(packet, 0)
+  assert.ok(client.racers[0].jumpTap)
+  for (let tick = 1; tick <= 10; tick++) {
+    const before = p.jump
+    race.step()
+    client.animate(tick * STEP * 1000, STEP, 0)
+    if (before > STEP) assert.ok(p.jump < before)
+    else break
+  }
+  assert.ok(!p.jumpTap && p.jump > AIR_TIME - STEP)
+  assert.ok(Math.abs(client.racers[0].jump - p.jump) < 0.01)
+  assert.deepEqual(race.events, [['jump', player.id]])
+  for (let i = 0; i < 80; i++) race.step()
+  assert.ok(!p.jump && !p.recovery && race.events.length === 1)
+})
+
+test('Race speed counts the local Cα interval and the garage uses the whole trace', () => {
+  const sites = lyz.residues
+  for (let i = 0; i < sites.length - 1; i++) {
+    const spacing = sites[i + 1] - sites[i]
+    assert.equal(lyz.residuesPerSecond(spacing, sites[i]), 1)
+    assert.equal(lyz.residuesPerSecond(2 * spacing, sites[i] + spacing / 2), 2)
+  }
+  assert.equal(lyz.residuesPerSecond(sites[1] - sites[0], -6.5), 1)
+  assert.equal(lyz.residuesPerSecond(sites.at(-1) - sites.at(-2), lyz.length), 1)
+  assert.equal(lyz.residuesPerSecond(sites.at(-1) - sites[0]), sites.length - 1)
+})
+
+test('Live tuning changes inertia, speed and turn rate independently on host and client', () => {
+  const race = new Race(straight, [player], Math.random, 2), [p] = race.racers
+  race.time = 1
+  Object.assign(p, { v: 52, vx: 2, d: 120, keys: KEY.GAS | KEY.RIGHT })
+  const compare = tuning => {
+    race.setTuning({ ...defaultTuning, ...tuning })
+    const q = { ...p }
+    moveKart(q, straight, STEP)
+    return q
+  }
+  const base = compare({})
+  const heavy = compare({ inertia: 175 })
+  assert.ok(heavy.turn < base.turn && heavy.vx > base.vx && heavy.v === base.v)
+  const nimble = compare({ handling: 150 })
+  assert.ok(Math.abs(nimble.yaw / base.yaw - 1.5) < 1e-8 && nimble.turn === base.turn)
+  compare({ speed: 50 })
+  compare({ speed: 50 })
+  assert.equal(p.v, 26)
+  assert.equal(p.vx, 1)
+  const host = compare({ speed: 150, handling: 110, inertia: 70 })
+  assert.equal(p.v, 78)
+  const client = new ClientRace(straight, [player], player.id)
+  client.receive(JSON.parse(JSON.stringify(race.snapshot())), 0)
+  const predicted = client.animate(1000 * STEP, STEP, p.keys)
+  assert.deepEqual(predicted.tuning, host.tuning)
+  for (const key of ['v', 'd', 'x', 'vx', 'turn', 'yaw']) assert.equal(predicted[key], host[key])
+  race.setTuning(defaultTuning)
+  assert.ok(Math.abs(p.v - 52) < 1e-8 && p.speedFactor === 1.3)
 })

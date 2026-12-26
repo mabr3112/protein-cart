@@ -1,0 +1,107 @@
+/* Compact HUD C. Each design unit was 1vw in the preview. Scale the entire
+   strip together, with the angled speed window overlapping both ends. */
+#race{
+  --unit:min(1.2vw,2.5vh);
+  --base:3.85vh;
+  --dock:calc(4.7 * var(--unit));
+  --wing:calc(23.1 * var(--unit));
+  --rise:calc(3.82 * var(--unit));
+  --ledge:calc(var(--base) + var(--rise) + .55 * var(--unit));
+}
+#resources,.charge,#velocity{
+  bottom:var(--base);height:var(--rise);
+  background:linear-gradient(110deg,#172f49f5,#071328ee 76%);
+  border-block:2px solid #d6ad6d;
+  filter:drop-shadow(0 .1em .14em #030717af);
+}
+#resources,.charge{
+  display:flex;align-items:center;justify-content:center;gap:.46em;
+  width:var(--wing);font-size:calc(1.35 * var(--unit));
+}
+#resources{right:calc(50% + var(--dock));padding:.2em 1em .2em .4em;border-radius:1em 0 0 .2em}
+.charge{left:calc(50% + var(--dock));padding:.2em .4em .2em 1em;border-radius:0 .2em 1em 0}
+#chargeBar{width:calc(10.8 * var(--unit))}
+#velocity{
+  display:grid;place-content:center;justify-items:center;z-index:1;
+  right:50%;transform:translateX(50%) skewX(-11deg);
+  bottom:calc(var(--base) - .56 * var(--unit));height:calc(var(--rise) + 1.12 * var(--unit));
+  width:calc(2 * var(--dock) + .98 * var(--unit));
+  border:2px solid #f5ce89;border-radius:.32em;box-shadow:inset 0 0 0 3px #071125,inset 0 0 0 4px #b7894673;
+  background:radial-gradient(ellipse at 42% -50%,#344b62,#0b1930 68%);
+}
+#velocity>*{transform:skewX(11deg)}
+#speed{font-size:calc(3.44 * var(--unit));line-height:.96;font-variant-numeric:tabular-nums}
+#velocity small{font:700 calc(.83 * var(--unit))/1 Barlow,sans-serif;letter-spacing:.18em;color:var(--gold)}
+
+/* Line up the item queue and the oxygen charge prompt on the two wings. */
+#itemRack{bottom:var(--ledge);left:calc(50% + var(--dock) + 2.2 * var(--unit))}
+#effects{left:.55em;bottom:calc(100% + .55 * var(--unit) + 2px);justify-items:start}
+#effectStrip{max-width:calc(var(--wing) - 2em);flex-wrap:wrap}
+#drift{bottom:calc(var(--ledge) + .9 * var(--unit));font-size:calc(1.12 * var(--unit))}
+#spectator{bottom:calc(var(--ledge) + 6.3 * var(--unit))}
+
+/* Fit between the two banks of touch controls in landscape. */
+@media (orientation:landscape){
+  body.touch #race:not(.watching){
+    --steer-key:min(17vw,80px);
+    --unit:min(1.2vw, 2.5vh, (100vw - 2 * var(--edge) - 4 * var(--steer-key) - 34px) / 55.6);
+    --base:max(4vh,18px);
+  }
+  body.touch #touch #dropLipid{right:0;top:auto;bottom:calc(100% + .48em)}
+}
+@media (orientation:portrait){
+  #race{
+    --unit:1.75vw;--base:5vh;--dock:7.6vw;--wing:40.4vw;--rise:9.6vw;
+  }
+  body.touch #race:not(.watching){--base:calc(max(15px,3vh) + min(29vw,140px) + 22px)}
+  #resources,.charge{font-size:2.72vw;gap:.3em}
+  #chargeBar{width:18vw}
+  #velocity{border-width:1px}
+  #speed{font-size:7vw}
+  #velocity small{font-size:2.1vw;letter-spacing:.07em}
+  #itemRack{left:auto;right:2vw}
+  #nextItem div{display:none}
+  #effects{left:0}
+  #effectStrip{max-width:36vw}
+  #drift{font-size:clamp(10px,2.7vw,16px);left:auto;right:2vw;transform:none;bottom:calc(var(--ledge) + 11vw)}
+  #spectator{bottom:calc(var(--ledge) + 12vw)}
+}
+@media (max-width:960px) and (orientation:landscape){
+  #nextItem div{display:none}
+  #itemRack{font-size:clamp(9px,1.35vw,13px)}
+  #drift{font-size:max(8px,1.12 * var(--unit))}
+  #resources,.charge{gap:.29em;font-size:max(10px,1.47 * var(--unit))}
+  #velocity{font-size:1.75vw}
+  #speed{font-size:calc(3.2 * var(--unit))}
+  #velocity small{font-size:calc(1.12 * var(--unit));letter-spacing:.06em}
+}
+@media (max-width:720px) and (orientation:landscape){
+  #velocity{border-width:1px;box-shadow:inset 0 0 0 1px #071125}
+  #rank{left:var(--edge)}
+  body.touch .time-controls{right:var(--edge)}
+  body.touch #boostLabel{font-size:0}
+  body.touch #boostCount{font-size:11px}
+  body.touch #ammo{gap:.14em}
+  body.touch #ammo span{width:.5em}
+}
+@media (max-height:540px) and (orientation:landscape){
+  body.touch #race:not(.watching){--steer-key:min(18vh,14vw,80px)}
+  body.touch #touch .steer button{width:var(--steer-key)}
+}
+@media (max-width:620px) and (orientation:landscape){
+  body.touch #race:not(.watching){--rise:24px;--dock:5.5vw;--wing:calc(27.8 * var(--unit) - var(--dock))}
+  body.touch #speed{font-size:16px}
+  body.touch #velocity small{font-size:6px}
+  body.touch #ammo,body.touch #activeItem div{display:none}
+  body.touch #itemRack{left:calc(50% + 10vw)}
+  body.touch #resources{filter:none;gap:.22em;padding-inline:.15em .65em}
+  body.touch #effects{left:0}
+  body.touch #effectStrip{position:fixed;left:var(--edge);top:20vh;flex-direction:column;align-items:start}
+  body.touch #megaText{font-size:0}
+  body.touch #megaText:after{font-size:9px;content:"Mega"}
+  body.touch .ready #megaText:after{content:"Fire!"}
+  body.touch #drift{min-width:0;white-space:normal;width:18vw}
+}
+@media (min-aspect-ratio:4/5) and (orientation:portrait){
+  #effects{font-size:2.26vw}
+}

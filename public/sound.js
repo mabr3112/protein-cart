@@ -1,5 +1,5 @@
 import { Music } from './music.js'
-import { rocketBuffer } from './rocket.js'
+import { loadRocket, rockets } from './rocket.js'
 import { DEFAULT_RACE_MIX } from './scores/index.js'
 
 const fx = {
@@ -15,7 +15,7 @@ const fx = {
   tele: [1440, 960, 640], teleLock: [1060, 530], plunge: [1680, 560, 140],
   blast: [114, 68, 46], teleBlast: [158, 94, 47], dodge: [530, 1060, 1590],
   insulin: [1350, 674, 337], drain: [510, 371, 244, 133], iptg: [460, 690, 920, 1380],
-  super: [220, 330, 440, 660], noTarget: [172, 132],
+  super: [220, 330, 440, 660], noTarget: [172, 132], gravity: [523, 293, 152, 86],
 }
 export const channels = {
   music: 'Music', boost: 'Rocket boost', engine: 'Engines', pickups: 'Power-ups',
@@ -62,7 +62,12 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const raw = this.noise.getChannelData(0)
     for (let i = 0; i < raw.length; i++) raw[i] = Math.random() * 2 - 1
+    // Decode once in the lobby. The render loop never waits for audio.
     this.rockets = []
+    for (const [jet, { file }] of rockets.entries()) {
+      loadRocket(ctx, file).then(clip => { this.rockets[jet] = clip })
+        .catch(error => console.warn('Cannot load rocket ' + file, error))
+    }
     this.turbine = ctx.createOscillator()
     this.turbine.type = 'triangle'
     this.hum = ctx.createGain()
@@ -117,21 +122,30 @@ export class Sound {
 
   engine(speed, power, jet) {
     if (!this.ctx) return
-    // Prepare the selected engine during the countdown, before launch.
-    if (jet !== undefined) this.rockets[jet] ??= rocketBuffer(this.ctx, jet)
     const t = this.ctx.currentTime
     this.hum.gain.setTargetAtTime(speed > 0 ? 0.056 + speed * 0.0004 : 0, t, 0.09)
     this.turbine.frequency.setTargetAtTime(55 + speed * 1.8 + power * 28, t, 0.065)
     // A spectator can switch directly between two boosting karts.
     if (this.burn && (!power || jet !== this.burn.jet)) {
       const { source, level } = this.burn
-      level.gain.setTargetAtTime(0, t, 0.071)
-      source.playbackRate.setTargetAtTime(0.43, t, 0.096)
-      source.stop(t + 0.45)
+      // Crossfade into this jet's recorded shutdown only on throttle release.
+      if (jet === this.burn.jet) {
+        const tail = this.ctx.createBufferSource()
+        const fade = this.ctx.createGain()
+        tail.buffer = source.buffer
+        tail.playbackRate.value = source.playbackRate.value
+        fade.gain.value = 0
+        fade.gain.setTargetAtTime(level.gain.value, t, 0.014)
+        tail.connect(fade).connect(this.buses.boost)
+        tail.start(t, source.loopEnd)
+      }
+      level.gain.setTargetAtTime(0, t, 0.014)
+      source.stop(t + 0.09)
       this.burn = null
     }
-    if (!power || power === this.burn?.power) return
-    const volume = 0.28 + 0.58 * power
+    if (!power || power === this.burn?.power || !this.rockets[jet]) return
+    // Match the previous oscillator level while retaining sample headroom.
+    const volume = 3.1 * (0.28 + 0.58 * power)
     const rate = 0.87 + 0.18 * power
     if (this.burn) {
       // Overlapping pads, drift and manual boost share one burner.
@@ -143,9 +157,10 @@ export class Sound {
     }
     const source = this.ctx.createBufferSource()
     const level = this.ctx.createGain()
-    const { buffer, loopStart } = this.rockets[jet]
+    const { buffer, loopStart, loopEnd } = this.rockets[jet]
     source.buffer = buffer
     source.loopStart = loopStart
+    source.loopEnd = loopEnd
     source.loop = true
     source.playbackRate.value = rate
     level.gain.value = volume

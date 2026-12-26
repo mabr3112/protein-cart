@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boost &amp; HUD · Protein Cart</title>
+  <link rel="icon" href="../assets/icon.svg">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="samples.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.8 20 12 6 20.2Z" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.2 3.1 6.3 7 1-5.05 4.93L18.24 21 12 17.73 5.76 21l1.19-6.57L1.9 9.5l7-1z"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M8 17V6l12-3v12M8 10l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13l-3-3m3 3-3 3m4 5v2a4 4 0 0 1-4 4H4l3 3m-3-3 3-3"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6L9 15m0-10H4v15h15v-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1"/><path d="M5 16H3V3h12v2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-fast" viewBox="0 0 24 24"><path d="m2 5 9 7-9 7zm10 0 9 7-9 7z" fill="currentColor"/></symbol>
+  </svg>
+  <div class="shell">
+    <header>
+      <a class="brand" href="../index.html"><img src="../assets/title.svg" alt="Protein Cart"></a>
+      <h1>Boost <span>&amp;</span> HUD</h1>
+      <nav aria-label="Sound gallery">
+        <a href="selected/index.html">Race HUD</a>
+        <a href="index.html" aria-current="page">Rocket trials</a>
+        <a href="effects/index.html">Race effects</a>
+      </nav>
+      <a class="back" href="../index.html"><svg><use href="#i-arrow"/></svg><span>Race themes</span></a>
+      <button id="review"><svg><use href="#i-star"/></svg> My picks <b id="total">0</b></button>
+    </header>
+    <main>
+      <section class="display" aria-labelledby="hud-title">
+        <div class="line">
+          <h2 id="hud-title">Race HUD</h2>
+          <div class="tabs" role="group" aria-label="Race view">
+            <button data-view="helix" aria-pressed="true">Helix</button>
+            <button data-view="sheet" aria-pressed="false">Sheet</button>
+            <button data-view="phone" aria-pressed="false">Phone</button>
+            <button data-view="run" aria-pressed="false" title="Play the selected boost during an overtake"><svg><use href="#i-play"/></svg>Run</button>
+          </div>
+          <button class="icon" id="expand" title="Full size (F)" aria-label="Full size"><svg><use href="#i-expand"/></svg></button>
+        </div>
+        <button id="frame" aria-label="Open full-size HUD comparison">
+          <img id="scene" src="hud/C-helix.jpg" alt="Compact HUD study on the Moonlit Valley helix">
+          <video id="drive" muted playsinline hidden></video>
+        </button>
+        <div id="layouts" role="group" aria-label="HUD layout"></div>
+        <div class="explain">
+          <span id="layoutInfo" aria-live="polite"></span>
+          <button class="favorite" id="saveHud" aria-pressed="false"><svg><use href="#i-star"/></svg><span>Save HUD</span></button>
+        </div>
+      </section>
+      <section class="library" aria-labelledby="sounds-title">
+        <div class="line">
+          <h2 id="sounds-title">Rocket sounds</h2>
+          <button id="all" aria-pressed="false"><svg><use href="#i-fast"/></svg><span>Play all 16</span></button>
+        </div>
+        <div id="pads" role="group" aria-label="Play or save a booster"></div>
+        <div class="compare">
+          <button id="stock" aria-pressed="false" title="Hear the original Ion Comet engine (O)"><svg><use href="#i-compare"/></svg>Original boost</button>
+          <button id="music" aria-pressed="false" title="Play Lava Caldera's Overdrive mix in the background"><svg><use href="#i-music"/></svg>Race music <i></i></button>
+        </div>
+      </section>
+      <section class="deck" aria-label="Sound player">
+        <button class="play" id="play" aria-label="Play selected sound" title="Play or stop (Shift)"><svg><use href="#i-play"/></svg></button>
+        <div class="track" aria-live="polite"><h3 id="name"></h3><p id="flavor"></p></div>
+        <div class="scope" aria-hidden="true">
+          <canvas width="920" height="116" id="trace"></canvas>
+          <span id="cursor"></span>
+        </div>
+        <span id="time">2.08 s</span>
+        <button class="icon" id="repeat" aria-label="Repeat selected sound" title="Repeat selected sound" aria-pressed="false"><svg><use href="#i-repeat"/></svg></button>
+        <label id="volume"><svg><use href="#i-volume"/></svg><input aria-label="Preview volume" type="range" min="0" max="100" value="72"></label>
+        <div class="downloads"><svg><use href="#i-save"/></svg><a id="wav" download>WAV</a><a id="mp3" download>MP3</a></div>
+      </section>
+    </main>
+    <footer>
+      <span id="status" role="status">Star your favorites to compare them in My picks.</span>
+      <span class="shortcuts"><kbd>Shift</kbd> Play <kbd>↑</kbd><kbd>↓</kbd> Sounds <kbd>←</kbd><kbd>→</kbd> HUD <kbd>F</kbd> Full size</span>
+    </footer>
+  </div>
+  <dialog id="large" aria-label="Full-size HUD comparison">
+    <div class="toolbar">
+      <button id="prev" class="icon" aria-label="Previous HUD"><svg><use href="#i-arrow"/></svg></button>
+      <h2 id="bigTitle"></h2>
+      <button id="next" class="icon" aria-label="Next HUD"><svg><use href="#i-arrow"/></svg></button>
+      <button class="favorite icon" id="bigStar" aria-label="Save layout" aria-pressed="false"><svg><use href="#i-star"/></svg></button>
+      <button id="rerun" class="icon" title="Replay boost (Shift)" aria-label="Replay boost" hidden><svg><use href="#i-play"/></svg></button>
+      <button id="flip" aria-label="Compare with original HUD"><svg><use href="#i-compare"/></svg><span>Original</span></button>
+      <a id="jpg" class="icon" title="Download screenshot" aria-label="Download screenshot" download><svg><use href="#i-save"/></svg></a>
+      <button class="icon" aria-label="Close preview" data-close><svg><use href="#i-x"/></svg></button>
+    </div>
+    <img id="bigImage" alt="">
+    <video id="bigDrive" muted playsinline hidden></video>
+  </dialog>
+  <dialog id="shortlist" aria-labelledby="shortTitle">
+    <div class="toolbar"><h2 id="shortTitle">My picks</h2><button class="icon" aria-label="Close picks" data-close><svg><use href="#i-x"/></svg></button></div>
+    <div class="picked">
+      <p id="pickMessage"></p>
+      <div id="chosen"></div>
+      <textarea id="summary" aria-label="Favorite sounds and HUDs" readonly rows="3"></textarea>
+      <div class="actions">
+        <button id="playPicks"><svg><use href="#i-play"/></svg><span>Play picks</span></button>
+        <button id="copy"><svg><use href="#i-copy"/></svg>Copy picks</button>
+      </div>
+    </div>
+  </dialog>
+  <audio id="audio" preload="auto"></audio>
+  <audio id="bed" preload="none" loop src="../music/caldera-of-bells-overdrive.mp3"></audio>
+</body>
+</html>

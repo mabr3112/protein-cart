@@ -35,7 +35,7 @@ const storage = {
   },
 }
 const sound = new Sound(storage.read('sound') !== 'off')
-const settings = new Settings(storage, sound)
+const settings = new Settings(storage, sound, send)
 $('course').replaceChildren(...courseOptions())
 const importer = new CourseImporter(useCourse)
 const lobby = new Lobby(send)
@@ -123,7 +123,7 @@ function render(now) {
     menu.render(renderer, now / 1000, page === 'lobby', anchor)
     if (page === 'lobby' && fold) {
       const large = $('dialog').open && !$('overview').hidden
-      fold.draw(large ? $('route') : $('fold'), now / 1000, large)
+      if (large || solo) fold.draw(large ? $('route') : $('fold'), now / 1000, large)
       importer.preview?.draw($('customFold'), now / 1000)
       if ($('dialog').open && !$('cupPicker').hidden) picker.draw(now / 1000)
     }
@@ -214,7 +214,7 @@ function connect() {
   if (solo) {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./offline.js').catch(error => console.warn('Offline play unavailable', error))
     visible('invite', false)
-    visible('showChat', false)
+    visible('chatPanel', false)
     socket = new Worker('./solo-worker.js', { type: 'module' })
     socket.onmessage = ({ data }) => receive(data)
     socket.onerror = () => {
@@ -311,7 +311,8 @@ function updateRoom() {
   const self = room.seats.find(p => p.id === id)
   if (custom && ((!self && !observer) || room.custom?.revision !== custom.revision)) replaceCourse(null)
   const course = courses[room.course] || custom?.course || room.custom
-  const host = id === room.host
+  const host = !!self && id === room.host
+  settings.update(room, self?.id)
   if (!self && !observer) {
     racer.last = picked.protein = null
     navigate('title')
@@ -374,18 +375,30 @@ function updateRoom() {
     if (racer.sharing && racer.picked.protein?.version !== self.protein.version) racer.shared()
   }
   showKart()
-  $('seats').replaceChildren()
   $('seatCount').textContent = solo ? '' : room.seats.length + ' / 8'
+  // Keep the editable row first and reuse the others to preserve focus and scroll.
+  const seats = $('seats')
+  let next = 1
   for (const player of room.seats) {
-    const row = element('div', '', 'seat')
-    const dot = element('i', '')
-    dot.style.color = cars[player.car].color
+    let row = player === self ? $('ownSeat') : seats.children[next++]
+    if (!row) {
+      row = element('div', '', 'seat')
+      row.setAttribute('role', 'listitem')
+      row.append(element('i', ''), element('strong', ''), element('span', ''), element('small', ''))
+      seats.append(row)
+    }
+    if (player !== self) row.querySelector('strong').textContent = player.name
+    const model = racerModel(player)
+    row.querySelector('i').style.color = model.color
     const lead = player.id === room.host
-    const status = !player.online ? 'Offline' : solo ? 'You' : lead ? 'Host' : player.ready ? 'Ready' : 'Choosing'
-    row.append(dot, element('strong', player.name + (player.id === id ? ' (you)' : '')),
-      element('span', racerModel(player).id), element('small', status, lead ? 'host' : player.ready ? 'here' : ''))
-    $('seats').append(row)
+    const status = !player.online ? 'Offline' : solo ? 'Solo' : lead ? 'Host' : player.ready ? 'Ready' : 'Choosing'
+    row.title = player.name + ' · ' + model.id + ' · ' + status
+    row.querySelector('span').textContent = model.id
+    const badge = row.querySelector('small')
+    badge.textContent = status
+    badge.className = !player.online ? '' : lead ? 'host' : player.ready ? 'here' : ''
   }
+  while (seats.childElementCount > next) seats.lastElementChild.remove()
   const distance = (fold.track.length / 1000).toFixed(2) + ' km'
   $('foldPdb').textContent = course.pdb + ' · ' + distance
   $('foldName').textContent = $('courseTitle').textContent = course.name
@@ -409,9 +422,9 @@ function updateRoom() {
 }
 
 function showKart() {
-  const speed = raceSpeeds[room.raceSpeed].factor
-  showEquipment(picked, speed)
-  racer.updateSpeed(speed)
+  const speed = raceSpeeds[room.raceSpeed].factor * (room.tuning.speed / 100)
+  showEquipment(picked, fold.track, speed)
+  racer.updateSpeed(fold.track, speed)
   Array.from($('swatches').children).forEach((el, i) => el.classList.toggle('selected', !picked.protein && i === picked.car))
   if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, undefined, picked.protein).catch(graphicsError)
 }
@@ -510,17 +523,26 @@ function setupLobby() {
 function describeMenu() {
   const racing = page === 'race'
   const host = racing && id === room.host
-  $('menuTitle').textContent = !racing ? 'Settings' : room.paused ? 'Race paused' : 'Race menu'
-  $('menuHint').textContent = !racing ? 'Saved in this browser.' :
-    host ? (solo ? 'Close the menu to resume.' : 'Close the menu to resume for everyone.') :
-    room.paused ? 'Waiting for the host to resume.' : 'The race continues while your menu is open.'
+  const audio = $('controlOptions').hidden
+  if (racing) {
+    $('menuTitle').textContent = room.paused ? 'Race paused' : 'Race menu'
+    $('menuHint').textContent = host ? (solo ? 'Close the menu to resume.' : 'Close the menu to resume for everyone.') :
+      room.paused ? 'Waiting for the host to resume.' : 'The race continues while your menu is open.'
+  } else {
+    $('menuTitle').textContent = audio ? 'Sound' : 'Settings'
+    $('menuHint').textContent = audio || page !== 'lobby' ? 'Saved in this browser.' :
+      solo ? 'Track width applies to this session.' : 'The host sets track width for the room.'
+  }
   $('resume').textContent = !racing ? 'Done' : host ? 'Resume' : 'Close menu'
+  visible('lobbyGuide', !racing && !audio)
   visible('quitRace', racing)
 }
 
-function modal(view) {
+function modal(view, section) {
   release()
   if (view === 'gameMenu') {
+    visible('soundOptions', section !== 'controls')
+    visible('controlOptions', section !== 'sound')
     if (page === 'race' && id === room.host) send('pause', { paused: true })
     // A rejoining host can see the paused menu before the first audio frame.
     settings.describeMix(sound.raceMix, race?.track.theme.id)
@@ -529,6 +551,7 @@ function modal(view) {
   for (const name of ['guide', 'share', 'gameMenu', 'overview', 'importCourse', 'importRacer', 'cupPicker', 'rivalView']) visible(name, name === view)
   $('dialog').showModal()
   $('dialog').scrollTop = 0
+  if (view === 'gameMenu') $('gameMenu').querySelector('.options').scrollTop = 0
 }
 
 function audioUI() {
@@ -584,7 +607,12 @@ function setupTools() {
     storage.write('sound', sound.enabled ? 'on' : 'off')
     audioUI()
   }
-  on('audio', () => modal('gameMenu'))
+  on('gear', () => modal('gameMenu', 'controls'))
+  on('audio', () => modal('gameMenu', 'sound'))
+  on('lobbyGuide', () => {
+    settings.refresh()
+    modal('guide')
+  })
   on('toggleSound', toggle)
   visible('screen', document.fullscreenEnabled)
   on('screen', async () => {
