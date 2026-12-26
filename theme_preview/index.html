@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race themes · Protein Cart</title>
+<link rel="icon" href="assets/icon.svg">
+<style>
+@font-face{font-family:Barlow;src:url(assets/barlow.woff2);font-weight:700;font-display:swap}
+@font-face{font-family:Alegreya;src:url(assets/alegreya.woff2);font-weight:900;font-display:swap}
+:root{color-scheme:dark;--ink:#080e20;--text:#fff3d4;--dim:#b3c9d5;--gold:#ffcf80;--line:#be975a;--aqua:#85efe0;font:700 16px Barlow,Lato,system-ui,sans-serif;color:var(--text);background:var(--ink)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(115deg,#070e1f 6%,#0a1427ec 65%,#0d162cdd),var(--sky) center/cover fixed}
+h1,h2,p{margin:0}
+button,a,select,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button,select{border:none;background:none;padding:0}
+button:hover,a:hover{color:white;filter:brightness(1.14)}
+:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
+a{text-decoration:none}
+button svg,a svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;width:1em;height:1em;flex:none}
+.shell{width:min(1320px,max(1050px,calc((100vh - 255px)*1.7778 + 307px)),96vw);margin:auto;display:grid;grid-template-columns:244px minmax(0,1fr);gap:clamp(20px,3vw,42px);padding:clamp(16px,3vh,46px) 0}
+#brand{display:flex;align-items:center;gap:14px;height:76px;padding:0 6px}
+#brand img{width:102px}
+small,.counter{font-size:12px;letter-spacing:.13em;text-transform:uppercase;line-height:1.28}
+#brand small{color:var(--gold);font-size:13px}
+#choices{display:grid;gap:3px;border-top:1px solid #c89b5d77;padding-top:10px}
+#choices button{padding:4px 8px;display:flex;align-items:center;gap:12px;color:#c3d6e5;text-align:left;border-left:3px solid transparent;height:clamp(36px,4.76vh,49px)}
+#choices button:hover{background:#26435d57}
+#choices [aria-pressed=true]{color:var(--text);border-color:var(--gold);background:linear-gradient(90deg,#8762376e,#273a4970)}
+.swatch{width:53px;height:100%;object-fit:cover;border:1px solid #7d93ae6b;border-radius:3px}
+[aria-pressed=true] .swatch{border-color:var(--gold)}
+header{display:flex;gap:15px;align-items:center;min-height:76px;justify-content:space-between}
+.heading{padding-bottom:8px}
+#course{color:var(--accent)}
+h1{font:900 clamp(34px,3.8vw,52px)/1.07 Alegreya,Georgia,serif;text-shadow:0 2px 6px #050a17}
+.step{display:flex;align-items:center;gap:15px}
+.counter{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.round{width:41px;aspect-ratio:1;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:linear-gradient(#293d51,#111931);box-shadow:inset 0 0 0 3px #0a16299c;font-size:20px}
+#mobile{display:none}
+#stage{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;gap:8px;position:relative;background:linear-gradient(#070e1fc4,#080e20de),var(--sky) center/cover;outline:1px solid var(--line);box-shadow:0 12px 40px #02061b69,0 0 0 4px #0b1528}
+#stage:before,#stage:after{position:absolute;content:"";height:22px;width:22px;border:solid var(--gold);z-index:2;pointer-events:none}
+#stage:before{left:-2px;top:-2px;border-width:3px 0 0 3px}
+#stage:after{bottom:-2px;right:-2px;border-width:0 3px 3px 0}
+.frame{width:100%;height:100%;overflow:hidden;position:relative}
+.frame img{width:242.2916667%;height:auto;position:absolute;top:0;left:0;display:block}
+.frame+.frame{display:none}
+.circuit .frame img{width:100%}
+.phones .frame{display:block;width:auto;height:100%;aspect-ratio:390/814}
+.phones .frame img{width:596.4102564%;left:-496.4102564%}
+.phones .frame+.frame img{top:-100.982801%}
+.tools{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:15px 0 18px;font-size:15px}
+#views{display:flex;align-items:stretch;gap:1px}
+#views button{padding:9px clamp(7px,.82vw,15px);color:var(--dim);border-bottom:2px solid transparent}
+#views [aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#90d3d511}
+#views button:hover{color:white}
+#full{display:flex;gap:6px;align-items:center;white-space:nowrap;color:var(--gold);padding:9px 0}
+.score{display:flex;align-items:center;gap:17px;border-block:1px solid #bd975861;background:linear-gradient(100deg,#13263bde,#0c172c96);padding:15px 18px;position:relative}
+#play{width:50px;font-size:23px;background:linear-gradient(#ffdf95,#e79b49);color:var(--ink);border:1px solid #ffe6ad;box-shadow:inset 0 0 0 3px #bb712b55}
+#play svg{stroke:none;fill:currentColor}
+#play[aria-pressed=true] .start,#play[aria-pressed=false] .pause{display:none}
+#track{font-size:21px}
+#genre{font-size:14px;color:var(--dim);margin-top:3px}
+.track{min-width:199px}
+.seek{display:grid;align-items:center;min-width:66px;flex:1}
+.seek>*{grid-area:1/1}
+#wave{display:block;width:100%;height:42px}
+#scrub{appearance:none;display:block;width:100%;height:48px;margin:0;background:transparent;z-index:1}
+#scrub::-webkit-slider-thumb{appearance:none;width:2px;height:34px;background:var(--text)}
+#scrub::-moz-range-thumb{width:2px;height:34px;background:var(--text);border:none}
+#elapsed{white-space:nowrap;color:#c1d5e0;font-variant-numeric:tabular-nums;font-size:14px}
+#mp3,#loop{display:flex;align-items:center;font-size:20px;color:var(--gold)}
+#loop{color:var(--dim)}
+#loop[aria-pressed=true]{color:var(--aqua);filter:drop-shadow(0 0 5px #76eee67a)}
+#loop svg{width:1.15em;height:1.15em}
+footer{color:#95afc9;font-size:14px;margin:16px 0 0;display:flex;gap:16px;justify-content:space-between;align-items:baseline}
+#note{line-height:1.5;max-width:70ch}
+#keys{white-space:nowrap;font-size:13px}
+kbd{font:inherit;color:#c5dbe2;padding:1px 5px;border:1px solid #71869988;border-radius:3px}
+@media(min-width:951px) and (max-height:850px){
+  .shell{width:min(96vw,max(967px,calc((100vh - 275px)*1.7778 + 280px)));padding-block:14px}
+  h1{font-size:42px}
+  header,#brand{min-height:70px;height:70px}
+  .tools{margin:11px 0}
+  .score{padding-block:9px}
+  footer{margin-top:11px}
+}
+@media(max-width:1110px){
+  .shell{grid-template-columns:216px minmax(0,1fr);gap:20px}
+  #choices button{font-size:15px;gap:9px}
+  #views button{padding:9px 7px}
+  #keys{display:none}
+}
+@media(max-width:950px){
+  .shell{width:min(94vw,800px);display:block;padding:12px 0 22px}
+  aside{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bd975873}
+  #brand{height:56px;padding:0}
+  #brand img{width:84px}
+  #choices{display:none}
+  #mobile{display:block;border:1px solid #a87d45;background:#0d1b32;border-radius:4px;padding:7px;max-width:57vw}
+  .tools{font-size:14px}
+  .step{gap:9px}
+  .score{gap:12px;padding:12px}
+  .track{min-width:171px}
+}
+@media(max-width:640px){
+  #brand small,.counter{display:none}
+  header{min-height:80px;gap:4px}
+  h1{font-size:clamp(24px,6.8vw,35px)}
+  .step .round{width:36px}
+  #course{font-size:10px}
+  .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;align-items:end;margin:8px 0}
+  #views{display:contents}
+  #views button,#full{justify-content:center;padding:8px 2px;font-size:13px;text-align:center}
+  #stage.phones{aspect-ratio:788/814;gap:1.01523%}
+  .score{display:grid;grid-template-columns:auto minmax(0,1fr) repeat(3,auto);gap:7px 10px}
+  .track{min-width:0}
+  .seek{grid-row:2;grid-column:1/-1}
+  #track{font-size:18px}
+  #genre{font-size:12px}
+  #play{width:42px}
+  #elapsed{font-size:12px}
+  footer{margin-top:12px}
+}
+@media(max-width:415px){
+  #play{grid-row:1;grid-column:1}
+  #elapsed{grid-row:2;grid-column:4/6;text-align:right}
+  .track{grid-row:1;grid-column:2/4}
+  #loop{grid-row:1;grid-column:4;justify-self:end}
+  #mp3{grid-row:1;grid-column:5}
+  .seek{grid-column:1/4}
+}
+#extras{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;border-top:1px solid #c89b5d77;margin-top:10px;padding:4px 8px}
+#extras button{display:flex;align-items:center;gap:7px;color:var(--gold);padding:10px 0}
+#extras #garage{color:var(--aqua)}
+#extras #cupAlbum{color:#ffe0a5}
+@media(min-width:951px){
+  #extras #cupAlbum{grid-column:span 2;justify-content:center;order:-1;background:linear-gradient(90deg,transparent,#ae68284a,transparent);border-bottom:1px solid #c89b5d55}
+}
+@media(min-width:951px) and (max-height:785px){
+  #choices button{height:clamp(31px,4.42vh,36px)}
+  #extras button{padding-block:7px}
+}
+#extras button svg{flex-shrink:0}
+#extras svg{font-size:19px}
+#extras button:hover{color:white}
+dialog{padding:0;background:#0a1427;color:var(--text);border:1px solid var(--line);max-width:96vw;max-height:96dvh;box-shadow:0 12px 50px #010716}
+dialog::backdrop{background:#010916dc}
+.dialogTools{height:56px;display:flex;align-items:center;gap:14px;padding:0 11px 0 17px;border-bottom:1px solid #be975a88}
+.dialogTools h2{flex:1;font:900 23px/1.1 Alegreya,Georgia,serif;white-space:nowrap}
+.dialogTools .round{height:34px;width:34px}
+.dialogTools select{background:#0b1528;border:1px solid #736140;padding:5px 8px;border-radius:4px}
+#openFile{color:var(--gold);display:flex;align-items:center;padding:5px}
+#openFile svg{font-size:21px}
+dialog video,dialog img{width:min(94vw,1280px,calc((96dvh - 60px)*1.7778));max-height:calc(96dvh - 59px);object-fit:contain;display:block;background:var(--ink)}
+dialog video{aspect-ratio:16/9}
+dialog img{width:min(94vw,1440px,calc((96dvh - 60px)*1.646))}
+dialog img.phone{width:min(92vw,440px)}
+dialog img.parts{width:min(94vw,700px,calc((96dvh - 60px)*.74667))}
+dialog [hidden]{display:none}
+@media(max-width:950px){
+  #extras{display:flex;border:0;gap:17px;margin:0;padding:0}
+}
+@media(max-width:763px){
+  aside{flex-wrap:wrap}
+  #extras{gap:0;order:1;width:100%;border-top:1px solid #bd975844}
+  #extras button{padding:9px 5px;gap:6px;font-size:clamp(13px,3.8vw,16px)}
+  #mobile{max-width:56vw;font-size:15px;padding:6px}
+  #brand img{width:min(23vw,84px)}
+}
+@media(max-width:490px),(max-height:400px){
+  .dialogTools{height:44px;padding:0 8px;gap:8px;justify-content:space-between}
+  .dialogTools h2{display:none}
+  .dialogTools select{font-size:14px;max-width:60vw}
+  .dialogTools .round{width:30px;height:30px;font-size:17px}
+  #openFile{margin-left:auto}
+}
+@media(max-width:365px){
+  #extras button{padding:9px 3px;gap:4px}
+  #extras svg{font-size:18px}
+  #mobile{font-size:13px}
+}
+</style>
+<body>
+<div class="shell">
+  <aside>
+    <a id="brand" href="starting-grids.jpg" target="_blank" rel="noopener" title="Compare all fourteen starting grids" aria-label="Compare all fourteen starting grids"><img src="assets/title.svg" alt="Protein Cart"><small>Race<br>themes</small></a>
+    <nav id="choices" aria-label="Race theme"></nav>
+    <nav id="extras" aria-label="More previews">
+      <button id="watchReel" title="Watch all 14 themes on one sprint" aria-label="Race reel" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg><span>Race reel</span>
+      </button>
+      <button id="garage" title="See the garage and compare the parts" aria-label="Garage" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><path d="M3 20v-9M21 20v-9M1 10l11-7 11 7M7 20v-6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v6ZM7 16h10"/></svg><span>Garage</span>
+      </button>
+      <button id="cupAlbum" title="Watch the crowning and browse the Grand Prix" aria-label="Grand Prix" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zm0 2H2v1c0 3 2 6 5 6m11-7h4v1c0 3-2 6-5 6m-5 3v4m-5 2h10l-2-2H9z"/><path d="M12 5.5l2 3-2 3-2-3z" fill="currentColor" stroke="none"/></svg><span>Grand Prix</span>
+      </button>
+    </nav>
+    <select id="mobile" aria-label="Race theme"></select>
+  </aside>
+  <main>
+    <header>
+      <div class="heading" aria-live="polite"><small id="course"></small><h1></h1></div>
+      <div class="step">
+        <button id="prev" class="round" aria-label="Previous theme"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="counter"></span>
+        <button id="next" class="round" aria-label="Next theme"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </header>
+    <div id="stage">
+      <div class="frame"><img alt=""></div>
+      <div class="frame"><img alt=""></div>
+    </div>
+    <div class="tools">
+      <nav id="views" aria-label="View"></nav>
+      <a id="full" target="_blank" rel="noopener" title="Open the full eight-frame sheet"><span>All eight</span><svg viewBox="0 0 24 24"><path d="M6 5h-2v15h15v-3M10 14 20 4M12 4h8v8"/></svg></a>
+    </div>
+    <section class="score" aria-label="Race music">
+      <audio preload="metadata"></audio>
+      <button id="play" class="round" aria-label="Play preview" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path class="start" d="M7 3v18l14-9z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg>
+      </button>
+      <div class="track"><h2 id="track"></h2><p id="genre"></p></div>
+      <div class="seek">
+        <canvas id="wave" width="600" height="70"></canvas>
+        <input aria-label="Music position" id="scrub" type="range" min="0" max="1" value="0" step="0.05">
+      </div>
+      <span id="elapsed">0:00 / –:––</span>
+      <button id="loop" aria-label="Repeat track" title="Repeat track" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M16 2l4 4-4 4M20 6H8a5 5 0 0 0-5 5v1m5 10-4-4 4-4M4 18h12a5 5 0 0 0 5-5v-1"/></svg>
+      </button>
+      <a id="mp3" aria-label="Download audio preview" title="Download MP3 preview" download><svg viewBox="0 0 24 24"><path d="M12 3v13M6 10l6 6 6-6M4 17v4h16v-4"/></svg></a>
+    </section>
+    <footer><p id="note"></p><span id="keys"><kbd>←</kbd> <kbd>→</kbd> Theme &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> View</span></footer>
+  </main>
+</div>
+<dialog id="viewer" aria-labelledby="viewerTitle">
+  <div class="dialogTools">
+    <h2 id="viewerTitle"></h2>
+    <select id="chapter" aria-label="Jump to theme"></select>
+    <select id="prixScreen" aria-label="Grand Prix preview">
+      <option value="ceremony.mp4">Crowning ceremony</option>
+      <optgroup label="Four-race cups">
+        <option value="lantern-cup.jpg">Lantern Cup</option>
+        <option value="orbit-cup.jpg">Orbit Cup</option>
+        <option value="helix-cup.jpg">Helix Cup</option>
+        <option value="grand-prix.jpg">Prism Cup</option>
+        <option value="grand-prix-phone.jpg">Cup preview · phone</option>
+      </optgroup>
+      <optgroup label="CPU racers">
+        <option value="rivals.jpg">GFP · 1GFL</option>
+        <option value="hemoglobin.jpg">Hemoglobin · 2HHB</option>
+        <option value="insulin.jpg">Insulin · 4INS</option>
+        <option value="ubiquitin.jpg">Ubiquitin · 1UBQ</option>
+        <option value="calmodulin.jpg">Calmodulin · 1CLL</option>
+        <option value="lysozyme.jpg">Lysozyme · 2VB1</option>
+        <option value="myoglobin.jpg">Myoglobin · 1MBN</option>
+        <option value="rivals-phone.jpg">Hemoglobin · phone</option>
+      </optgroup>
+      <optgroup label="On the track">
+        <option value="rivals-start.jpg">Starting grid</option>
+        <option value="standings.jpg">Between races</option>
+        <option value="lantern-standings.jpg">Three-way tie</option>
+        <option value="final-standings.jpg">Final standings</option>
+      </optgroup>
+      <optgroup label="Crowning lineups">
+        <option value="lantern-podium.jpg">Lantern podium</option>
+        <option value="orbit-podium.jpg">Orbit podium</option>
+        <option value="podium.jpg">Helix podium</option>
+        <option value="prism-podium.jpg">Prism podium</option>
+      </optgroup>
+    </select>
+    <select id="device" aria-label="Garage view">
+      <option value="garage.jpg">Desktop</option>
+      <option value="garage-phone.jpg">Phone</option>
+      <option value="garage-parts.png">Compare parts</option>
+    </select>
+    <a id="openFile" target="_blank" rel="noopener" title="Open file in a new tab" aria-label="Open file in a new tab"><svg viewBox="0 0 24 24"><path d="M6 5H3v16h16v-4M10 14 21 3M12 3h9v9"/></svg></a>
+    <button id="dismiss" class="round" aria-label="Close preview"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <video poster="race-reel.jpg" src="race-reel.mp4" preload="none" playsinline controls aria-label="Lysozyme Sprint across all fourteen themes"></video>
+  <img src="garage.jpg" alt="Kart, jet and buffer selectors beside the seven performance bars">
+</dialog>
+<script>
+// Local gallery. Each waveform stores 100 RMS values from the game audio.
+const themes = [
+  ['moonlit-valley', 'Moonlit Valley', 'dusk.webp', 'Redline', 'Hardbass', 160, '#ffc466', 'wzuxuwuwwvwuutwvvwuwtwtxowyuxtwuvwuysuuxvwyvyuwuxtnumnwjuvuuytttxvwwuxuwtxqwzuxuywwwvyvvuxvwywxuyvwr'],
+  ['winter-observatory', 'Winter Observatory', 'aurora.webp', 'Sidereal', 'Celesta waltz', 156, '#81fff6', 'xrsvgxstwhzovwkzrvwixrsvgxstwhkkglfljjmfxnuvixquvhxrsvgxstwhwvqykysvxjzovwkzrvwiyttwiyuuyjzovwkysvxj'],
+  ['glass-tide', 'Glass Tide', 'glass-tide.webp', 'Iceblink', 'Liquid drum and bass', 172, '#97e7ed', 'tsstuwsqspuvsmvunowqqwpptussqtuqstosuulxwovzqnwrqtyrqxspwqrurtumvunowqqwpptwsstuxsqspuvsmvunowqqwpps'],
+  ['vesper-station', 'Vesper Station', 'vesper-station.webp', 'Night Shift', 'Electro disco', 130, '#eab772', 'tsstrrrwrssuuvwtxvyyvtusqtqvywztwrltqpvltmuksoumrgtsstrrrwrssuuvwtxvyyvtusqtqvywzswtmtrrwluluuxywwsq'],
+  ['silent-belt', 'Silent Belt', 'silent-belt.webp', 'Dust Signal', 'Western trip-hop', 108, '#d4ac85', 'xinnhzhpmiviplhvfoplvjmljwfoljvfmlktgoomujpjdsknlgujkkduennlxinnhzhpmiviplhvfoplvjmljwfoljvfmlktgoom'],
+  ['crown-of-storms', 'Crown of Storms', 'crown-of-storms.webp', 'Isobar', 'Orchestral gallop', 152, '#98e3eb', 'pkjjlikknjjkjjlospopnonlozponjjkjolliihjkko9e6d6e7ed7fiikmrsmnqonmpttnosqpousroonnotrnooolnqunlnupmp'],
+  ['midnight-transit', 'Midnight Transit', 'midnight-transit.webp', 'Penumbra', 'Dark synthwave', 130, '#f0c485', 'zxstwxrsxxwuttsrxyuruxtspzyyxqqrsqhnhnhkhlhphpyttqzxstwxrsxxwuttsrxyuruxtspzyyxqqrsutwuvzvstywyvtrsr'],
+  ['caldera-of-bells', 'Lava Caldera', 'caldera-of-bells.webp', 'Fault Line', 'Industrial rock', 162, '#84e2ed', 'oqpoprpsqmtntxrrquyupwtpwoqpoprpsqmtnqelgflhvrvplvuutpswvvspzprelgflhvrvplvpqpoprpsqmtntxrrquyupwtpw'],
+  ['orchid-flood', 'Orchid Flood', 'orchid-flood.webp', 'After the Rain', 'Marimba samba', 126, '#ecbd78', 'votrwusrtqsnqqsqsrvstrtunxruswsvuspqpqorqrqqrrppqmyqvtyxusvstpsrusutyuutvwpzuwvyuxwvrrsqqtssttsurusp'],
+  ['crista-cathedral', 'Crista Cathedral', 'crista-cathedral.webp', 'Proton Pump', 'Baroque trance', 146, '#88e8db', 'xorqxqqssqopssqswqqouusvrvqruuqpturrrtpporoihdedcbvqtstnrqwuoqtsrrytqqsxstrzorvwrrsrtsryrppusrvvtrqs'],
+  ['nuclear-tides', 'Nuclear Tides', 'nuclear-tides.webp', 'Undertow', 'Two-step garage', 138, '#ebb67b', 'ptxnppvowtsrquqqwyprwqntvqxzvjsnrrptnsnrrtyqswrpvspuyuqqyquvrqpwqsuwptvrqutpwutqoxpxvuqrvrqvwqpzsquu'],
+  ['golgi-narrows', 'Golgi Narrows', 'golgi-narrows.webp', 'Special Delivery', 'Electro swing', 134, '#eab681', 'opmjpnnkmrmimtnkrtmossoojunmntzpoljnijlojkmikilmggopmjpnnkmrlimtnkmqsnlppmiwmpksutrtrlmurrorrkopuvkj'],
+  ['last-spectrum', 'Last Spectrum', 'last-spectrum.webp', 'Afterimage', '7/8 breakbeat', 158, '#efbc72', 'tywsursvltupuxssrpwttttzquwwrvqsurlipmkjmjpuovvrwnquyqtrwwowvqvtpswfonlholeqttqvuuvnxwrwutwvtvrvwruo'],
+  ['polymerase-drift', 'Polymerase Drift', 'polymerase-drift.webp', 'Counterstrand', 'Minimal techno', 140, '#70dfc6', 'ysttwqruvtsvwssrvsssrussswpqshifmhihgignsutusvvttqyttuzstuwssuusrsvvrsrsfidohhjwqqrwpsvwututtutuxtvq'],
+]
+const notes = [
+  'Watch for the towers and waterfalls on the floating islands under the crescent moon.',
+  'Look for the cable car crossing the pass and the twin telescopes above the start.',
+  'A lone sounding pole marks the edge of a floe below two frozen plumes.',
+  'A folded sail moves opposite the broken wheel. The riveted deck catches the light on each bend.',
+  'Two fragments of a dead moon hang over the dust, with long gaps between the cratered rocks.',
+  'The weather buoy rocks in the wind while the eye of the storm holds still.',
+  'A bronze fin casts a long shadow on a broken sundial opposite the eclipse.',
+  'Watch the falls spill over the basalt terraces and run into the lava lake below.',
+  'A giant orchid shelters a sunken tower. Look for its roof just above the waterline.',
+  'The copper folds are mitochondrial cristae. Rows of ATP synthase heads line their edges.',
+  'Loose chromatin curls through a shaft of light beside the dark, lobed nucleolus.',
+  'Look for the thin neck of the vesicle budding from the uppermost Golgi sac.',
+  'The spectrum runs across both loops and β-sheets. Gold edges mark the wider sheets.',
+  'Human DNA polymerase δ and PCNA grip the DNA on the left. The larger helix on the right shows the two grooves of B-DNA.',
+]
+const circuits = [
+  ['Dot5 Dash', '2A4V', 'A', 156, 1460, 'Dot5 helps protect the yeast cell nucleus from reactive peroxides.'],
+  ['Tudor Ridge', '3NTK', 'A', 169, 285, 'Fruit flies need Tudor to form the cells that give rise to eggs and sperm.'],
+  ['OBP Iceway', '3FIQ', 'B', 157, 6607, 'Rat odorant-binding protein 1F holds scent molecules in a pocket.'],
+  ['Mog1 Junction', '1EQ6', 'A', 189, 8230, 'In yeast, Mog1 binds to Ran to help proteins enter the cell nucleus.'],
+  ['ITPase Run', '2CAR', 'A', 196, 3340, 'Human ITPase breaks down faulty building blocks of DNA and RNA.'],
+  ['Inositol Cyclone', '2BJI', 'A', 274, 5288, 'Inositol monophosphatase recycles a molecule cells use to relay signals.'],
+  ['Fibrillin Arc', '9JWR', 'A', 197, 120, 'Rice plants use fibrillin 5 to make an electron carrier for photosynthesis.'],
+  ['Glyoxalase Gorge', '1XM8', 'A', 254, 8814, 'Glyoxalase II helps plants clear a toxic by-product of sugar metabolism.'],
+  ['Starch Cascade', '4PYH', 'A', 293, 10566, 'DSP4 removes phosphate from starch so leaves can use it at night.'],
+  ['Reductase Rush', '1I7P', 'A', 272, 4841, 'This reductase passes electrons from NADH to cytochrome b5.'],
+  ['GCN5 Spiral', '1Z4R', 'A', 163, 3175, 'GCN5 adds acetyl groups to the histones DNA wraps around.'],
+  ['Arf2 Express', '1MR3', 'F', 177, 468, 'Arf2 helps yeast cells form tiny cargo carriers at the Golgi apparatus.'],
+  ['Atg7 Afterglow', '3T7F', 'A', 291, 6820, 'Atg7 helps yeast cells recycle their own parts through autophagy.'],
+  ['PCNA Climb', '3GPN', 'A', 253, 5880, 'Three PCNA subunits usually form a ring that slides along DNA.'],
+]
+const views = [
+  ['circuit', 'Circuit'],
+  ['grid', 'Grid', 'Lysozyme Sprint · Start'],
+  ['sheet', 'β-sheet', 'Lysozyme Sprint · 1,472 m'],
+  ['outside', 'Helix', 'Lysozyme Sprint · 380 m'],
+  ['inside', 'Tunnel', 'Lysozyme Sprint · 1,183 m'],
+  ['atp', 'ATP', 'T4 Overdrive · 440 m'],
+  ['rise', 'Rise', 'T4 Overdrive · 548 m'],
+  ['phones', 'Phones', 'Lysozyme Sprint & T4 Overdrive'],
+]
+</script>
+
+<script>
+const $ = selector => document.querySelector(selector)
+const player = $('audio')
+const play = $('#play')
+const scrub = $('#scrub')
+const wave = $('#wave').getContext('2d')
+const [initial, angle] = location.hash.slice(1).split('/')
+let selected = themes.findIndex(([key]) => key === initial)
+if (selected < 0) selected = themes.length - 1
+let frame = views.findIndex(([key]) => key === angle)
+if (frame < 0) frame = 0
+function button(parent, text, action) {
+  const b = document.createElement('button')
+  b.textContent = text
+  b.onclick = action
+  $(parent).append(b)
+  return b
+}
+themes.forEach(([id, name, sky], i) => {
+  const b = button('#choices', name, () => show(i))
+  const swatch = new Image()
+  swatch.src = 'assets/' + sky
+  swatch.alt = ''
+  swatch.className = 'swatch'
+  b.prepend(swatch)
+  $('#mobile').add(new Option(name, i))
+})
+views.forEach(([, name], i) => button('#views', name, () => view(i)))
+function select(parent, index) {
+  Array.from($(parent).children).forEach((b, i) => b.setAttribute('aria-pressed', i === index))
+}
+function view(index) {
+  frame = (index + views.length) % views.length
+  const [key, title, angle] = views[frame]
+  const [id, name] = themes[selected]
+  const [route, pdb, chain, count, meters, note] = circuits[selected]
+  const circuit = key === 'circuit'
+  const phones = key === 'phones'
+  const caption = circuit ? route + ' · ' + pdb + ' · ' + chain : angle
+  $('#course').textContent = caption
+  $('#note').textContent = circuit ? count + ' residues · ' + meters.toLocaleString('en') + ' m into the race. ' + note : notes[selected]
+  $('#stage').classList.toggle('phones', phones)
+  $('#stage').classList.toggle('circuit', circuit)
+  const [a, b] = document.querySelectorAll('.frame img')
+  const prefix = selected < 2 ? '' : String(selected - 1).padStart(2, '0') + '-'
+  const path = circuit ? 'circuits/' + pdb + '.jpg' : prefix + id + '.jpg'
+  a.src = b.src = path
+  $('#full').href = path
+  $('#full').title = circuit ? 'Open the full circuit view' : 'Open the full eight-frame sheet'
+  $('#full span').textContent = circuit ? 'Full size' : 'All eight'
+  const cell = frame - 1
+  a.style.left = phones || circuit ? '' : (-100 * (cell % 2) * 968 / 960) + '%'
+  a.style.top = phones || circuit ? '' : (-100 * Math.floor(cell / 2) * 548 / 540) + '%'
+  a.alt = name + ' · ' + (phones ? 'Lysozyme Sprint on phone' : title) + ' · ' + caption
+  b.alt = phones ? name + ' · T4 Overdrive on phone' : ''
+  select('#views', frame)
+  history.replaceState(null, '', '#' + themes[selected][0] + '/' + key)
+}
+function show(index) {
+  const playing = !player.paused
+  selected = (index + themes.length) % themes.length
+  const [id, name, sky, song, style, bpm, accent] = themes[selected]
+  document.title = name + ' · Protein Cart'
+  document.body.style.setProperty('--sky', 'url("assets/' + sky + '")')
+  document.body.style.setProperty('--accent', accent)
+  $('h1').textContent = name
+  $('.counter').textContent = String(selected + 1).padStart(2, '0') + ' / ' + themes.length
+  $('#mobile').selectedIndex = selected
+  select('#choices', selected)
+  $('#track').textContent = song
+  $('#genre').textContent = style + ' · ' + bpm + ' BPM'
+  player.src = 'music/' + id + '.mp3'
+  $('#mp3').href = player.src
+  if (playing) listen()
+  state()
+  view(frame)
+}
+function time(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+}
+function update() {
+  const seconds = player.currentTime
+  const duration = Number.isFinite(player.duration) ? player.duration : 0
+  scrub.max = duration || 1
+  scrub.disabled = !duration
+  scrub.value = seconds
+  scrub.setAttribute('aria-valuetext', time(seconds))
+  $('#elapsed').textContent = time(seconds) + ' / ' + (duration ? time(duration) : '–:––')
+  const [, , , , , , color, heights] = themes[selected]
+  wave.clearRect(0, 0, 600, 70)
+  for (let i = 0; i < heights.length; i++) {
+    const h = parseInt(heights[i], 36)
+    wave.fillStyle = i * duration < seconds * heights.length ? color : '#58718b'
+    wave.fillRect(i * 6, 35 - h, 4, h * 2)
+  }
+}
+function listen() {
+  player.play().catch(error => {
+    if (error.name !== 'AbortError') $('#elapsed').textContent = 'Audio unavailable'
+  })
+}
+function state() {
+  play.setAttribute('aria-pressed', !player.paused)
+  play.setAttribute('aria-label', (player.paused ? 'Play ' : 'Pause ') + themes[selected][3])
+  update()
+}
+player.onplay = player.onpause = player.onended = state
+player.ondurationchange = player.ontimeupdate = update
+$('#loop').onclick = () => {
+  player.loop = !player.loop
+  $('#loop').setAttribute('aria-pressed', player.loop)
+}
+player.volume = 0.65
+play.onclick = () => player.paused ? listen() : player.pause()
+scrub.oninput = () => {
+  player.currentTime = scrub.valueAsNumber
+  update()
+}
+$('#mobile').onchange = e => show(e.target.selectedIndex)
+$('#prev').onclick = () => show(selected - 1)
+$('#next').onclick = () => show(selected + 1)
+// Frames in the edited 60 fps replay and the corresponding gallery entries.
+const chapters = [[0,0], [450,1], [727,2], [1062,4], [1595,3], [2038,12], [2357,5], [2736,6], [3179,7], [3535,8], [3992,9], [4386,11], [4816,10], [5234,13]]
+const viewer = $('#viewer'), reel = $('video'), chapter = $('#chapter'), device = $('#device')
+for (const [at, i] of chapters) chapter.add(new Option(themes[i][1], at))
+chapter.onchange = () => {
+  reel.currentTime = (Number(chapter.value) + 0.5) / 60
+  reel.focus({ preventScroll: true })
+}
+reel.ontimeupdate = () => {
+  const n = Math.floor(reel.currentTime * 60)
+  if (!chapter.hidden && document.activeElement !== chapter) chapter.selectedIndex = chapters.findLastIndex(([at]) => at <= n)
+}
+const prix = $('#prixScreen'), still = $('#viewer img')
+function media(file, description) {
+  reel.pause()
+  const movie = file.endsWith('.mp4')
+  reel.hidden = !movie
+  still.hidden = movie
+  $('#openFile').href = file
+  if (movie) {
+    reel.setAttribute('aria-label', description)
+    reel.poster = file === 'race-reel.mp4' ? 'race-reel.jpg' : 'podium.jpg'
+    if (reel.getAttribute('src') !== file) reel.src = file
+    reel.volume = player.volume
+    reel.currentTime = 0
+    reel.play().catch(() => { /* Keep native controls available. */ })
+  } else {
+    still.classList.toggle('phone', file.endsWith('-phone.jpg'))
+    still.classList.toggle('parts', file === 'garage-parts.png')
+    still.alt = description
+    still.src = file
+  }
+}
+function garageView() {
+  media(device.value, device.selectedIndex === 2
+    ? 'All three jet and four flask symbols with their performance bars'
+    : 'Kart, jet and buffer selectors beside the seven performance bars')
+}
+function prixView() {
+  media(prix.value, 'Grand Prix · ' + prix.selectedOptions[0].textContent)
+}
+function openPreview(title, selector) {
+  player.pause()
+  $('#viewerTitle').textContent = title
+  for (const select of [chapter, device, prix]) select.hidden = select !== selector
+  selector.selectedIndex = selector === device && innerWidth < 640 ? 1 : 0
+  if (selector === device) garageView()
+  else if (selector === prix) prixView()
+  else media('race-reel.mp4', 'Lysozyme Sprint across all fourteen themes')
+  viewer.showModal()
+  $('#dismiss').focus()
+}
+$('#watchReel').onclick = () => openPreview('Lysozyme Sprint', chapter)
+$('#garage').onclick = () => openPreview('Garage', device)
+$('#cupAlbum').onclick = () => openPreview('Grand Prix', prix)
+device.onchange = garageView
+prix.onchange = prixView
+viewer.onclose = () => reel.pause()
+$('#openFile').onclick = () => reel.pause()
+$('#dismiss').onclick = () => viewer.close()
+viewer.onclick = e => { if (e.target === viewer) viewer.close() }
+document.addEventListener('keydown', e => {
+  if (viewer.open) return
+  if (e.target.matches('input,select') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+  if (e.key === 'ArrowRight') show(selected + 1)
+  else if (e.key === 'ArrowLeft') show(selected - 1)
+  else if (e.key === 'ArrowUp') view(frame - 1)
+  else if (e.key === 'ArrowDown') view(frame + 1)
+  else return
+  e.preventDefault()
+})
+show(selected)
+</script>
+</body>
+</html>

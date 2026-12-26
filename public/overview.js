@@ -1,0 +1,84 @@
+import { Box3, Vector3 } from 'three'
+
+// Draw a lightweight rotating model of the actual course. The same geometry
+// supplies the lobby thumbnail and the larger, draggable view.
+export class Overview {
+  constructor(track) {
+    this.track = track
+    const box = new Box3().setFromPoints(track.frames.map(f => f.pos))
+    this.center = box.getCenter(new Vector3())
+    this.size = Math.max(...track.frames.map(f => f.pos.distanceTo(this.center)))
+    this.points = []
+    this.lines = []
+    this.yaw = 0
+    this.pitch = -0.5
+    this.lastTime = -1
+    const point = pos => {
+      const p = { v: pos.clone().sub(this.center).divideScalar(this.size), x: 0, y: 0, z: 0 }
+      this.points.push(p)
+      return p
+    }
+    const add = (a, b, style, radius) => this.lines.push({ a, b, style, radius })
+    let start, prev
+    for (let i = 0; i < track.frames.length; i += 6) {
+      const f = track.frames[i]
+      const cur = point(f.pos)
+      if (!start) start = cur
+      if (prev) {
+        const [type, r] = f.tube > 0.6 ? [f.inside ? 4 : 0, 0.094] : f.arrow ? [1, 0.062 + f.arrow * (f.width - 9) * 0.006] : [2, 0.029]
+        add(prev, cur, type, r)
+      }
+      prev = cur
+    }
+    for (const { d, x } of track.pads) {
+      const { inside, radius } = track.section(d)
+      const pad = point(track.frame(d, x, (inside ? -1 : 1) * (this.size * 0.094 - radius)).pos)
+      add(pad, pad, 3, 0.02)
+    }
+    this.start = start
+    this.end = prev
+  }
+
+  draw(canvas, t, large = false) {
+    if (!canvas.clientWidth || t - this.lastTime < 1 / (large ? 30 : 15)) return
+    this.lastTime = t
+    const ctx = canvas.getContext('2d')
+    const { width, height } = canvas
+    const r = Math.min(width, height) * 0.438
+    const angle = t * 0.26 + this.yaw
+    const c = Math.cos(angle), s = Math.sin(angle), v = Math.cos(this.pitch), w = Math.sin(this.pitch)
+    for (const p of this.points) {
+      const z = p.v.z * c - p.v.x * s
+      p.x = width / 2 + r * (p.v.x * c + p.v.z * s)
+      p.y = height / 2 - r * (p.v.y * v - z * w)
+      p.z = p.v.y * w + z * v
+    }
+    this.lines.sort((a, b) => a.a.z + a.b.z - b.a.z - b.b.z)
+    const colors = ['#fa5146', '#ffd023', '#4ecaff', '#fff88e', '#fe8da9']
+    ctx.clearRect(0, 0, width, height)
+    ctx.lineCap = 'round'
+    for (const { a, b, style, radius } of this.lines) {
+      ctx.lineWidth = radius * r * 2
+      ctx.beginPath()
+      ctx.moveTo(a.x, a.y)
+      ctx.lineTo(b.x + 0.01, b.y)
+      ctx.strokeStyle = '#091739'
+      ctx.stroke()
+      ctx.globalAlpha = style === 3 ? 1 : 0.76 + a.z * 0.24
+      ctx.strokeStyle = colors[style]
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    if (large) {
+      ctx.font = 'italic 900 42px Heavy, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 9
+      ctx.strokeStyle = '#061438'
+      ctx.fillStyle = '#fff'
+      for (const [label, p] of [['N', this.start], ['C', this.end]]) {
+        ctx.strokeText(label, p.x, p.y + 13)
+        ctx.fillText(label, p.x, p.y + 13)
+      }
+    }
+  }
+}

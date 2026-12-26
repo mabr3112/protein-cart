@@ -1,0 +1,78 @@
+// The six calibrated karts have 200 residues and no sheets. Their original
+// speed and launch are the reference. All uploads share the same base stats.
+export function proteinStats({ residues, helix, sheet }, top = 53, launch = 25) {
+  const size = Math.tanh(1.35 * Math.log(residues / 200))
+  const share = helix + sheet ? sheet / (helix + sheet) : 0.5
+  return {
+    residues, helix, sheet,
+    scale: 1 + 0.16 * size,
+    mass: 1 + 0.25 * size,
+    protection: 0.025 * size,
+    launch: launch * (1 - 0.05 * size),
+    top: top * (1 - 0.05 * share),
+    handling: 1 + 0.12 * share,
+  }
+}
+
+// Even at the largest signed coordinate, a complete upload fits in one
+// 64 KiB room message. All chains use the same origin and scale.
+export const MAX_RACER_RESIDUES = 3072
+const LIMIT = 4095
+const sizeError = 'Select 3–' + MAX_RACER_RESIDUES + ' residues for your racer.'
+
+export function proteinFromChains(chains) {
+  const n = chains.reduce((sum, chain) => sum + chain.ca.length, 0)
+  if (n < 3 || n > MAX_RACER_RESIDUES) throw new Error(sizeError)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
+  for (const { ca } of chains) for (const point of ca) {
+    point.forEach((v, i) => {
+      lo[i] = Math.min(lo[i], v)
+      hi[i] = Math.max(hi[i], v)
+    })
+  }
+  const center = lo.map((v, i) => (v + hi[i]) / 2)
+  const span = Math.max(...hi.map((v, i) => v - lo[i]))
+  if (!Number.isFinite(span) || span < 0.1) throw new Error('The Cα positions do not form a fold.')
+  const paths = []
+  for (const { ca, sections } of chains) {
+    let path
+    for (const [i, point] of ca.entries()) {
+      const prev = ca[i - 1]
+      // Do not stretch a ribbon across missing residues or between chains.
+      if (!prev || Math.hypot(point[0] - prev[0], point[1] - prev[1], point[2] - prev[2]) > 7) {
+        path = { xyz: [], ss: '' }
+        paths.push(path)
+      }
+      path.xyz.push(...point.map((v, k) => Math.floor((v - center[k]) * (2 * LIMIT / span) + 0.5)))
+      path.ss += sections[i] || '-'
+    }
+  }
+  return checkedProtein(paths)
+}
+
+// Recount the exact trace peers will draw. No supplied stats, sequence,
+// atom names, file names or other fields are passed through to the room.
+export function checkedProtein(paths) {
+  if (!Array.isArray(paths) || !paths.length || paths.length > 64) {
+    throw new Error('Choose a fold with at most 64 continuous ribbon segments.')
+  }
+  let residues = 0, helix = 0, sheet = 0
+  const chains = paths.map(path => {
+    const { xyz, ss } = path || {}
+    if (typeof ss !== 'string' || !ss.length || residues + ss.length > MAX_RACER_RESIDUES) throw new Error(sizeError)
+    residues += ss.length
+    if (/[^HE-]/.test(ss) || !Array.isArray(xyz) || xyz.length !== ss.length * 3 ||
+        !xyz.every(n => Number.isInteger(n) && Math.abs(n) <= LIMIT)) throw new Error('Invalid racer trace.')
+    for (const code of ss) {
+      if (code === 'H') helix++
+      if (code === 'E') sheet++
+    }
+    return { xyz, ss }
+  })
+  if (residues < 3) throw new Error(sizeError)
+  const first = chains[0].xyz
+  if (!chains.some(({ xyz }) => xyz.some((n, i) => n !== first[i % 3]))) {
+    throw new Error('The Cα positions do not form a fold.')
+  }
+  return { chains, ...proteinStats({ residues, helix, sheet }) }
+}

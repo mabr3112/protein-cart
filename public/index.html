@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en" data-mode="lan">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1125">
+  <title>Protein Cart</title>
+  <link rel="icon" href="./assets/icon.svg">
+  <link rel="preload" href="./lib/display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./lib/heading.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/dusk.webp" as="image" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./championship.css">
+  <link rel="stylesheet" href="./garage.css">
+  <link rel="stylesheet" href="./items.css">
+  <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mark-random" viewBox="0 0 48 48" stroke-width="3">
+      <path d="M24 3 44 14v20L24 45 4 34V14Z" fill="#192b4d"/>
+      <path d="M4 14 24 25 44 14M24 25V45"/>
+      <path d="m19 14 5-3 5 3-5 3Z" fill="currentColor" stroke="none"/>
+      <g fill="currentColor" stroke="none">
+        <circle cx="11" cy="24" r="2.6"/><circle cx="17" cy="34" r="2.6"/>
+        <circle cx="37" cy="22.5" r="2.6"/><circle cx="34" cy="29" r="2.6"/><circle cx="31" cy="35.5" r="2.6"/>
+      </g>
+    </symbol>
+    <symbol id="ic-cup" viewBox="0 0 32 32" stroke-width="2.3">
+      <path d="M8 6H2q0 11 11 11M24 6h6q0 11-11 11M16 20v6m-7 3h14m-11-3h8"/>
+      <path fill="currentColor" d="M8 3h16q0 17-8 17T8 3Z"/>
+      <path d="m16 6 3.2 4.6-3.2 4.6-3.2-4.6Z" fill="#584121" stroke="none"/>
+    </symbol>
+    <symbol id="mark-lantern" viewBox="0 0 60 60" stroke-width="2">
+      <path d="M25 14a6 6 0 1 1 10 0M16 22l14-10 14 10Zm3 22h22l3 5H16Zm1-22 3 22m17-22-3 22"/>
+      <path fill="currentColor" stroke="none" d="m30 23 5 11-5 8-5-8zM9 29l8 3-8 2zm42 0-8 3 8 2z"/>
+    </symbol>
+    <symbol id="mark-orbit" viewBox="0 0 60 60" stroke-width="2.2">
+      <circle cx="30" cy="30" r="15"/>
+      <path d="M17 25C-7 44 14 49 38 34S53 13 40 17M21 41q15 0 22-12"/>
+      <path fill="currentColor" stroke="none" d="m15 6 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM44 38l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+    </symbol>
+    <symbol id="mark-helix" viewBox="0 0 60 60" stroke-width="3">
+      <g transform="rotate(32 30 30)">
+        <path d="M19 8q0 10 11 12c15 3 15 18 0 21q-11 2-11 11M41 8q0 10-11 12c-15 3-15 18 0 21q11 2 11 11"/>
+        <path d="M20 12h20M23 26h14M19 31h22M23 36h14M20 49h20" stroke-width="2"/>
+      </g>
+    </symbol>
+    <symbol id="mark-prism" viewBox="0 0 60 60" stroke-width="2.3">
+      <path d="M6 39 29 9l18 37H13l13-18 6 13M3 32l18-6M33 24l21-9m-19 13 22-6m-20 10 19-2m-17 6 16 2"/>
+      <path fill="currentColor" stroke="none" d="m29 15 5 13-5-2-9 2z"/>
+    </symbol>
+    <symbol id="ic-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m-6 0 6-6"/></symbol>
+    <symbol id="ic-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="ic-collapse" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/></symbol>
+    <symbol id="ic-wifi" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0M5.5 12q6.5-6 13 0m-9.5 4q3-3 6 0"/><circle cx="12" cy="19.5" r=".7"/></symbol>
+    <symbol id="ic-play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3 21 12 5 21Z"/></symbol>
+    <symbol id="ic-arrows" viewBox="0 0 30 24"><path d="M2 2h8l6 10-6 10H2l6-10zm12 0h8l6 10-6 10h-8l6-10z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="ic-gamepad" viewBox="0 0 28 24"><path d="M8 5h12c3 0 4 2 5 7l1 5c.6 3.5-2.7 5-5 2l-3-3h-8l-3 3c-2.3 3-5.6 1.5-5-2l1-5C4 7 5 5 8 5Z"/><path d="M7 10.5h5m-2.5-2.5v5M18 12h.2M21 9h.2"/></symbol>
+    <symbol id="ic-flag" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M5 2h18l-3 13H5l-1.6 7H.5zm2 2-.8 4h4l-.9 4.5h4L14.2 8h4.2l.8-4H15l-.8 4h-4l.8-4Z"/></symbol>
+    <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="ic-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <!-- Each symbol matches the jets mounted on the fold. -->
+    <g id="jetPod" stroke="none">
+      <path d="M36 22h42l16 8v17l-16 8H36l-9-6V28z" fill="#19243f" stroke="#0a1126" stroke-width="4"/>
+      <path d="M42 22h35l13 8v13l-12 9H42z" fill="#899cc1"/>
+      <path d="M42 22h35l13 8v5H42z" fill="#fff3d4"/>
+      <path d="M54 22h8v30h-8zM77 22l13 8v13l-13 9z" fill="currentColor"/>
+      <path d="M42 21h7v33h-7zM70 21h5v33h-5z" fill="#f3ad53"/>
+      <path d="M30 26h11v24H30z" fill="#3c5071"/>
+      <path d="M26 26h6v24h-6zM34 29h5v3h-5zM34 36h5v3h-5zM34 43h5v3h-5z" fill="#ffd387"/>
+      <path d="M26 28 1 38l25 10Z" fill="currentColor"/>
+      <path d="M26 33 11 38l15 5Z" fill="#fffbe0"/>
+    </g>
+    <symbol id="jet-0" viewBox="0 0 100 76">
+      <path d="m36 24-9-18 17 2 25 16m-33 27-9 18 17-2 25-16" fill="#16608d" stroke="currentColor"/>
+      <use href="#jetPod"/>
+    </symbol>
+    <symbol id="jet-1" viewBox="0 0 100 76">
+      <path d="M66 25 25 3l8 13-21-4 23 19m31 20L25 73l8-13-21 4 23-19" fill="#bc382f" stroke="#ffb74f"/>
+      <use href="#jetPod" transform="translate(0 -7.6) scale(1 1.2)"/>
+    </symbol>
+    <symbol id="jet-2" viewBox="0 0 100 76">
+      <path d="M28 0h19l39 38-39 38H28l16-38Z" fill="#66339d" stroke="#e269ae"/>
+      <use href="#jetPod" transform="translate(9 -10) scale(.83)"/>
+      <use href="#jetPod" transform="translate(9 22) scale(.83)"/>
+    </symbol>
+    <symbol id="jet-3" viewBox="0 0 100 76">
+      <path d="M37 24 83 3 73 28v20l10 25-46-21Z" fill="#006859" stroke="currentColor"/>
+      <path d="M47 8h23q26 0 26 30T70 68H47Z" fill="#244469" stroke="#ffe0a6" stroke-width="4"/>
+      <path d="m53 15-46 6 36 10m10 30L7 55l36-10" fill="currentColor" stroke="none"/>
+      <ellipse cx="46" cy="38" rx="26" ry="31" fill="#0b262d" stroke="#006859" stroke-width="7"/>
+      <ellipse cx="46" cy="38" rx="21" ry="25" stroke="currentColor" stroke-width="7"/>
+      <ellipse cx="46" cy="38" rx="14" ry="17" stroke="#ffe4a0" stroke-width="3"/>
+    </symbol>
+    <symbol id="jet-4" viewBox="0 0 100 76">
+      <path d="M23 3 92 38 23 73 37 38Z" fill="#9d2648" stroke="currentColor"/>
+      <use href="#jetPod" transform="translate(11 -5) scale(.71 .59)"/>
+      <use href="#jetPod" transform="translate(11 36) scale(.71 .59)"/>
+      <use href="#jetPod" transform="translate(0 11) scale(1 .71)"/>
+    </symbol>
+    <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v6h18v-6"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m5 5 14 14m-14 0L19 5"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M3 16V4a1 1 0 0 1 1-1h12"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="m3 13 5 5L21 5"/></symbol>
+    <symbol id="ic-save" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/><path d="m12 6 3 3-3 3-3-3z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-file" viewBox="0 0 24 24"><path d="M2 18V5h8l2 3h8v3M2 19l3-7h17l-3 7z"/></symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"/></symbol>
+    <symbol id="ic-bin" viewBox="0 0 24 24"><path d="M4 6h16M9 3h6M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
+    <symbol id="ic-chat" viewBox="0 0 24 24"><path d="M3 4h18v13H10l-6 4v-4H3zM7 9h10M7 12.5h6"/></symbol>
+    <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
+    <symbol id="ic-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2h7l-6 8h6L7 22l3-9H5Z"/></symbol>
+    <symbol id="ic-box" viewBox="0 0 32 32">
+      <path d="M7 3h18l4 4v18l-4 4H7l-4-4V7Z" fill="#115870" stroke="#ffd681"/>
+      <path d="m11 12 3-4h5l3 4-2 4-4 2v1m0 5h.1" stroke="#fff4c8" stroke-width="3.5"/>
+    </symbol>
+    <symbol id="ic-mega" viewBox="0 0 32 32" stroke="none">
+      <path d="M6 11c0 3 2 4 3 4C8 8 18 7 15 1c6 2 9 8 8 13l4-5c7 21-12 26-21 17q-6-6 0-15Z" fill="#ff5825"/>
+      <path d="M11 18q5-2 7-10c10 14 6 22-4 21q-10-2-6-13Z" fill="#ffca48"/>
+      <circle cx="13" cy="23" r="5" fill="#fff5a8"/><circle cx="20" cy="20" r="5" fill="white"/>
+    </symbol>
+    <symbol id="ic-tele" viewBox="0 0 32 32" stroke-width="1.8">
+      <circle cx="16" cy="16" r="10.5" fill="#2866fb" stroke="#82ddff"/>
+      <g transform="rotate(36 16 16)" stroke="#b6ffff"><ellipse cx="16" cy="16" rx="17" ry="6"/><ellipse cx="16" cy="16" rx="6" ry="17"/></g>
+      <path d="M10 15h4V9h4v6h4l-6 8Z" stroke="none" fill="white"/>
+    </symbol>
+    <symbol id="ic-shield" viewBox="0 0 32 32">
+      <path d="m16 2 12 5q0 17-12 23Q4 24 4 7Z" stroke="#a9fff5" fill="#097cab"/>
+      <path d="m16 4 10 4q0 13-10 20Z" stroke="none" fill="#20c5cd"/>
+      <path d="M16 10v10m-5-5h10" stroke="white" stroke-width="3.2"/>
+    </symbol>
+    <symbol id="ic-iptg" viewBox="0 0 32 32" stroke-width="2">
+      <path d="M11 3h10m-8 0v9L4 25q-2 4 3 4h18q5 0 3-4l-9-13V3" stroke="#e9d8ff" fill="#48327a"/>
+      <path d="M11 17q3-3 10 0l6 10H5Z" fill="#b879fc" stroke="none"/>
+      <path d="M16 22c-2-5-8 1-4 2 4 2 6-8 9-3 2 4-3 5-5 1Z" stroke="#fff"/>
+    </symbol>
+    <symbol id="ic-tank" viewBox="0 0 32 32" stroke-width="2">
+      <path d="M12 2h8v4h-8zM7 7h18v22H7z" stroke="#fff3b9" fill="#eb9625"/>
+      <path d="M10 10h12v16H10z" fill="#aa5220" stroke="none"/>
+      <path d="M16 13v10m-5-5h10" stroke="white" stroke-width="3.5"/>
+    </symbol>
+    <symbol id="ic-insulin" viewBox="0 0 32 32">
+      <g transform="rotate(42 16 16)" stroke="#ffc2ef" stroke-width="2">
+        <path d="M11 9h10v13l-5 4-5-4Z" fill="#dc3fa3"/><path d="M9 9h14m-7 0V4m-4 0h8m-4 22v5" stroke="white"/>
+        <path d="M12 13h4m-4 4h6m-6 4h4"/>
+      </g>
+    </symbol>
+    <symbol id="ic-super" viewBox="0 0 32 32" stroke="none">
+      <path d="M1 29 9 11 23 25Z" fill="#ff7439"/><path d="M5 26 15 9l8 9Z" fill="#ffdc54"/>
+      <path d="M4 13 14 6l12 12-7 10-1-8-7-6Z" fill="#ffa53b"/>
+      <path d="M9 16Q17 2 30 2q-1 14-14 21Z" fill="#fff7c0"/>
+      <circle cx="21" cy="11" r="4" fill="#217297"/>
+    </symbol>
+    <symbol id="ic-sugar"></symbol>
+    <symbol id="ic-atp"></symbol>
+    <symbol id="ic-lipid" viewBox="0 0 32 32">
+      <ellipse cx="16" cy="21" rx="15" ry="9" fill="#9043c8" stroke="#de89ff" stroke-width="1.5"/>
+      <g transform="rotate(18 16 15)"><path d="m13 11-2 4 2 3-2 4m8-11-2 4 2 3-2 4" stroke="#ffd160"/><circle cx="16" cy="9" r="6" fill="#eba1ff" stroke="none"/></g>
+    </symbol>
+    <symbol id="ic-lipid-pickup" viewBox="0 0 32 32">
+      <path d="M12 12 9 17l3 4-4 4 2 4m10-17 3 5-3 4 4 4-2 4" stroke="#ffd160" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <circle cx="16" cy="9" r="7.5" fill="#bd53de" stroke="#ffb5fb" stroke-width="2"/>
+      <circle cx="14" cy="6.5" r="3" fill="#ffddff" stroke="none"/>
+    </symbol>
+  </svg>
+  <canvas id="view" aria-label="3D racing game"></canvas>
+  <main>
+    <section id="title">
+      <div class="status" id="status"><svg><use href="#ic-wifi"/></svg><span id="connection">Connecting</span></div>
+      <div class="title-stack">
+        <h1><img src="./assets/title.svg" alt="Protein Cart" draggable="false"></h1>
+        <div class="title-actions">
+          <button id="join" class="button primary" disabled><span id="joinLabel">Play</span></button>
+          <button id="help" class="button secondary">How to play</button>
+        </div>
+      </div>
+      <div id="hero"></div>
+      <div class="course-stamp"><svg><use href="#ic-flag"/></svg><div><small id="pdb">Course 01 · 1LYZ</small><span id="courseName">Lysozyme Sprint</span></div></div>
+    </section>
+    <section id="lobby" hidden>
+      <header class="heading">
+        <button id="leave" title="Back to title" aria-label="Back to title"><svg><use href="#ic-left"/></svg>Back</button>
+        <h2>Race lobby</h2>
+      </header>
+      <div id="garage">
+        <div id="preview">
+          <button id="prevCar" class="round" title="Previous kart" aria-label="Previous kart"><svg><use href="#ic-left"/></svg></button>
+          <div id="turntable" aria-label="Drag to rotate kart"></div>
+          <button id="flask" aria-label="Change buffer" aria-describedby="bufferHelp">
+            <svg viewBox="0 0 128 160" aria-hidden="true">
+              <defs>
+                <linearGradient id="glass" x2="1" y2=".25">
+                  <stop stop-color="#96dcff" stop-opacity=".85"/><stop offset=".24" stop-color="#4987b8" stop-opacity=".4"/>
+                  <stop offset=".6" stop-color="#092038" stop-opacity=".68"/><stop offset="1" stop-color="#79afbd" stop-opacity=".9"/>
+                </linearGradient>
+                <linearGradient id="liquid" x2=".28" y2="1">
+                  <stop stop-color="currentColor"/><stop offset=".42" stop-color="currentColor" stop-opacity=".24"/>
+                  <stop offset=".72" stop-color="currentColor" stop-opacity=".5"/><stop offset="1" stop-color="currentColor"/>
+                </linearGradient>
+              </defs>
+              <g id="flaskModel">
+                <ellipse cx="64" cy="150" rx="51" ry="7" stroke="none" fill="#060d2a" opacity=".66"/>
+                <path d="M49 22v31L9 128q-7 16 12 19 43 7 86 0 19-3 12-19L79 53V22Z" fill="url(#glass)" stroke="#c5e8ff" stroke-width="3"/>
+                <path d="M37 78 13 130q-5 10 10 13 41 6 82 0 15-3 10-13L91 78Z" fill="#041527" stroke="none"/>
+                <path d="M37 78 13 130q-5 10 10 13 41 6 82 0 15-3 10-13L91 78Z" fill="url(#liquid)" stroke="none"/>
+                <ellipse cx="64" cy="78" rx="27" ry="5" fill="currentColor" stroke="#fff9cd" stroke-width="1.2"/>
+                <path d="M50 24 48 10Q64 5 80 10L78 24Z" fill="#bb7541" stroke="#442435"/>
+                <path d="M53 11h20" stroke="#f8ce85" stroke-width="4"/>
+                <rect x="44" y="21" width="40" height="9" rx="4" fill="url(#glass)" stroke="#f6f7d8"/>
+                <path d="M55 35v18l-22 44m-4 8-7 15" stroke="#f5fff8" opacity=".84" stroke-width="4"/>
+                <path d="M76 37h-8m8 6h-4m4 6h-8m10 7h-5m9 7H72" stroke="#ffe0a2" stroke-width="2"/>
+                <g fill="currentColor" stroke="none"><circle cx="61" cy="62" r="3.5"/><circle cx="69" cy="70" r="2"/><circle cx="65" cy="49" r="1.5"/></g>
+                <svg id="bufferMolecule" x="27" y="87" width="74" height="52"></svg>
+              </g>
+            </svg>
+          </button>
+          <div id="bufferHelp" role="tooltip">
+            <div><strong id="bufferName"></strong><small id="bufferPH"></small></div>
+            <span id="bufferNote"></span>
+            <p id="bufferTip"></p>
+            <b id="bufferEffect"></b>
+          </div>
+          <button id="nextCar" class="round" title="Next kart" aria-label="Next kart"><svg><use href="#ic-right"/></svg></button>
+        </div>
+        <div id="specs" class="panel">
+          <div id="modelTitle">
+            <div class="racerHead">
+              <small id="modelKind">RiffDiff</small>
+              <button id="uploadRacer" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#ic-upload"/></svg>Upload racer</button>
+            </div>
+            <div id="modelBox"><span id="model"></span></div><div id="swatches"></div>
+          </div>
+          <div class="ratings">
+            <div><b>Speed</b><span id="speedStat"></span></div><div class="meter"><i id="speedBar"></i></div>
+            <div><b>Accel</b><span id="accelStat"></span></div><div class="meter"><i id="accelBar"></i></div>
+          </div>
+          <div class="engine">
+            <small id="jetName"></small>
+            <button id="prevJet" aria-label="Previous engines"><svg><use href="#ic-left"/></svg></button>
+            <button id="chooseJet" aria-describedby="jetStats"><svg id="jetIcon" aria-hidden="true"><use href="#jet-0"/></svg></button>
+            <button id="nextJet" aria-label="Next engines"><svg><use href="#ic-right"/></svg></button>
+          </div>
+          <div class="gearBars" id="jetStats">
+            <span>Jet speed</span><div class="meter"><i id="jetSpeedBar"></i></div><b id="jetSpeedStat"></b>
+            <span>Handling</span><div class="meter"><i id="handlingBar"></i></div><b id="handlingStat"></b>
+          </div>
+          <div class="engine">
+            <small>Boost buffer</small>
+            <button id="prevBuffer" aria-label="Previous buffer"><svg><use href="#ic-left"/></svg></button>
+            <button id="chooseBuffer" aria-describedby="bufferHelp">
+              <svg id="bufferIcon" viewBox="0 0 128 160" aria-hidden="true"><use href="#flaskModel"/></svg>
+            </button>
+            <button id="nextBuffer" aria-label="Next buffer"><svg><use href="#ic-right"/></svg></button>
+          </div>
+          <div class="gearBars" id="bufferStats">
+            <span>Strength</span><div class="meter"><i id="strengthBar"></i></div><b id="strengthStat"></b>
+            <span>Duration</span><div class="meter"><i id="durationBar"></i></div><b id="durationStat"></b>
+            <span>Capacity</span><div class="meter cells"><i id="capacityBar"></i></div><b id="capacityStat"></b>
+          </div>
+        </div>
+      </div>
+      <div id="roomPanel" class="panel">
+        <div class="name-row"><label for="name">Your name</label><input id="name" maxlength="15" autocomplete="off" spellcheck="false" placeholder="Racer"></div>
+        <div class="players-title">
+          <h3><button id="showRacers">Racers <span id="seatCount"></span></button></h3>
+          <button id="showChat" aria-pressed="false" aria-controls="chatPanel"><svg><use href="#ic-chat"/></svg>Chat<span id="unread" hidden></span></button>
+          <button id="myTracks" title="Save or open a track"><svg><use href="#ic-save"/></svg>My tracks</button>
+          <button id="invite"><svg><use href="#ic-wifi"/></svg>Invite</button>
+        </div>
+        <div id="chatPanel" hidden>
+          <div id="messages" role="log" aria-live="polite"></div>
+          <form id="chatForm">
+            <input id="chatText" aria-label="Lobby message" placeholder="Message the lobby…" maxlength="240" autocomplete="off">
+            <button type="submit" id="sendChat">Send<svg><use href="#ic-right"/></svg></button>
+          </form>
+        </div>
+        <div id="lobbyList">
+          <div id="seats"></div>
+          <div id="foldSpace">
+            <button id="peek" aria-label="View course model">
+              <canvas id="fold" width="300" height="300"></canvas>
+              <span><small id="foldPdb"></small><b id="foldName"></b><span id="foldInfo"></span></span>
+              <svg><use href="#ic-expand"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="settings">
+          <div id="raceModes" role="group" aria-label="Race format">
+            <button id="singleMode" aria-pressed="true"><svg aria-hidden="true"><use href="#ic-flag"/></svg>Single Race</button>
+            <button id="grandPrix" aria-pressed="false" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#ic-cup"/></svg>Grand Prix</button>
+            <button id="randomCup" aria-pressed="false" aria-haspopup="dialog" title="Draw four proteins and themes"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random Cup</button>
+          </div>
+          <div class="field"><div class="courseHead">
+            <button id="inspect" title="View course model"><span id="courseLabel">Course</span><svg><use href="#ic-expand"/></svg></button>
+            <button id="loadPdb" title="Load a PDB or mmCIF course">+ PDB</button>
+          </div>
+            <select id="course" aria-label="Course"></select>
+          </div>
+          <div id="series">
+            <div class="series-head">
+              <button id="editTheme" title="Choose a theme"><i></i><span id="themeName"></span><svg><use href="#ic-right"/></svg></button>
+              <span id="raceCount"></span>
+              <button id="orderToggle" aria-expanded="false" aria-controls="trackOrder"></button>
+              <button id="removeFirst" aria-label="Remove first race" hidden><svg><use href="#ic-bin"/></svg></button>
+            </div>
+            <div id="trackOrder"></div>
+            <button id="addRace" aria-label="Add race"><b>+</b> Add race</button>
+          </div>
+          <div class="field cpu">
+            <button id="inspectRivals" title="Meet the CPU racers" aria-haspopup="dialog">CPU racers<svg aria-hidden="true"><use href="#ic-expand"/></svg></button>
+            <select id="bots" aria-label="CPU racers"></select>
+            <label for="difficulty">CPU level</label><select id="difficulty"></select>
+            <label for="trackDifficulty">Track level</label>
+            <select id="trackDifficulty" title="All levels have banked loops. Medium and Hard have 5% narrower roads and marked helix exits. Prolines get taller at each level."></select>
+          </div>
+        </div>
+        <button class="button primary" id="start"><span>Start race</span></button>
+      </div>
+      <aside id="briefing" aria-label="Race controls and pickups">
+        <div class="driving">
+          <span><kbd data-bind="gas">W</kbd><kbd data-bind="gas" data-alt>↑</kbd> Accelerate</span>
+          <span><kbd data-bind="brake">S</kbd><kbd data-bind="brake" data-alt>↓</kbd> Brake</span>
+          <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> <kbd data-bind="left" data-alt>←</kbd><kbd data-bind="right" data-alt>→</kbd> Steer</span>
+          <span><kbd data-bind="jump">Space</kbd> Jump</span>
+          <span><kbd data-bind="drift">Alt</kbd> Drift</span>
+          <span><kbd>Esc</kbd> Menu</span>
+          <span><kbd data-bind="mute">M</kbd> Sound</span>
+          <span><kbd data-bind="fullscreen">F</kbd> Fullscreen</span>
+        </div>
+        <div class="items">
+          <span><i class="oxygen"></i>O₂ +1 shot <kbd data-bind="fire">1</kbd> Fire</span>
+          <span><svg><use href="#ic-sugar"/></svg>Sugar +1 boost <kbd data-bind="boost">Shift</kbd> Use</span>
+          <span><svg><use href="#ic-atp"/></svg>ATP surge</span>
+          <span><svg><use href="#ic-box"/></svg><kbd data-bind="drop">2</kbd> Use item / Drop Lipid</span>
+          <span><svg><use href="#ic-arrows"/></svg>Pad turbo</span>
+        </div>
+      </aside>
+    </section>
+    <section id="race" hidden>
+      <div id="flyover" hidden>
+        <div id="flyProtein" class="proteinCaption" hidden></div>
+        <div id="flyLabel">
+          <div id="flyHeat"></div>
+          <h2 id="flyTitle"></h2>
+          <div id="flyMeta"><span id="flyFold"></span><span id="flyTheme"></span></div>
+        </div>
+      </div>
+      <div id="tags"></div>
+      <div id="rearView" role="group" aria-label="Rear-view mirror">
+        <div id="pursuit" hidden><i id="rearDot"></i><span id="rearName"></span><span id="gap"></span></div>
+      </div>
+      <div id="rank"><span id="place">1</span><span id="field">/ 4</span><small id="heat"></small></div>
+      <div id="itemRack" hidden>
+        <div id="activeItem">
+          <svg><use/></svg>
+          <div><b id="itemName"></b><span id="itemAction"></span></div>
+          <kbd data-bind="drop">2</kbd>
+        </div>
+        <div id="nextItem"><svg><use/></svg><span></span></div>
+      </div>
+      <div id="progress">
+        <div id="lane"></div>
+        <div class="section">
+          <span id="structure">Start</span><span id="residue"></span>
+          <div id="helixExit" hidden><svg><use href="#ic-arrows"/></svg>Exit <span id="exitDistance"></span></div>
+        </div>
+      </div>
+      <div class="time-controls"><span id="time">0:00.00</span>
+        <button id="raceMenu" class="round" title="Race menu (Esc)" aria-label="Race menu"><svg><use href="#ic-pause"/></svg></button>
+      </div>
+      <canvas id="map" width="360" height="300"></canvas>
+      <div id="resources" class="ammo">
+        <div id="effects">
+          <div id="effectStrip">
+            <span id="shieldTime" hidden><svg><use href="#ic-shield"/></svg><b></b></span>
+            <span id="iptgTime" hidden><svg><use href="#ic-iptg"/></svg><b></b></span>
+            <span id="autoTime" hidden><svg><use href="#ic-super"/></svg><b></b></span>
+          </div>
+          <div id="megaCharge" hidden>
+            <span id="megaFill"></span><svg><use href="#ic-mega"/></svg>
+            <span id="megaText">Hold to charge</span><kbd data-bind="fire">1</kbd>
+          </div>
+        </div>
+        <i class="oxygen"></i><span id="ammoCount"></span><div id="ammo"></div><kbd data-bind="fire">1</kbd>
+        <span id="lipidStock" aria-label="Lipids"><svg><use href="#ic-lipid-pickup"/></svg><span id="lipidCount">0</span><kbd data-bind="drop">2</kbd></span>
+      </div>
+      <div class="charge">
+        <div id="boostLabel">Boost <span id="boostCount">1</span></div>
+        <div id="chargeBar" aria-labelledby="boostLabel"></div>
+        <svg><use href="#ic-bolt"/></svg><kbd data-bind="boost">Shift</kbd>
+      </div>
+      <div id="velocity"><span id="speed">0</span><small>km/h</small></div>
+      <div id="notice"></div>
+      <div id="drift" hidden></div>
+      <div id="countdown"></div>
+      <div id="launchHint" hidden>
+        <svg><use href="#ic-bolt"/></svg><span id="launchText"></span><kbd data-bind="boost">Shift</kbd>
+        <div id="launchGauge"><i id="launchNeedle"></i></div>
+      </div>
+      <div id="waitProtein" class="proteinCaption" hidden></div>
+      <button id="watch" title="Switch kart with ← or →" hidden>
+        <small id="watchState"></small><b id="watchName"></b>
+        <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> Next kart <svg><use href="#ic-right"/></svg></span>
+      </button>
+      <div id="touch">
+        <div class="steer">
+          <button data-key="32" aria-label="Jump">Jump</button>
+          <button data-key="128" aria-label="Drift">Drift</button>
+          <button data-key="4" aria-label="Left"><svg><use href="#ic-left"/></svg></button>
+          <button data-key="8" aria-label="Right"><svg><use href="#ic-right"/></svg></button>
+        </div>
+        <div class="pedals">
+          <button id="dropLipid" data-key="256" aria-label="Drop lipid" disabled><svg><use href="#ic-lipid-pickup"/></svg><span id="dropCount">0</span></button>
+          <button data-key="64" aria-label="Shoot oxygen"><i class="oxygen"></i></button>
+          <button data-key="16" aria-label="Boost"><svg><use href="#ic-bolt"/></svg></button>
+          <button data-key="2" aria-label="Brake">Brake</button>
+          <button data-key="1" aria-label="Accelerate">Go</button>
+        </div>
+      </div>
+    </section>
+    <section id="results" aria-labelledby="finishTitle" hidden>
+      <div id="podium" hidden>
+        <div id="honours">
+          <div><svg aria-hidden="true"><use href="#ic-cup"/></svg><span id="awardTitle"></span></div>
+          <h2 id="champion"></h2>
+        </div>
+        <div id="medallists"></div>
+        <button id="podiumView" aria-pressed="false">View podium</button>
+      </div>
+      <div class="panel results-panel">
+        <div id="cupStamp" hidden><svg aria-hidden="true"><use/></svg><span></span></div>
+        <h2 id="finishTitle">Finish!</h2>
+        <p id="resultCourse"></p>
+        <div id="resultProtein" class="proteinCaption" hidden></div>
+        <div id="classification" role="table" aria-labelledby="finishTitle">
+          <div id="resultColumns" role="row"></div>
+          <div id="standings" role="rowgroup"></div>
+        </div>
+        <p id="tiebreak" hidden>Points tied · Latest race breaks the tie</p>
+        <p id="nextRace"></p>
+        <div class="results-actions">
+          <button id="again" class="button primary">Back to lobby</button>
+          <button id="quitResults" class="link">Leave game</button>
+        </div>
+      </div>
+    </section>
+    <dialog id="dialog">
+      <button id="close" class="round" title="Close" aria-label="Close dialog"><svg><use href="#ic-close"/></svg></button>
+      <div id="guide" hidden>
+        <h2>How to play</h2>
+        <p>Race from the N-terminus to the C-terminus. Tap to adjust your line or hold to turn. Let go to keep your new heading, even during boost.</p>
+        <p>Choose <b>Upload racer</b> in the garage to fly your own protein. Smaller folds accelerate faster. Larger folds push harder and keep more speed after hits. Helices favor speed, sheets favor steering. Change jets to balance your fold.</p>
+        <div id="keys">
+          <div><kbd data-bind="gas">W</kbd><kbd data-bind="gas" data-alt>↑</kbd>Accelerate</div><div><kbd data-bind="brake">S</kbd><kbd data-bind="brake" data-alt>↓</kbd>Brake</div>
+          <div><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd>Steer</div><div><kbd data-bind="jump">Space</kbd>Jump</div>
+        </div>
+        <p>Hold the accelerator. Halfway through <b>2</b>, tap <kbd data-bind="boost">Shift</kbd> for the strongest rocket start. The first tap counts and costs no charge. Tap too early or too late and you start slower. You can hide the start boost helper in Settings.</p>
+        <p>Hold <kbd data-bind="drift">Alt</kbd> while turning at speed to drift. Steer into the slide to tighten it, or steer the other way to go wider. When the sparks turn gold after 22 m, release Drift for a short boost.</p>
+        <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Take one of four. Jump for the boxes above prolines. Use <kbd data-bind="drop">2</kbd> to play the first item. Carry two at once. A third replaces the oldest. Racers farther back get better odds.</div></div>
+        <div class="tip"><i class="oxygen"></i><div><b>Oxygen</b> Glutamate gives three lanes and aspartate gives two. Load up to seven shots. Tap <kbd data-bind="fire">1</kbd> to slow a rival ahead. Jump as the warning beeps speed up.</div></div>
+        <div class="tip"><svg><use href="#ic-mega"/></svg><div><b>Mega shot</b> The box adds three O₂, even past seven. With three or more, hold <kbd data-bind="fire">1</kbd> for 2.5 seconds and release to fire a homing shot. Keep 12 m clear of the blast. Hear a siren? Jump as it speeds up.</div></div>
+        <div class="tip"><svg><use href="#ic-tele"/></svg><div><b>Telepathic shot</b> The blue shot hunts first place and hovers for 1.5 seconds. Tap <kbd data-bind="boost">Shift</kbd> as it drops. You have 0.1 seconds to start a boost. Jumping and shields won’t save you.</div></div>
+        <div class="tip"><svg><use href="#ic-shield"/></svg><div><b>Shield</b> Blocks three hits from O₂, mega shots or insulin. Expires after 10 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-insulin"/></svg><div><b>Insulin</b> Fire a pink dart at a rival to drain their entire boost tank, including any extra charge.</div></div>
+        <div class="tip"><svg><use href="#ic-sugar"/></svg><div><b>Sugar</b> Threonine gives one β-D-glucose to restore a boost charge. Tap <kbd data-bind="boost">Shift</kbd> to spend one. Buffers change strength, duration and capacity. Every tank refills in 40 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-atp"/></svg><div><b>ATP</b> Grab adenosine triphosphate for instant speed.</div></div>
+        <div class="tip"><svg><use href="#ic-tank"/></svg><div><b>Full tank</b> Adds 100% of your capacity on top of your current charge. Blue cells show the extra fuel.</div></div>
+        <div class="tip"><svg><use href="#ic-iptg"/></svg><div><b>IPTG</b> Boost freely for 20 seconds. Hold Boost for continuous thrust.</div></div>
+        <div class="tip"><svg><use href="#ic-super"/></svg><div><b>Super boost</b> Autopilot takes the wheel at high speed for 10 seconds. Only racers far behind can draw it or a telepathic shot.</div></div>
+        <div class="tip"><svg><use href="#ic-lipid-pickup"/></svg><div><b>Lipids</b> Boxes give one or three drops. Tap <kbd data-bind="drop">2</kbd> once per slick. When the queue is empty, the same key drops lipids collected at isoleucine. A drop trips the first rival to cross it and expires after 10 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-lipid"/></svg><div><b>Slicks</b> Lose 10% speed and slide for 1.4 seconds. Jump over a natural slick at valine or leucine for a one-hit shield that lasts 5 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>α-Helices</b> Follow gold Cα pads around the cylinder. The exit arrow points toward the turquoise lines. Straighten up between them before the road unfolds.</div></div>
+        <p>Floating gold arrows show the turn over a crest. Down means a straight drop. Gold rails catch you on blind bends. Mint diamonds mark glycine pinch points. Jump the striped proline walls. Clear a gold section to earn a boost.</p>
+        <p>Stay on the ribbon. Falling sets you back 32 m. On a phone, use the on-screen controls.</p>
+        <button id="gotIt" class="button primary">Got it</button>
+      </div>
+      <div id="share" hidden>
+        <h2>Join the race</h2>
+        <p>Connect to the same network, then scan or open the link.</p>
+        <img id="inviteQR" alt="QR code for this lobby">
+        <div class="invite-link"><span id="url"></span><button id="copy" aria-label="Copy link"><svg><use href="#ic-copy"/></svg></button></div>
+      </div>
+      <div id="overview" hidden>
+        <h2 id="courseTitle"></h2>
+        <p id="routeInfo"></p>
+        <p id="proteinFact" class="proteinCaption" hidden></p>
+        <canvas id="route" width="760" height="760" aria-label="Rotating course model"></canvas>
+        <div class="legend"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span><span>Inside</span></div>
+        <div id="residueMix"></div>
+        <p>Drag to rotate. Race from N to C along the ribbon.</p>
+      </div>
+      <div id="importRacer" hidden>
+        <div id="racerPreview">
+          <h2>Upload racer</h2>
+          <div id="racerShape" role="img" aria-label="Drag to turn your protein racer"></div>
+          <div id="racerCaption"></div>
+        </div>
+        <div id="racerForm">
+          <label id="racerPicker">
+            <svg aria-hidden="true"><use href="#ic-upload"/></svg>
+            <span>Choose a structure<small>PDB or mmCIF · up to 64 MiB</small></span>
+            <input id="racerFile" type="file" accept=".pdb,.ent,.mmcif,.cif" aria-label="Upload a protein racer">
+          </label>
+          <p id="racerStatus" role="status" hidden></p>
+          <div id="racerFields" hidden>
+            <label id="chainChoice">Chains<select id="racerChain"></select></label>
+            <label>Racer label<input id="racerLabel" maxlength="15" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div id="racerFacts" hidden>
+            <div id="racerCounts"></div>
+            <div class="composition" id="racerMix" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div id="racerStats">
+              <div>Top speed <b id="racerSpeed"></b></div>
+              <div>Handling <b id="racerHandling"></b></div>
+              <div>Acceleration <b id="racerAccel"></b></div>
+              <div title="200 residues have 100% mass">Mass <b id="racerMass"></b></div>
+            </div>
+            <p id="racerSource"></p>
+          </div>
+          <p>Small proteins accelerate faster. Large ones shove harder and resist hits. Size matters little past 500 residues.</p>
+          <p><b>α-Helices</b> favor speed. <b>β-Sheets</b> sharpen turns. Balance both with your jets.</p>
+          <p id="racerPrivacy"></p>
+          <button id="useRacer" class="button primary" disabled>Use racer</button>
+        </div>
+      </div>
+      <div id="rivalView" hidden>
+        <div class="rivalHeader">
+          <h2>CPU racers</h2>
+          <span><svg aria-hidden="true"><use href="#ic-flag"/></svg><span id="rivalCount"></span></span>
+        </div>
+        <div id="rivalList" role="group" aria-label="Inspect a CPU kart"></div>
+        <div id="rivalCard">
+          <div id="rivalShape" role="img" aria-label="Drag to turn the kart"></div>
+          <div class="rivalBio">
+            <h3 id="rivalName"></h3>
+            <span id="rivalPdb"></span>
+            <p id="rivalNote"></p>
+            <div class="rivalKit">
+              <svg id="rivalJet" aria-hidden="true"><use/></svg>
+              <div><small>Jets</small><span id="rivalJetName"></span></div>
+              <svg id="rivalBuffer" aria-hidden="true"></svg>
+              <div><small>Boost buffer</small><span id="rivalBufferName"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="cupPicker" hidden>
+        <div class="cupHeading">
+          <h2 id="cupTitle">Grand Prix</h2>
+          <div id="cupSets" role="group" aria-label="Course set"></div>
+          <span id="cupLength"></span>
+        </div>
+        <div id="cupTabs" role="group" aria-label="Four-race cups"></div>
+        <div id="randomPanel" hidden>
+          <div class="drawRules">
+            <svg aria-hidden="true"><use href="#mark-random"/></svg>
+            <div><b>4 proteins · 4 random themes</b>
+              <span>150–500 residues · α and β each 30–70% of the split, excluding loops</span>
+            </div>
+          </div>
+          <div id="drawTools">
+            <button id="drawOnline">Draw from RCSB</button>
+            <button id="drawLibrary" title="Shuffle matching tracks without internet">From library</button>
+          </div>
+          <span id="drawStatus" role="status"></span>
+        </div>
+        <ol id="cupTracks" aria-label="Race order" tabindex="0"></ol>
+        <div id="cupDetails">
+          <div id="cupKey"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span></div>
+          <div id="cupRules">Points by place <b id="pointScale"></b> · DNF 0</div>
+          <span>Latest race breaks ties</span>
+        </div>
+        <div id="cupActions">
+          <button id="singleRace" class="link">Keep first race only</button>
+          <button id="chooseCup" class="button primary"></button>
+        </div>
+      </div>
+      <div id="importCourse" hidden>
+        <h2 id="editorTitle">Build a course</h2>
+        <div class="switch" id="trackSource">
+          <button id="sourceLibrary">Tracks</button>
+          <button id="sourcePdb">PDB ID or file</button>
+        </div>
+        <div id="pdbFields">
+          <form id="pdbLookup">
+            <input id="pdbId" placeholder="PDB ID · e.g. 1LYZ" aria-label="PDB ID" maxlength="12" spellcheck="false" autocomplete="off">
+            <button type="submit" class="button secondary" id="fetchPdb">Fetch PDB</button>
+          </form>
+          <p>Look up an ID at RCSB or open a local PDB or mmCIF file.</p>
+          <input type="file" id="pdbFile" accept=".pdb,.ent,.mmcif,.cif" aria-label="Protein structure">
+        </div>
+        <div id="trackLibrary" hidden>
+          <select id="savedTracks" aria-label="Choose a track">
+            <option value="lobby" id="lobbyChoice"></option>
+            <option value="file" id="fileChoice" hidden></option>
+            <optgroup id="savedList" label="Saved in this browser"></optgroup>
+          </select>
+          <input hidden type="file" id="trackFile" accept=".json,application/json" aria-label="Protein Cart track file">
+        </div>
+        <div id="chainFields" hidden>
+          <div class="importRow">
+            <label>Chain<select id="chain"></select></label>
+            <label>First Cα<input id="firstCa" type="number" step="1" min="1"></label>
+            <label>Last Cα<input id="lastCa" type="number" step="1" min="1"></label>
+          </div>
+          <p id="rangeHelp"></p>
+        </div>
+        <div id="trackEditor" hidden>
+          <div id="importPreview">
+            <canvas id="customFold" width="420" height="420" aria-label="Selected course"></canvas>
+            <div><small id="previewPdb"></small><b id="courseLength"></b><span id="courseStats"></span><span id="courseSource"></span></div>
+          </div>
+          <div class="trackFields">
+            <label>Course name<input id="customName" maxlength="24" autocomplete="off"></label>
+          </div>
+        </div>
+        <div id="themeBanner" hidden></div>
+        <div id="themePicker">
+          <label>Track theme<select id="trackTheme"></select></label>
+          <div id="themeGrid" role="group" aria-label="Theme previews"></div>
+        </div>
+        <div id="trackTools">
+          <button id="openTrack"><svg><use href="#ic-file"/></svg>Open file</button>
+          <button id="downloadTrack"><svg><use href="#ic-download"/></svg>Download</button>
+          <button id="deleteTrack" hidden><svg><use href="#ic-bin"/></svg>Delete</button>
+        </div>
+        <p id="importStatus" role="status" hidden></p>
+        <p id="trackPrivacy" class="privacy"></p>
+        <div id="trackActions">
+          <button id="saveTrack" class="button secondary" disabled><svg><use href="#ic-save"/></svg><span>Save track</span></button>
+          <button id="useCourse" class="button primary" disabled>Use course</button>
+        </div>
+      </div>
+      <div id="gameMenu" hidden>
+        <h2 id="menuTitle">Race menu</h2>
+        <p id="menuHint">The race keeps going while this menu is open.</p>
+        <div class="options">
+          <div>
+            <h3>Sound</h3>
+            <fieldset id="raceMix">
+              <legend>Race music</legend>
+              <label><input type="radio" name="raceMix" value="original"> Original</label>
+              <label><input type="radio" name="raceMix" value="overdrive" checked> Overdrive</label>
+              <output id="mixInfo"></output>
+            </fieldset>
+            <div id="mixer"></div>
+            <button id="toggleSound" class="button secondary">Mute sound</button>
+          </div>
+          <div>
+            <h3>Controls <button id="resetKeys">Reset keys</button></h3>
+            <div id="bindings"></div>
+            <p id="bindHelp" role="status"></p>
+            <label class="startOption"><input type="checkbox" id="startHelper" checked> Show start boost helper</label>
+          </div>
+        </div>
+        <div class="menuActions">
+          <button id="quitRace" class="link">Leave race</button>
+          <button id="resume" class="button primary">Resume</button>
+        </div>
+      </div>
+    </dialog>
+    <div id="tools">
+      <button id="audio" class="round" title="Sound and controls" aria-label="Sound and controls"><svg><use href="#ic-volume"/></svg></button>
+      <button id="screen" class="round" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#ic-expand"/></svg></button>
+    </div>
+    <div id="toast" role="status" hidden></div>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

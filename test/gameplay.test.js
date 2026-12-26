@@ -1,0 +1,680 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
+import { molecules } from '../public/assets/chemistry.js'
+import { courses } from '../public/assets/molecules.js'
+import { Track } from '../public/track.js'
+import { ClientRace } from '../public/client-race.js'
+import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, difficulties, DRIFT_LENGTH, drive, FLYOVER, jets, jumpHeight,
+  KEY, launchPower, MAX_LIPIDS, moveKart, newDriver, Race, setKeys, STEP, topSpeed, turbo, unpack } from '../public/race.js'
+
+const lyz = new Track(0)
+const straight = new Track(2, { name: 'Straight', pdb: 'Test',
+  ca: Array.from({ length: 18 }, (_, i) => [0, 0, -i * 3.8]), helices: [], sheets: [] })
+const player = { id: 1, car: 0, jet: 0, buffer: 0 }
+const advance = (p, frames, track = straight) => {
+  for (let i = 0; i < frames; i++) drive(p, track, STEP)
+}
+
+test('The flyover precedes the three counts and ignores early input without losing held gas', () => {
+  const race = new Race(straight, [player])
+  const [p] = race.racers
+  for (let i = 0; i < FLYOVER / STEP; i++) {
+    setKeys(p, KEY.GAS | KEY.BOOST | KEY.JUMP | KEY.DROP)
+    setKeys(p, KEY.GAS)
+    race.step()
+    assert.ok(!p.v && !p.jumpTap && !p.dropTap && p.startPower === null)
+  }
+  assert.equal(race.snapshot().time, -3)
+  for (let n = 0; n < COUNTDOWN / STEP; n++) race.step()
+  assert.equal(race.time, 0)
+  race.step()
+  assert.ok(p.v > 0 && !p.jump && !p.boosting && !p.startPower)
+})
+
+test('Launch timing scales the first second of acceleration and keeps the starting cell', () => {
+  // Use real countdown ticks on both boundaries including one tick too early.
+  for (const [tap, power] of [[null, null], [121, -1], [120, 0.25], [105, 0.625], [90, 1],
+    [75, 0.625], [60, 0.25], [54, 0.15], [45, 0], [36, -0.6], [30, -1], [1, -1]]) {
+    const race = new Race(straight, [player])
+    race.time = -COUNTDOWN
+    const [p] = race.racers
+    for (let n = 180; n > 0; n--) {
+      if (n === tap) setKeys(p, KEY.GAS | KEY.BOOST)
+      setKeys(p, KEY.GAS)
+      race.step()
+      assert.equal(Math.abs(p.d), 0)
+      assert.equal(p.charge, BOOST_UNIT)
+    }
+    assert.equal(race.time, 0)
+    assert.equal(turbo(p), power > 0)
+    assert.ok(Math.abs(boostLevel(p) - Math.max(0, power)) < 1e-8)
+    const state = unpack(race.snapshot().racers[0])
+    if (power === null) assert.equal(state.startPower, null)
+    else assert.ok(Math.abs(state.startPower - power) < 1e-8)
+    for (let n = 0; n < 60; n++) race.step()
+    assert.ok(Math.abs(p.v - cars[0].launch * (1 + 0.8 * power)) < 1e-6)
+    assert.ok(!turbo(p) && p.charge === BOOST_UNIT + 60)
+    race.step()
+    assert.ok(Math.abs(p.v - cars[0].launch * (1 + 0.8 * power + STEP)) < 1e-6)
+  }
+})
+
+test('The first tap wins for each driver, holding through GO never spends charge, and a fresh tap does', () => {
+  const race = new Race(straight, [player, { ...player, id: 2 }])
+  race.time = -COUNTDOWN
+  const [early, timed] = race.racers
+  const held = KEY.GAS | KEY.BOOST
+  for (let n = 180; n > 0; n--) {
+    setKeys(early, n % 2 ? KEY.GAS : held)
+    setKeys(timed, n <= 90 ? held : KEY.GAS)
+    race.step()
+  }
+  const client = new ClientRace(straight, [player, { ...player, id: 2 }], 2)
+  race.step()
+  client.receive(race.snapshot(), 0)
+  for (let n = 1; n <= 6; n++) {
+    setKeys(timed, held)
+    race.step()
+    const predicted = client.animate(1000 * n * STEP, STEP, held)
+    assert.ok(Math.abs(predicted.v - timed.v) < 0.01 && turbo(predicted))
+  }
+  assert.ok(early.v < cars[0].launch * STEP * 7 && early.v < timed.v)
+  assert.equal(early.charge, timed.charge)
+  assert.equal(timed.charge, BOOST_UNIT + 7)
+  setKeys(timed, KEY.GAS)
+  setKeys(timed, held)
+  race.step()
+  assert.ok(timed.boosting && timed.charge === 8)
+})
+
+test('Only the center tick earns the strongest launch, and the ramp is symmetric', () => {
+  for (let n = 1; n <= 30; n++) {
+    assert.ok(launchPower(1.5 + n * STEP) < launchPower(1.5 + (n - 1) * STEP))
+    assert.ok(Math.abs(launchPower(1.5 + n * STEP) - launchPower(1.5 - n * STEP)) < 1e-8)
+  }
+})
+
+test('Isoleucine loads a shared, capped inventory. Each tap drops one slick, even when held', () => {
+  const track = new Track(2, { ...straight.course, traits: '---IIII-----------' })
+  const race = new Race(track, [player, { ...player, id: 2 }])
+  race.time = 1
+  const [p, q] = race.racers
+  const items = track.items.filter(o => o.kind === 'lipidPickup')
+  assert.equal(items.length, 4)
+  for (const o of items) {
+    for (const kart of [p, q]) {
+      Object.assign(kart, { d: o.d, x: o.x })
+      race.collect(kart, o.d - 0.05)
+      assert.equal(kart.slip, 0)
+    }
+  }
+  assert.equal(p.lipids, MAX_LIPIDS)
+  assert.equal(q.lipids, 1)
+  q.d = p.d - 40
+  for (let i = 0; i < 80; i++) {
+    setKeys(p, KEY.DROP)
+    race.step()
+  }
+  assert.equal(p.lipids, MAX_LIPIDS - 1)
+  assert.equal(race.slicks.length, 1)
+  assert.ok(race.slicks[0].d < p.d)
+  const client = new ClientRace(track, [player, { ...player, id: 2 }], 2)
+  client.receive(race.snapshot(), 0)
+  assert.equal(client.racers[0].lipids, p.lipids)
+  assert.equal(client.slicks[0].kind, 'lipid')
+  assert.ok(Math.abs(client.slicks[0].x - p.x) < 0.01)
+  setKeys(p, 0)
+  setKeys(p, KEY.DROP)
+  setKeys(p, 0)
+  race.step()
+  assert.equal(race.slicks.length, 2)
+  race.time += 11
+  race.step()
+  assert.equal(race.slicks.length, 0)
+})
+
+test('Dropped lipids catch one rival across a barrel seam and spare the owner, jumps and shields', () => {
+  for (const h of lyz.helices.slice(0, 2)) {
+    const race = new Race(lyz, [player, { ...player, id: 2 }])
+    const [p, q] = race.racers
+    const edge = Math.PI * h.radius
+    Object.assign(p, { d: h.start + 24, x: edge - 0.5, lipids: 1 })
+    race.time = 4
+    race.dropLipid(p)
+    const [slick] = race.slicks
+    p.d = q.d = slick.d + 0.2
+    q.x = -edge + 0.5
+    const cross = kart => race.collect(kart, slick.d - 0.5)
+    cross(p)
+    q.shield = 1
+    cross(q)
+    q.shield = 0
+    q.jump = AIR_TIME / 2
+    cross(q)
+    assert.ok(!q.slip && !p.slip && race.slicks.length === 1)
+    q.jump = 0
+    cross(q)
+    assert.ok(q.slip && q.vx && !race.slicks.length)
+    assert.ok(race.events.some(([kind, id]) => kind === 'slickHit' && id === p.id))
+  }
+})
+
+test('Wider loops and sheet flares keep clear sightlines open and leave the helix circumference unchanged', () => {
+  const track = new Track(2, { ...straight.course, sheets: [[4, 8]], helices: [[11, 16]] })
+  const [start, end] = track.sheets[0]
+  assert.ok(Math.abs(2 * track.sample(150, 'span') - 12.7 * 1.3 * 1.05) < 1e-6)
+  assert.ok(Math.abs(2 * track.sample(start + 14, 'span') - 19.8 * 1.5 * 1.05) < 1e-6)
+  assert.ok(2 * track.sample(end - 33, 'span') > 38)
+  assert.ok(straight.frames.every(f => !f.guard))
+  for (const f of track.frames) if (f.tube === 1) assert.equal(f.span, Math.PI * f.radius)
+})
+
+test('A drop into a tunnel gets rails even on a straight imported backbone', () => {
+  const track = new Track(2, { ...straight.course, helices: [[3, 7], [11, 16]] })
+  const h = track.helices.find(h => h.inside)
+  const lip = h.start - h.enter
+  assert.equal(track.sample(lip - 80, 'guard'), 0)
+  assert.equal(track.sample(lip, 'guard'), 1)
+  assert.equal(track.sample(h.start + 10, 'guard'), 0)
+  assert.ok(track.frames.every(f => Math.abs(f.rise) < 1e-8))
+})
+
+test('Both blind edges stop outward slides, including boosts, jumps and player impacts', () => {
+  for (const side of [-1, 1]) {
+    // Both sides of this long crest have constant width up to the exit.
+    const track = lyz, d = 3700
+    const curb = at => track.sample(at, 'offset') + side * track.sample(at, 'span')
+    assert.equal(track.sample(d, 'guard'), 1)
+    const race = new Race(track, [player, { ...player, id: 2 }])
+    const [p, q] = race.racers
+    Object.assign(p, { d, x: curb(d), v: 70, boosting: 1, vx: side * 24, yaw: side * 0.5,
+      shove: side * 16, jump: 0.3, keys: KEY.GAS | (side > 0 ? KEY.RIGHT : KEY.LEFT) })
+    const predicted = { ...p }
+    for (let n = 0; n < 25; n++) {
+      drive(p, track, STEP)
+      moveKart(predicted, track, STEP)
+      assert.equal(predicted.x, p.x)
+      assert.ok((curb(p.d) - p.x) * side > 1 && !p.fall && !p.edge)
+      assert.ok(p.v >= 70 && p.yaw * side <= 0 && p.shove === 0)
+    }
+    assert.ok(p.d > d + 28)
+    Object.assign(q, { d: p.d, x: p.x - side * 1.7 })
+    race.bump()
+    assert.ok((curb(p.d) - p.x) * side > 1 && p.shove === 0)
+    const x = p.x
+    setKeys(p, KEY.GAS | (side > 0 ? KEY.LEFT : KEY.RIGHT))
+    advance(p, 14, track)
+    assert.ok((x - p.x) * side > 0.35 && p.yaw * side < 0)
+  }
+})
+
+test('A released turn retains its heading and throttle alone runs off a bend', () => {
+  const p = newDriver(player, 0, 0)
+  p.v = 30
+  setKeys(p, KEY.GAS | KEY.LEFT)
+  advance(p, 3)
+  setKeys(p, KEY.GAS)
+  advance(p, 22)
+  const { x, yaw } = p
+  advance(p, 16)
+  assert.ok(p.x < x - 0.48 && Math.abs(p.yaw - yaw) < 0.001)
+  const race = new Race(lyz, [player])
+  race.time = 0
+  setKeys(race.racers[0], KEY.GAS)
+  for (let i = 0; i < 600 && !race.racers[0].fall; i++) race.step()
+  assert.ok(race.racers[0].fall)
+  assert.equal(race.racers[0].turn, 0)
+  assert.equal(race.racers[0].boosting, 0)
+})
+
+test('A wing can skim either curb, but a sustained or large overshoot still falls', () => {
+  for (const sign of [-1, 1]) {
+    const p = newDriver(player, 0, 120)
+    p.v = topSpeed(p)
+    p.keys = KEY.GAS
+    p.x = sign * (straight.sample(p.d, 'span') + 1.15)
+    advance(p, 90)
+    assert.ok(!p.fall && !p.edge && p.d > 190 && p.v === topSpeed(p))
+    p.x += sign * 0.4
+    advance(p, 15)
+    assert.ok(!p.fall && Math.abs(p.edge - 0.25) < 1e-8)
+    advance(p, 5)
+    assert.ok(p.fall && !p.edge)
+    p.fall = 0
+    p.x = sign * (straight.sample(p.d, 'span') + 3.1)
+    advance(p, 1)
+    assert.ok(p.fall)
+  }
+})
+
+test('A small overshoot can be countersteered back onto the road even at full HEPES boost', () => {
+  for (const sign of [-1, 1]) for (const boosting of [0, 1]) {
+    const border = straight.sample(120, 'span')
+    const p = newDriver({ ...player, buffer: 1 }, sign * border, 120)
+    p.v = topSpeed(p) + boosting * buffers[1].strength
+    p.boosting = boosting
+    p.yaw = sign * 0.12
+    p.vx = p.v * Math.sin(p.yaw)
+    setKeys(p, KEY.GAS)
+    advance(p, 11)
+    let worst = 0
+    for (let i = 0; i < 31; i++) {
+      const correct = p.yaw * sign > -0.07
+      setKeys(p, KEY.GAS | (correct ? sign > 0 ? KEY.LEFT : KEY.RIGHT : 0))
+      advance(p, 1)
+      worst = Math.max(worst, Math.abs(p.x) - border)
+      assert.equal(p.fall, 0)
+    }
+    assert.ok(worst > 1.5 && !p.edge && Math.abs(p.x) < border)
+  }
+})
+
+test('An inward slide gets a short recovery window, bounded by time and distance', () => {
+  for (const sign of [-1, 1]) {
+    const border = straight.sample(120, 'span')
+    for (const [overshoot, ticks] of [[2.3, 27], [3.1, 1]]) {
+      const p = newDriver(player, sign * (border + overshoot), 120)
+      Object.assign(p, { yaw: -sign * 0.01, v: 50, keys: KEY.GAS })
+      advance(p, ticks - 1)
+      assert.equal(p.fall, 0)
+      advance(p, 1)
+      assert.ok(p.fall)
+    }
+  }
+})
+
+test('Client prediction never flashes a false fall during a last-moment recovery', () => {
+  for (const fps of [30, 60, 144, 240]) {
+    const lineup = [{ ...player, buffer: 1 }]
+    const race = new Race(straight, lineup)
+    const client = new ClientRace(straight, lineup, player.id)
+    const [p] = race.racers
+    const border = straight.sample(120, 'span'), v = topSpeed(p) + buffers[1].strength
+    Object.assign(p, { d: 120, x: border, v, yaw: 0.12, vx: v * Math.sin(0.12), boosting: 1 })
+    race.time = 1
+    client.receive(race.snapshot(), 0)
+    const input = s => KEY.GAS | (s > 0.18 && s < 0.37 ? KEY.LEFT : 0)
+    let tick = 0, maxEdge = 0
+    for (let f = 1; f <= fps * 0.65; f++) {
+      const now = f / fps
+      while ((tick + 1) * STEP < now - 1e-6) {
+        setKeys(p, input(tick * STEP))
+        race.step()
+        maxEdge = Math.max(maxEdge, p.edge)
+        if (++tick % 3 === 0) client.receive(race.snapshot(), tick * STEP * 1000)
+      }
+      const local = client.animate(now * 1000, 1 / fps, input(now - 1 / fps))
+      assert.equal(local.fall, 0, 'False fall at ' + fps + ' Hz')
+    }
+    assert.ok(maxEdge > 0.32 && maxEdge < 0.44 && !p.fall && client.racers[0].x < border)
+    p.x = border + 5
+    race.step()
+    client.receive(race.snapshot(), (tick + 1) * STEP * 1000)
+    assert.ok(p.fall && client.racers[0].fall)
+  }
+})
+
+test('A shifting glycine edge can pass under the kart without an instant reset', () => {
+  const track = new Track(2, { ...straight.course, traits: '----G-------------' })
+  const lane = -track.sample(track.residues[4], 'span') - 0.5
+  for (const boost of [0, 1]) {
+    const p = newDriver({ ...player, buffer: 1 }, lane, track.residues[4] - 29)
+    p.v = topSpeed(p) + boost * buffers[1].strength
+    p.boosting = boost
+    p.keys = KEY.GAS
+    let longest = 0
+    while (p.d < track.residues[4] + 30) {
+      drive(p, track, STEP)
+      assert.equal(p.fall, 0)
+      longest = Math.max(longest, p.edge)
+    }
+    assert.ok(longest > 0.1 && longest < 0.32)
+    assert.equal(p.edge, 0)
+    assert.equal(p.x, lane)
+  }
+})
+
+test('Faster jets have less steering authority and a choice of buffer never changes base speed', () => {
+  const rows = jets.map((jet, i) => {
+    const p = newDriver({ ...player, jet: i }, 0, 0)
+    p.v = 50
+    setKeys(p, KEY.GAS | KEY.RIGHT)
+    advance(p, 12)
+    return [topSpeed(p), p.yaw, jet.handling]
+  }).sort((a, b) => a[0] - b[0])
+  for (let i = 1; i < rows.length; i++) {
+    assert.ok(rows[i][0] > rows[i - 1][0])
+    assert.ok(rows[i][1] < rows[i - 1][1])
+    assert.ok(rows[i][2] < rows[i - 1][2])
+  }
+})
+
+test('Boost softens steering over the same distance for every jet and tank', () => {
+  for (const [jet] of jets.entries()) {
+    function turn(buffer, boosted) {
+      const p = newDriver({ ...player, jet, buffer }, 0, 0)
+      p.v = topSpeed(p)
+      if (boosted) p.v += buffers[buffer].strength
+      setKeys(p, KEY.GAS | KEY.LEFT | (boosted ? KEY.BOOST : 0))
+      // Interpolate at exactly 15 m, not the next tick at each speed.
+      while (p.d < 15) {
+        const { d, yaw, x } = p
+        drive(p, straight, STEP)
+        assert.ok(p.d > d)
+        if (p.d >= 15) {
+          const fraction = (15 - d) / (p.d - d)
+          return { yaw: yaw + (p.yaw - yaw) * fraction, x: x + (p.x - x) * fraction }
+        }
+      }
+    }
+    const base = turn(0, false)
+    assert.ok(base.yaw < -0.22 && base.x < -1)
+    for (const [buffer] of buffers.entries()) {
+      const boosted = turn(buffer, true)
+      const ratio = boosted.yaw / base.yaw
+      assert.ok(ratio > 0.57 && ratio < 0.82, String(ratio))
+      assert.ok(boosted.x / base.x > 0.51 && boosted.x / base.x < 0.8)
+    }
+  }
+})
+
+test('A 75 ms steering tap stays gentle after release, including partial prediction frames', () => {
+  for (const [buffer, tank] of buffers.entries()) {
+    let reference
+    for (const fps of [30, 60, 144, 240]) {
+      const p = newDriver({ ...player, buffer }, 0, 0)
+      p.v = topSpeed(p) + tank.strength
+      p.boosting = 1
+      for (const [key, duration] of [[KEY.RIGHT, 0.075], [0, 0.375]]) {
+        setKeys(p, KEY.GAS | key)
+        for (let t = 0; t < duration; t += 1 / fps) moveKart(p, straight, Math.min(1 / fps, duration - t))
+      }
+      reference ??= p.yaw
+      assert.ok(Math.abs(p.yaw - reference) < 1e-8)
+      assert.ok(p.yaw > 0.072 && p.yaw < 0.096 && p.turn < 0.001)
+    }
+  }
+})
+
+test('The wheel eases in and cannot turn the kart in place', () => {
+  const p = newDriver(player, 0, 0)
+  setKeys(p, KEY.LEFT)
+  advance(p, 30)
+  assert.equal(p.yaw, 0)
+  setKeys(p, 0)
+  advance(p, 30)
+  p.v = topSpeed(p)
+  setKeys(p, KEY.GAS | KEY.RIGHT)
+  advance(p, 3)
+  const tap = p.yaw
+  advance(p, 3)
+  assert.ok(tap > 0 && p.yaw > tap * 2)
+})
+
+test('Reversals carry through two ticks at any speed and stacked boosts cap the turn rate', () => {
+  for (const sign of [-1, 1]) {
+    let cruise
+    for (const extra of [{}, { boosting: 1 }, { boosting: 1, pad: 1, mini: 1 }]) {
+      const p = newDriver({ ...player, buffer: 1 }, 0, 0)
+      Object.assign(p, extra)
+      p.v = topSpeed(p) + p.boosting * buffers[1].strength + p.pad * 20 + p.mini * 12
+      setKeys(p, KEY.GAS | (sign > 0 ? KEY.RIGHT : KEY.LEFT))
+      advance(p, 12)
+      cruise ??= Math.abs(p.yaw)
+      assert.ok(sign * p.yaw >= cruise && sign * p.yaw <= 1.251 * cruise)
+      setKeys(p, KEY.GAS | (sign > 0 ? KEY.LEFT : KEY.RIGHT))
+      advance(p, 2)
+      assert.ok(p.turn * sign > 0 && p.vx * sign > 0)
+      advance(p, 1)
+      assert.ok(p.turn * sign < 0)
+      const heading = p.yaw
+      advance(p, 3)
+      assert.ok((p.yaw - heading) * sign < 0)
+    }
+  }
+})
+
+test('Neutral drift holds an arc and countersteering widens it without changing sides', () => {
+  const slide = steer => {
+    const p = newDriver(player, -4, 0)
+    p.v = topSpeed(p)
+    setKeys(p, KEY.GAS | KEY.DRIFT | KEY.RIGHT)
+    advance(p, 5)
+    const before = p.yaw
+    setKeys(p, KEY.GAS | KEY.DRIFT | steer)
+    advance(p, 21)
+    assert.equal(p.fall, 0)
+    assert.equal(p.driftSide, 1)
+    assert.equal(p.drift, DRIFT_LENGTH)
+    assert.ok(p.yaw > before)
+    return p.yaw
+  }
+  const neutral = slide(0)
+  assert.ok(slide(KEY.RIGHT) > neutral && neutral > slide(KEY.LEFT))
+})
+
+test('Braking, jumping, slicks, hits and slow speeds cancel a charged slide', () => {
+  for (const interruption of [{ keys: KEY.BRAKE }, { jumpTap: true }, { slip: 1 }, { hit: 1 }, { v: 10 }]) {
+    const p = newDriver(player, 0, 0)
+    Object.assign(p, { v: 45, driftSide: -1, drift: DRIFT_LENGTH }, interruption)
+    advance(p, 1)
+    assert.equal(p.driftSide, 0)
+    assert.equal(p.drift, 0)
+    assert.equal(p.mini, 0)
+  }
+})
+
+test('A drift needs a sustained turn, then pays once on release without spending charge', () => {
+  const race = new Race(straight, [player])
+  const p = race.racers[0]
+  p.v = 59
+  race.time = 1
+  p.x = -4
+  setKeys(p, KEY.GAS | KEY.DRIFT)
+  for (let i = 0; i < 30; i++) race.step()
+  assert.equal(p.drift, 0)
+  setKeys(p, KEY.GAS | KEY.DRIFT | KEY.RIGHT)
+  for (let i = 0; i < 6; i++) race.step()
+  const normal = newDriver(player, 0, 0)
+  setKeys(normal, KEY.GAS | KEY.RIGHT)
+  advance(normal, 6)
+  assert.ok(p.yaw > normal.yaw)
+  setKeys(p, KEY.GAS)
+  race.step()
+  assert.equal(p.mini, 0)
+  setKeys(p, KEY.GAS | KEY.DRIFT | KEY.LEFT)
+  for (let i = 0; i < 26; i++) race.step()
+  assert.equal(p.drift, DRIFT_LENGTH)
+  assert.equal(unpack(race.snapshot().racers[0]).driftSide, -1)
+  const before = p.charge
+  setKeys(p, KEY.GAS)
+  race.step()
+  assert.ok(p.mini > 0 && p.charge > before)
+  assert.equal(p.drift, 0)
+  assert.equal(race.events.filter(([kind]) => kind === 'drift').length, 1)
+  setKeys(p, KEY.GAS | KEY.DRIFT | KEY.BRAKE)
+  advance(p, 45)
+  assert.equal(p.mini, 0)
+})
+
+test('Charging, spending, sugar and boost speed use the chosen tank, including while coasting', () => {
+  assert.deepEqual(new Set(buffers.map(b => b.bars)), new Set([3, 4, 5]))
+  assert.equal(new Set(buffers.map(b => b.color)).size, 6)
+  for (const [i, buffer] of buffers.entries()) {
+    const race = new Race(lyz, [{ ...player, buffer: i }])
+    const [p] = race.racers
+    assert.ok(molecules[buffer.molecule])
+    assert.equal(topSpeed(p), cars[0].top)
+    p.charge = 0
+    advance(p, 1200)
+    assert.equal(p.charge, BOOST_UNIT * buffer.bars / 2)
+    advance(p, 1200)
+    const capacity = BOOST_UNIT * buffer.bars
+    assert.equal(p.charge, capacity)
+    setKeys(p, KEY.BOOST)
+    drive(p, straight, STEP)
+    assert.equal(p.boosting, buffer.duration)
+    assert.ok(p.v > 0)
+    assert.equal(p.charge, capacity - BOOST_UNIT + buffer.bars / 4)
+    p.v = topSpeed(p)
+    advance(p, 46)
+    assert.equal(p.v, topSpeed(p) + buffer.strength)
+    p.charge = 0
+    const sugar = lyz.items.find(item => item.kind === 'sugar')
+    p.x = sugar.x
+    p.d = sugar.d
+    race.collect(p, p.d - 0.5)
+    assert.equal(p.charge, BOOST_UNIT)
+  }
+})
+
+test('Every fifth second, distance scales normal and boosted speed by up to ten percent', () => {
+  const race = new Race(straight, [player, { ...player, id: 2 }, { ...player, id: 3 }])
+  const [first, middle, last] = race.racers
+  race.time = 5 - 2 * STEP
+  first.d = 320
+  middle.d = 220
+  last.d = 120
+  race.step()
+  assert.equal(last.pace, 1)
+  race.step()
+  assert.deepEqual(race.racers.map(p => p.pace), [1, 1.05, 1.1])
+  assert.equal(topSpeed(last), topSpeed(first) * 1.1)
+  for (const p of race.racers) {
+    p.v = topSpeed(p)
+    setKeys(p, KEY.GAS | KEY.BOOST)
+    advance(p, 45)
+  }
+  assert.ok(Math.abs(last.v / first.v - 1.1) < 1e-6)
+  assert.equal(unpack(race.snapshot().racers[1]).pace, 1.05)
+  first.finish = middle.finish = 8
+  race.time = 10
+  race.step()
+  assert.equal(last.pace, 1)
+})
+
+test('All three bot levels complete a course, in speed order', () => {
+  const times = difficulties.map((_, difficulty) => {
+    const race = new Race(lyz, [{ ...player, bot: true, id: -1, difficulty }])
+    while (!race.done) race.step()
+    return race.racers[0].finish
+  })
+  assert.ok(times[0] > times[1] && times[1] > times[2] && times[2] > 0, String(times))
+})
+
+test('Proline walls are permanent and jumpable across every lane, including the tunnel seam', () => {
+  for (const track of [lyz, new Track(1)]) {
+    const rocks = track.items.filter(o => o.kind === 'proline')
+    assert.deepEqual(rocks.map(o => o.ca), track.index ? [37, 86, 143] : [70, 79])
+    for (const rock of rocks) {
+      assert.equal(rock.d, track.residues[rock.ca - 1])
+      assert.equal(rock.halfWidth, track.sample(rock.d, 'span'))
+      assert.equal(rock.x, track.sample(rock.d, 'offset'))
+      for (const fraction of [-1, -0.5, 0, 0.5, 1]) {
+        const race = new Race(track, [player])
+        const [p] = race.racers
+        Object.assign(p, { x: rock.x + rock.halfWidth * fraction, d: rock.d, v: 50, jump: AIR_TIME / 2 })
+        race.collect(p, p.d - 0.1)
+        assert.ok(p.v >= 50 && !p.hop)
+        p.jump = 0
+        race.collect(p, p.d - 0.1)
+        assert.ok(p.v < 35 && p.hop > 0)
+        assert.ok(!race.hidden.has(rock.id))
+        advance(p, 9, track)
+        assert.ok(jumpHeight(p) > 1)
+      }
+      const pad = track.pads.find(o => o.ca === rock.ca)
+      if (pad) {
+        const race = new Race(track, [player])
+        const [p] = race.racers
+        Object.assign(p, { d: pad.d, x: pad.x, v: 50 })
+        race.collect(p, p.d - 0.1)
+        assert.ok(!p.pad && p.hop)
+        Object.assign(p, { hop: 0, jump: AIR_TIME / 2, v: 50 })
+        race.collect(p, p.d - 0.1)
+        assert.ok(p.v > 50 && p.pad && !p.hop)
+      }
+    }
+  }
+})
+
+test('Each difficulty jumps the full-width barriers on both built-in courses', () => {
+  for (const t of [lyz, new Track(1)]) for (const [difficulty] of difficulties.entries()) {
+    const race = new Race(t, [{ ...player, id: -1, bot: true, difficulty }])
+    while (!race.done) race.step()
+    assert.ok(race.racers[0].finish && !race.events.some(([kind]) => kind === 'proline'))
+    assert.ok(race.events.filter(([kind]) => kind === 'jump').length >= t.items.filter(o => o.kind === 'proline').length)
+  }
+})
+
+test('A glycine pinches and shifts pavement on loops and sheets, leaving the kart and helix alone', () => {
+  const source = { ...straight.course, sheets: [[4, 7]], helices: [[11, 16]] }
+  const base = new Track(2, source)
+  const traits = source.ca.map((_, i) => [1, 4, 12].includes(i) ? 'G' : '-').join('')
+  const track = new Track(2, { ...source, traits })
+  for (const i of [1, 4]) {
+    const d = track.residues[i]
+    assert.ok(track.section(d).width < base.section(d).width * 0.75)
+    assert.ok(Math.abs(track.section(d).offset) > 0.6)
+    assert.equal(track.section(d + 30).offset, 0)
+    const p = newDriver(player, 0, d - 15)
+    p.v = 60
+    advance(p, 30, track)
+    assert.equal(p.x, 0)
+    assert.equal(p.yaw, 0)
+    const edge = newDriver(player, -Math.sign(track.sample(d, 'offset')) * track.sample(d, 'span'), d)
+    drive(edge, track, STEP)
+    assert.ok(!edge.fall)
+    edge.x = track.sample(d, 'offset') + track.sample(d, 'span') + 1.6
+    advance(edge, 19, track)
+    assert.ok(!edge.fall && edge.edge)
+    advance(edge, 1, track)
+    assert.ok(edge.fall)
+  }
+  const d = track.residues[12]
+  assert.equal(track.section(d).span, base.section(d).span)
+  assert.equal(track.section(d).offset, 0)
+  assert.ok(lyz.frames.some(f => Math.abs(f.bank) > 0.2))
+  assert.ok(lyz.frames.every(f => !f.tube || !f.bank))
+})
+
+test('Glucose and ATP retain the reference heavy atoms, rings, substitutions and stereochemistry', () => {
+  for (const [key, expected] of [['BGC', { C: 6, O: 6 }], ['ATP', { C: 10, N: 5, O: 13, P: 3 }]]) {
+    const { atoms, bonds } = molecules[key]
+    const positions = {}, counts = {}, links = new Map()
+    for (const [name, ...coords] of atoms) {
+      positions[name] = new Vector3(...coords)
+      counts[name[0]] = (counts[name[0]] || 0) + 1
+    }
+    assert.deepEqual(counts, expected)
+    for (const [i, j, order] of bonds) {
+      const a = atoms[i][0], b = atoms[j][0]
+      links.set([a, b].sort().join(' '), order)
+      const length = positions[a].distanceTo(positions[b])
+      assert.ok(length > 1.15 && length < 1.75)
+    }
+    function chain(...names) {
+      for (let i = 1; i < names.length; i++) assert.ok(links.has([names[i - 1], names[i]].sort().join(' ')))
+    }
+    function stereo(o, a, b, c) {
+      const [x, y, z] = [a, b, c].map(name => positions[name].clone().sub(positions[o]))
+      return Math.sign(x.cross(y).dot(z))
+    }
+    if (key === 'BGC') {
+      assert.equal(links.size, 12)
+      chain('C1', 'C2', 'C3', 'C4', 'C5', 'O5', 'C1')
+      chain('C5', 'C6', 'O6')
+      for (let i = 1; i <= 4; i++) chain('C' + i, 'O' + i)
+      assert.deepEqual([1, 2, 3, 4, 5].map(i =>
+        stereo('C' + i, 'O' + i, i === 1 ? 'O5' : 'C' + (i - 1), 'C' + (i + 1))), [1, -1, 1, -1, -1])
+    } else {
+      assert.equal(links.size, 33)
+      chain('N9', "C1'", "C2'", "C3'", "C4'", "O4'", "C1'")
+      chain("C4'", "C5'", "O5'", 'PA', 'O3A', 'PB', 'O3B', 'PG')
+      for (const letter of 'ABG') assert.equal(links.get('O1' + letter + ' P' + letter), 2)
+      assert.deepEqual([1, 2, 3, 4].map(i => stereo("C" + i + "'", i === 1 ? 'N9' : "O" + i + "'",
+        i === 1 ? "O4'" : "C" + (i - 1) + "'", "C" + (i + 1) + "'")), [1, -1, -1, -1])
+    }
+  }
+})

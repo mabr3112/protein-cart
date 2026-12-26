@@ -1,0 +1,466 @@
+import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, DRIFT_LENGTH, FLYOVER, lateral, launchPower,
+  MAX_AMMO, moveKart, rank, setKeys, STEP, unpack } from './race.js'
+import { MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
+import { racerModel } from './rivals.js'
+import { clamp, smooth } from './track.js'
+import { describeProtein } from './protein-info.js'
+
+export function formatTime(t, precision = 2) {
+  const scale = 10 ** precision
+  const ticks = Math.round(Math.max(0, t) * scale)
+  const min = Math.floor(ticks / (scale * 60))
+  const seconds = ((ticks % (scale * 60)) / scale).toFixed(precision)
+  return min + ':' + seconds.padStart(3 + precision, '0')
+}
+
+// Reconcile at 20 Hz and predict the intervening frames with local input.
+export class ClientRace {
+  constructor(track, lineup, id) {
+    this.track = track
+    this.lineup = lineup
+    this.id = id
+    this.focus = lineup.some(p => p.id === id) ? id : null
+    this.racers = []
+    this.hidden = new Set()
+    this.shots = []
+    this.slicks = []
+    this.time = -COUNTDOWN - FLYOVER
+    this.endAt = 240
+  }
+
+  receive(tick, now) {
+    this.received = now
+    this.time = tick.time
+    this.endAt = tick.endAt
+    this.hidden = new Set(tick.hidden)
+    this.shots = tick.shots.map(([id, d, x, kind, target, lock, dodged]) =>
+      ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged }))
+    this.slicks = tick.slicks.map(([d, x]) => ({ kind: 'lipid', d, x }))
+    this.racers = tick.racers.map(row => {
+      const current = unpack(row)
+      const last = this.racers.find(p => p.id === current.id)
+      const error = last ? last.d - current.d : 0
+      const dx = last ? lateral(this.track, current.d, current.x, last.x) : 0
+      // Start a fall where the kart actually cleared the curb. A delayed
+      // packet can otherwise show the old on-road pose dropping through it.
+      const continuous = last && !current.finish && !current.fall && Math.abs(error) < 10 && Math.abs(dx) < 6
+      if (continuous) {
+        current.d += error
+        current.x += dx
+      }
+      return Object.assign({}, this.lineup.find(e => e.id === current.id), current,
+        { error: continuous ? error : 0, dx: continuous ? dx : 0 })
+    })
+    const target = this.racers.find(p => p.id === this.focus)
+    if (!target || (target.id !== this.id && target.finish && this.racers.some(p => !p.finish))) this.watchNext()
+  }
+
+  get watching() {
+    const self = this.racers.find(p => p.id === this.id)
+    return self ? !!self.finish : !this.lineup.some(e => e.id === this.id)
+  }
+
+  watchNext(direction = 1) {
+    const active = this.racers.filter(p => !p.finish)
+    const group = active.length ? active : this.racers
+    const i = group.findIndex(p => p.id === this.focus)
+    this.focus = i < 0 ? [...group].sort(rank)[0]?.id : group[(i + direction + group.length) % group.length]?.id
+  }
+
+  animate(now, dt, keys) {
+    // Limit extrapolation during a stall or when returning from another tab.
+    const delta = Math.min(0.1, dt, Math.max(0, 0.18 - (now - this.received) / 1000))
+    if (this.time > 0) {
+      const decay = 1 - Math.exp(-delta * 13)
+      for (const p of this.racers) {
+        if (p.finish) continue
+        p.d -= p.error * decay
+        p.x -= p.dx * decay
+        p.dx *= 1 - decay
+        p.error *= 1 - decay
+        if (p.fall > 0) {
+          p.fall = Math.max(0.001, p.fall - delta)
+          continue
+        }
+        if (p.id === this.id) setKeys(p, keys)
+        for (let left = delta; left > 0; left -= STEP) moveKart(p, this.track, Math.min(STEP, left))
+        p.d = Math.min(p.d, this.track.length)
+      }
+      for (const shot of this.shots) {
+        if (shot.age === null) shot.d += delta * SHOT_SPEEDS[shot.kind]
+        else {
+          shot.age += delta
+          const target = this.racers.find(p => p.id === shot.target)
+          if (target && !shot.dodged) {
+            shot.d = target.d
+            shot.x = target.x
+          }
+        }
+      }
+    }
+    this.time += delta
+    return this.racers.find(p => p.id === this.focus)
+  }
+}
+
+const $ = id => document.getElementById(id)
+function update(id, text) {
+  const el = $(id)
+  const value = String(text)
+  if (el.textContent !== value) el.textContent = value
+}
+
+// Orthographic overview of the same fold, baked once per sprint.
+class CourseMap {
+  constructor(track) {
+    this.track = track
+    this.ctx = $('map').getContext('2d')
+    const canvas = this.base = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 300
+    const ctx = canvas.getContext('2d')
+    const coords = track.frames.map(({ pos: p }) => [p.x * 0.85 - p.z * 0.53, -0.91 * p.y + p.z * 0.35 + p.x * 0.22])
+    const xs = coords.map(([x]) => x), ys = coords.map(([, y]) => y)
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys)
+    const scale = Math.min(312 / w, 250 / h)
+    const left = 180 - scale * (Math.min(...xs) + w / 2)
+    const top = 150 - scale * (Math.min(...ys) + h / 2)
+    this.points = coords.map(([x, y]) => [x * scale + left, y * scale + top])
+    ctx.lineJoin = ctx.lineCap = 'round'
+    for (const outline of [true, false]) {
+      for (let i = 0; i < this.points.length - 1; i += 4) {
+        const f = track.frames[i]
+        ctx.strokeStyle = outline ? '#10215a' : f.tube > 0.6 ? f.inside ? '#fe8da9' : '#ff5759' : f.arrow ? '#ffd139' : '#86e5e0'
+        ctx.lineWidth = (outline ? 12 : 6) + f.tube * 6
+        ctx.beginPath()
+        ctx.moveTo(...this.points[i])
+        ctx.lineTo(...this.points[Math.min(i + 4, this.points.length - 1)])
+        ctx.stroke()
+      }
+    }
+  }
+
+  draw(racers, focus) {
+    const ctx = this.ctx
+    ctx.clearRect(0, 0, 360, 300)
+    ctx.drawImage(this.base, 0, 0)
+    for (const p of [...racers.filter(p => p !== focus), focus]) {
+      const i = clamp(Math.round(p.d / this.track.step), 0, this.points.length - 1)
+      ctx.beginPath()
+      ctx.arc(...this.points[i], p === focus ? 14 : 9, 0, Math.PI * 2)
+      ctx.fillStyle = racerModel(p).color
+      ctx.fill()
+      ctx.lineWidth = p === focus ? 6 : 4
+      ctx.strokeStyle = p === focus ? 'white' : '#0b1643'
+      ctx.stroke()
+    }
+  }
+}
+
+const feedback = {
+  oxygen: '+1 O₂', sugar: '+1 Boost', atp: 'ATP surge', pad: 'Cα turbo',
+  lipidPickup: '+1 Lipid', drop: 'Lipid dropped', slickHit: 'Lipid hit!',
+  lipid: 'Lipid slip!', hit: 'O₂ hit!', return: 'Back on track', fire: 'O₂ away', bump: 'Bumped!',
+  drift: 'Drift boost!', proline: 'Proline bump!', shield: 'Shield · 1 hit', block: 'Blocked!',
+  drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'Already in first', dodge: 'Dodged!',
+  tankFull: 'Tank full · Boost first',
+}
+
+const itemHints = {
+  single: 'Drop slick', triple: 'Drop slick', sugar: '+1 boost', shield: '3 hits · 10s',
+  mega: 'Load 3 O₂', insulin: 'Fire drain dart', tank: '+100% capacity', iptg: 'Free boost · 20s',
+  tele: 'Target first place', super: 'Autopilot · 10s',
+}
+const itemFeedback = {
+  mega: '+3 O₂', tank: '+100% tank', iptg: 'Free boost!', shield: 'Shield · 3 hits',
+  super: 'Autopilot!', sugar: '+1 Boost', insulin: 'Insulin away', tele: 'Telepathic shot!',
+}
+const icon = kind => '#ic-' + (kind === 'single' || kind === 'triple' ? 'lipid-pickup' : kind)
+
+function showEffect(id, seconds, label) {
+  const el = $(id)
+  el.hidden = !seconds
+  if (!seconds) return
+  const text = label + Math.ceil(seconds) + 's'
+  if (el.lastElementChild.textContent !== text) el.lastElementChild.textContent = text
+}
+
+export class Hud {
+  constructor(race, sound) {
+    this.race = race
+    this.sound = sound
+    this.map = new CourseMap(race.track)
+    this.lastDraw = -1
+    this.stamp = 0
+    this.notice = ''
+    this.lastPad = -2
+    this.chain = 0
+    this.markers = new Map()
+    update('flyTitle', race.track.course.name)
+    update('flyFold', race.track.course.pdb + ' · ' + race.track.residues.length + ' Cα')
+    update('flyTheme', race.track.theme.name)
+    describeProtein($('flyProtein'), race.track.course)
+    $('waitProtein').hidden = true
+    $('countdown').textContent = ''
+    $('chargeBar').classList.remove('active')
+    $('race').classList.toggle('watching', race.watching)
+    $('lane').replaceChildren()
+    for (const entry of race.lineup) {
+      const dot = document.createElement('i')
+      dot.style.backgroundColor = racerModel(entry).color
+      if (entry.id === race.id) dot.className = 'self'
+      $('lane').append(dot)
+      this.markers.set(entry.id, dot)
+    }
+    $('ammo').replaceChildren(...Array.from({ length: MAX_AMMO }, () => document.createElement('span')))
+    this.cells = []
+  }
+
+  events(events) {
+    // The server sends an ETA every 50 ms. Trigger audio when it arrives
+    // so a slow WebGL frame cannot swallow most of the warning.
+    const me = this.race.racers.find(p => p.id === this.race.id)
+    if (me?.megaIncoming) this.sound.incoming(me.megaIncoming, true)
+    else if (me?.incoming && this.race.time > 0 && !document.hidden) this.sound.incoming(me.incoming)
+    for (const [kind, id, owner] of events) {
+      if (kind === 'megaWarn') {
+        if (id === this.race.id) this.sound.play('megaWarn')
+        continue
+      }
+      if (id !== owner && ['hit', 'bump', 'drain', 'blast', 'teleBlast'].includes(kind) && owner === this.race.id) {
+        this.notice = kind === 'bump' ? 'Boost bump!' : 'Direct hit!'
+        this.stamp = this.race.time + 0.8
+        this.sound.play('select')
+      } else if (id === this.race.focus) {
+        if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
+          this.sound.play(kind)
+          continue
+        }
+        this.notice = feedback[kind] || ''
+        if (kind === 'box') this.notice = rewards[owner].name
+        if (kind === 'use') this.notice = itemFeedback[owner]
+        if (kind === 'pad') {
+          this.chain = this.race.time - this.lastPad < 0.64 ? this.chain + 1 : 1
+          this.lastPad = this.race.time
+          if (this.chain > 1) this.notice = 'Turbo ×' + this.chain
+        }
+        this.stamp = this.race.time + 0.64
+        this.sound.play(kind === 'use' ? owner : kind)
+      }
+    }
+  }
+
+  inventory(p) {
+    const [active, next] = p.inventory
+    const button = $('dropLipid')
+    const signature = (active?.kind || '') + (active?.uses || '') + '/' + (next?.kind || '')
+    if (this.rack !== signature) {
+      this.rack = signature
+      $('itemRack').hidden = !active
+      $('resources').classList.toggle('queued', !!active)
+      button.classList.toggle('boxed', !!active)
+      button.querySelector('use').setAttribute('href', icon(active?.kind || 'single'))
+      if (active) {
+        const { name, color } = rewards[active.kind]
+        $('activeItem').style.setProperty('--item', color)
+        $('activeItem').querySelector('use').setAttribute('href', icon(active.kind))
+        update('itemName', name)
+        update('itemAction', itemHints[active.kind] + (active.kind === 'triple' ? ' ×' + active.uses : ''))
+        button.style.setProperty('--item', color)
+        button.setAttribute('aria-label', 'Use ' + name)
+      } else button.setAttribute('aria-label', 'Drop lipid')
+      const spare = $('nextItem')
+      spare.classList.toggle('empty', !next)
+      spare.setAttribute('aria-label', next ? 'Next item, ' + rewards[next.kind].name : 'Empty slot')
+      spare.querySelector('span').textContent = next?.kind === 'triple' ? '×3' : ''
+      spare.style.setProperty('--item', next ? rewards[next.kind].color : '')
+      if (next) spare.querySelector('use').setAttribute('href', icon(next.kind))
+    }
+    update('dropCount', active ? (active.kind === 'triple' ? active.uses : '') : p.lipids)
+    button.disabled = !active && !p.lipids
+    $('resources').classList.toggle('extra', p.ammo > MAX_AMMO)
+    showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ')
+    showEffect('iptgTime', p.iptg, 'IPTG ')
+    showEffect('autoTime', p.auto, 'Auto ')
+    const meter = $('megaCharge')
+    meter.hidden = p.ammo < 3 || !!p.stun || !!p.fall
+    const full = p.fireHold >= MEGA_TIME - 1e-8
+    document.querySelector('#touch [data-key="64"]').classList.toggle('ready', full)
+    if (!meter.hidden) {
+      meter.classList.toggle('charging', p.fireHold > 0)
+      meter.classList.toggle('ready', full)
+      meter.style.setProperty('--charge', Math.floor(100 * p.fireHold / MEGA_TIME) + '%')
+      update('megaText', full ? 'Release to fire!' : p.fireHold ? 'Charging mega' : 'Hold for mega')
+      if (full && !this.charged && p.id === this.race.id) this.sound.play('charged')
+    }
+    this.charged = full
+  }
+
+  launchHint(p, time) {
+    let text = '', state = ''
+    if (!$('startHelper').checked) {
+      $('launchHint').hidden = true
+      $('launchHint').dataset.state = this.lastLaunch = ''
+      return
+    }
+    if (p.startPower !== null) {
+      state = p.startPower > 0 ? 'ready' : 'miss'
+      if (p.startPower > 0) {
+        const label = p.startPower === 1 ? 'Perfect!' : time < 0 ? 'Launch' : 'Rocket start!'
+        text = label + ' +' + Math.round(80 * p.startPower) + '%'
+      }
+      else text = p.startPower < 0 ? 'Slow start' : 'Normal start'
+    } else if (time < 0 && !this.race.watching) {
+      const power = launchPower(-time)
+      if (time < -2) {
+        state = 'wait'
+        text = 'Boost halfway through 2'
+      } else if (power > 0) {
+        state = time <= -1 ? 'now' : 'late'
+        text = state === 'now' ? 'Aim for center' : 'Boost fading'
+        $('launchNeedle').style.left = clamp((time + 2) * 100, 0, 100) + '%'
+      }
+    }
+    if (this.lastLaunch === text) return
+    this.lastLaunch = text
+    $('launchHint').hidden = !text
+    $('launchHint').dataset.state = state
+    update('launchText', text)
+  }
+
+  draw(p, now) {
+    const { racers, id, time, track, endAt } = this.race
+    const me = racers.find(r => r.id === id)
+    const flying = time < -COUNTDOWN
+    if (this.flying === undefined) this.sound.mode('race', time, track.theme.id)
+    if (this.flying !== flying) {
+      this.flying = flying
+      $('race').classList.toggle('inFlight', flying)
+      $('flyover').hidden = !flying
+    }
+    if (flying) {
+      const elapsed = time + COUNTDOWN + FLYOVER
+      $('flyover').style.opacity = smooth(0, 0.28, elapsed) * smooth(FLYOVER - 0.8, FLYOVER - 1.65, elapsed)
+      return
+    }
+    // A spectator can first see the new heat well after its countdown.
+    if (time < 1 || this.lastLaunch !== '') this.launchHint(p, time)
+    const countdown = time < 0 ? Math.ceil(-time) : time < 0.8 ? 'GO!' : ''
+    if (this.lastCount !== countdown) {
+      update('countdown', countdown)
+      $('countdown').classList.remove('pop')
+      if (countdown) {
+        void $('countdown').offsetWidth
+        $('countdown').classList.add('pop')
+        this.sound.play(time < 0 ? 'count' : 'go')
+      }
+      this.lastCount = countdown
+    }
+    update('time', formatTime(p.finish || time))
+    if (now - this.lastDraw < 33 && this.lastDraw >= 0) return
+    this.lastDraw = now
+    update('place', [...racers].sort(rank).indexOf(p) + 1)
+    update('field', '/ ' + racers.length)
+    let tail
+    for (const other of racers) {
+      if (!other.finish && !other.fall && other.d < p.d - 0.5 && (!tail || other.d > tail.d)) tail = other
+    }
+    $('pursuit').hidden = !tail
+    if (tail) {
+      update('rearName', tail.name)
+      update('gap', Math.round(p.d - tail.d) + ' m')
+      $('rearDot').style.background = racerModel(tail).color
+    }
+    update('speed', Math.round(p.v * 3.6))
+    update('ammoCount', p.ammo)
+    update('lipidCount', p.lipids)
+    this.inventory(p)
+    $('lipidStock').classList.toggle('ready', p.lipids > 0)
+    for (let i = 0; i < MAX_AMMO; i++) $('ammo').children[i].classList.toggle('on', i < p.ammo)
+    const units = p.charge / BOOST_UNIT
+    const bars = buffers[p.buffer].bars
+    if (this.cells.length !== bars) {
+      this.cells = Array.from({ length: bars }, () => document.createElement('i'))
+      $('chargeBar').replaceChildren(...this.cells)
+    }
+    update('boostCount', Math.floor(units))
+    $('chargeBar').parentElement.classList.toggle('over', units > bars)
+    for (const [i, cell] of this.cells.entries()) {
+      const fill = clamp(units - i, 0, 1)
+      cell.classList.toggle('ready', fill === 1)
+      cell.style.setProperty('--fill', Math.floor(fill * 100) + '%')
+      cell.style.setProperty('--extra', Math.floor(clamp(units - bars - i, 0, 1) * 100) + '%')
+    }
+    $('chargeBar').classList.toggle('active', !!p.boosting || !!p.auto)
+    const seg = track.section(p.d)
+    $('drift').hidden = !p.drift
+    if (p.drift) {
+      $('drift').classList.toggle('charged', p.drift >= DRIFT_LENGTH)
+      $('drift').style.setProperty('--charge', Math.floor(100 * p.drift / DRIFT_LENGTH) + '%')
+      update('drift', p.drift >= DRIFT_LENGTH ? 'Release to boost' : 'Drifting')
+    }
+    $('progress').classList.toggle('onGrid', p.d < 16)
+    const section = p.finish ? 'Finish' : seg.tube > 0.5
+      ? seg.inside ? 'α-Helix · Inside' : 'α-Helix · Outside' : seg.arrow > 0.5 ? 'β-Sheet' : 'Loop'
+    if (section !== this.section) {
+      this.section = section
+      update('structure', section)
+      const label = $('structure')
+      label.dataset.type = seg.tube > 0.5 ? 'helix' : seg.arrow > 0.5 ? 'sheet' : 'loop'
+      label.classList.remove('arrive')
+      if (time > 0) {
+        void label.offsetWidth
+        label.classList.add('arrive')
+      }
+    }
+    update('residue', 'Cα ' + track.residue(p.d) + ' / ' + track.residues.length)
+    const exit = !p.fall && track.exitGuide(p.d, p.x)
+    const sign = $('helixExit')
+    sign.hidden = !exit
+    if (exit) {
+      sign.classList.toggle('unsafe', !!exit.unsafe)
+      if (sign.dataset.direction !== exit.direction) {
+        sign.dataset.direction = exit.direction
+        sign.title = 'Helix exit ' + exit.direction
+      }
+      update('exitDistance', exit.distance ? exit.distance + ' m' : 'now')
+    }
+    const until = endAt - time
+    // Time the jump by speed down the road, even on a steep diagonal.
+    let warning = exit?.unsafe ? 'Steer ' + exit.direction + '!' : ''
+    if (!p.jump && !p.shield && !p.auto) {
+      const speed = p.v * Math.cos(p.yaw)
+      for (let i = track.nextItem(p.d); i < track.items.length; i++) {
+        const rock = track.items[i]
+        if (rock.d - p.d > Math.max(28, speed * 1.12)) break
+        if (rock.kind === 'proline') {
+          warning = rock.d - p.d <= speed * 0.59 ? 'Proline · Jump!' : 'Proline ahead'
+          break
+        }
+      }
+    }
+    if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= 0.53 ? 'Mega · Jump!' : 'Mega shot!'
+    $('notice').classList.toggle('danger', !!(p.megaIncoming || p.stun))
+    const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Knocked out!' :
+      warning || (p.hit ? 'O₂ hit!' : p.slip ? 'Lipid slip!' : this.stamp > time ? this.notice :
+      until < 15 ? Math.ceil(until) + 's left' : p.boosting ? 'Boost!' : seg.pinch > 0.35 ? 'Glycine' : '')
+    update('notice', message)
+    $('watch').hidden = !this.race.watching
+    if (me?.finish && !this.finished) {
+      this.finished = true
+      describeProtein($('waitProtein'), track.course)
+    }
+    $('race').classList.toggle('watching', this.race.watching)
+    if (!$('watch').hidden) {
+      update('watchState', me ? 'Finished' : id ? 'Spectating · Seat reserved' : 'Spectating · Grid full')
+      update('watchName', p.name)
+    }
+    for (const [key, dot] of this.markers) {
+      const driver = racers.find(r => r.id === key)
+      dot.hidden = !driver
+      if (driver) dot.style.left = Math.max(0, driver.d / track.length * 100) + '%'
+    }
+    this.map.draw(racers, p)
+    this.sound.engine(p.v, boostLevel(p))
+  }
+}

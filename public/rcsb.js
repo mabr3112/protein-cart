@@ -1,0 +1,145 @@
+import { parseStructure, courseFromChain } from './structure.js'
+import { CUP_SIZE, MIN_AA, MAX_AA, eligible, pdbId, shuffled } from './random-cup.js'
+import { themes } from './themes.js'
+
+export const limit = 64 * 1024 * 1024
+export async function download(id, timeout = 30000) {
+  if (!pdbId.test(id)) throw new Error('Enter a PDB ID such as 1LYZ.')
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  let bytes = 0
+  try {
+    const response = await fetch('https://files.rcsb.org/download/' + id.toLowerCase() + '.cif', {
+      signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+    })
+    if (response.status === 404) throw new Error('PDB ' + id + ' was not found. Check the ID.')
+    if (!response.ok) throw new Error('RCSB returned ' + response.status + '. Try again or choose a file.')
+    const reader = response.body.getReader()
+    const chunks = []
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > limit) {
+        await reader.cancel()
+        throw new Error('This structure exceeds 64 MiB. Choose a smaller file.')
+      }
+      chunks.push(value)
+    }
+    return new Blob(chunks)
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('PDB lookup timed out. Try again or choose a file.')
+    if (error instanceof TypeError) throw new Error('Could not reach RCSB. Check the connection or choose a file.')
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const criterion = (attribute, operator, value) =>
+  ({ type: 'terminal', service: 'text', parameters: { attribute, operator, value } })
+
+// Ask for polymer entities so a small chain in a large complex can't qualify
+// an unrelated protein. Bound the file size for a draw of several structures.
+const query = {
+  type: 'group', logical_operator: 'and', nodes: [
+    criterion('entity_poly.rcsb_entity_polymer_type', 'exact_match', 'Protein'),
+    criterion('entity_poly.rcsb_sample_sequence_length', 'range',
+      { from: MIN_AA, to: MAX_AA, include_lower: true, include_upper: true }),
+    criterion('rcsb_entry_info.deposited_atom_count', 'less_or_equal', 18000),
+    criterion('rcsb_entry_info.deposited_model_count', 'equals', 1),
+    ...['HELIX_P', 'SHEET'].map(type => criterion('rcsb_polymer_instance_feature_summary.type', 'exact_match', type)),
+  ],
+}
+
+async function search(options) {
+  const request = { query, return_type: 'polymer_entity',
+    request_options: { results_content_type: ['experimental'], ...options } }
+  const url = 'https://search.rcsb.org/rcsbsearch/v2/query?json=' + encodeURIComponent(JSON.stringify(request))
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  try {
+    const response = await fetch(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+    if (!response.ok || response.status === 204) throw new Error('No results')
+    return await response.json()
+  } catch {
+    throw new Error('Could not search RCSB. Check the connection or draw from the library.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function candidates(random) {
+  const { total_count: total } = await search({ return_counts: true })
+  if (!Number.isSafeInteger(total) || total < CUP_SIZE) throw new Error('Too few proteins returned by RCSB.')
+  // Neighbouring IDs often come from one experiment. Interleave shuffled
+  // pages from distant parts of the index instead of picking adjacent hits.
+  const rows = 32
+  const pages = Math.min(CUP_SIZE, Math.ceil(total / rows))
+  const results = await Promise.allSettled(Array.from({ length: pages }, async (_, i) => {
+    const lo = Math.floor(total * i / pages)
+    const hi = Math.floor(total * (i + 1) / pages)
+    const start = lo + Math.floor(random() * Math.max(1, hi - lo - rows + 1))
+    const result = await search({ paginate: { start, rows: Math.min(rows, hi - lo) } })
+    return shuffled(result.result_set || [], random)
+  }))
+  // Keep the rest of the draw usable when one index page times out.
+  const lists = results.filter(r => r.status === 'fulfilled').map(r => r.value)
+  if (!lists.length) throw results[0].reason
+  const entries = new Map()
+  for (let i = 0; i < rows; i++) {
+    for (const list of lists) {
+      const match = list[i]?.identifier?.match(/^(.+)_(\d+)$/)
+      if (match && pdbId.test(match[1])) {
+        const id = match[1].toUpperCase()
+        if (!entries.has(id)) entries.set(id, match[2])
+      }
+    }
+  }
+  return [...entries]
+}
+
+function courseForEntry(text, id, entity) {
+  const { pdb, chains, description } = parseStructure(text, entity)
+  if (pdb !== id) return
+  const title = description?.trim() || id + ' Sprint'
+  const name = title.length > 24 ? title.slice(0, 23).replace(/\s\S{0,6}$/, '') + '…' : title
+  for (const chain of chains) {
+    if (chain.inferred || chain.ca.length < MIN_AA || chain.ca.length > MAX_AA) continue
+    const course = courseFromChain(pdb, chain, 1, chain.ca.length, name)
+    if (eligible(course)) return course
+  }
+}
+
+// Only the host's worker contacts RCSB. Stream accepted cards as we find
+// them, with at most two structures in flight and a finite retry budget.
+export async function drawRcsbCup(progress, random = Math.random) {
+  const skies = shuffled(themes, random).slice(0, CUP_SIZE).map(t => t.id)
+  progress({ themes: skies })
+  const entries = (await candidates(random)).slice(0, 32)
+  const names = new Set()
+  let found = 0, checked = 0
+  async function collect() {
+    while (entries.length && found < CUP_SIZE) {
+      const [id, entity] = entries.shift()
+      let course
+      try {
+        const file = await download(id, 9000)
+        course = courseForEntry(await file.text(), id, entity)
+      } catch {
+        // An unavailable or malformed deposition should not spoil a draw.
+      }
+      if (found === CUP_SIZE) return
+      checked++
+      // Many entries are separate crystal structures of the same protein.
+      if (course && names.has(course.name.toLowerCase())) course = undefined
+      if (course) {
+        names.add(course.name.toLowerCase())
+        course.theme = skies[found++]
+      }
+      progress({ checked, course })
+    }
+  }
+  await Promise.all([collect(), collect()])
+  if (found !== CUP_SIZE) throw new Error('Could not find four matching chains. Try a new draw or use the library.')
+}

@@ -1,0 +1,671 @@
+import * as T from 'three'
+import { courseOptions, courses, cupInfo, customSlot, randomCup } from './circuits.js'
+import { CupPicker, composition } from './cup-picker.js'
+import { describeProtein } from './protein-info.js'
+import { Track, clamp } from './track.js'
+import { Overview } from './overview.js'
+import { CourseImporter } from './import-course.js'
+import { RacerImporter } from './import-racer.js'
+import { racerModel } from './rivals.js'
+import { courseTheme } from './themes.js'
+import { checkedCourse } from './course.js'
+import { Menu } from './scenery.js'
+import { World } from './world.js'
+import { ClientRace, Hud } from './client-race.js'
+import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, releaseControls } from './race.js'
+import { Results } from './standings.js'
+import { Lobby, showEquipment } from './lobby.js'
+import { RivalView } from './rival-view.js'
+import { Sound } from './sound.js'
+import { Settings } from './settings.js'
+import { compounds, moleculeIcon } from './chemistry.js'
+
+const solo = document.documentElement.dataset.mode === 'solo'
+const $ = id => document.getElementById(id)
+for (const [kind, code] of Object.entries(compounds)) moleculeIcon($('ic-' + kind), code)
+const on = (id, fn) => { $(id).onclick = fn }
+const visible = (id, show) => { $(id).hidden = !show }
+const labels = ['title', 'lobby', 'race', 'results']
+const storage = {
+  read(key, tab = false) {
+    try { return (tab ? sessionStorage : localStorage).getItem('pc-' + key) } catch { return null }
+  },
+  write(key, value, tab = false) {
+    try { (tab ? sessionStorage : localStorage).setItem('pc-' + key, value) } catch { /* private window */ }
+  },
+}
+const sound = new Sound(storage.read('sound') !== 'off')
+const settings = new Settings(storage, sound)
+$('course').replaceChildren(...courseOptions())
+const importer = new CourseImporter(useCourse)
+const lobby = new Lobby(send)
+const picker = new CupPicker((type, data) => {
+  if (!online) return picker.shared('Reconnecting. Try again in a moment.')
+  send(type, data)
+})
+const results = new Results(sound)
+let fold, custom
+const menu = new Menu()
+const rivalView = new RivalView(menu, graphicsError)
+const shapes = new Map()
+const racer = new RacerImporter(menu, data => {
+  if (!online) return racer.shared('Reconnecting. Try again in a moment.')
+  send('protein', data)
+}, solo)
+let renderer, socket, room, id, race, hud, world
+let localOnly = false, observer = false
+let page = 'title', online = false, picked = { car: 0, jet: 0, buffer: 0 }
+let token = storage.read('key', true), lastSeries = -1, toastTimer
+let anchor, keys = 0, last = 0, scale = 1, slow = 0, frames = 0
+function toast(text, delay = 2600) {
+  $('toast').textContent = text
+  visible('toast', true)
+  clearTimeout(toastTimer)
+  if (delay) toastTimer = setTimeout(() => visible('toast', false), delay)
+}
+
+function startGraphics() {
+  try {
+    renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' })
+  } catch {
+    toast('WebGL 2 is unavailable. Enable graphics acceleration or try another browser.', 0)
+    return false
+  }
+  $('view').addEventListener('webglcontextlost', () => toast('Graphics interrupted. Restoring…', 0))
+  $('view').addEventListener('webglcontextrestored', () => location.reload())
+  addEventListener('resize', resize)
+  resize()
+  requestAnimationFrame(render)
+  return true
+}
+
+function resize() {
+  // Cap fill rate on high-DPI screens. The DOM HUD stays at native resolution.
+  const cap = Math.sqrt(2300000 / (innerWidth * innerHeight))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, cap) * scale)
+  renderer.setSize(innerWidth, innerHeight, false)
+  $('view').style.width = innerWidth + 'px'
+  $('view').style.height = innerHeight + 'px'
+  locatePreview()
+}
+
+function locatePreview() {
+  if (page === 'lobby') {
+    const rect = $(racer.active ? 'racerShape' : rivalView.active ? 'rivalShape' : 'turntable').getBoundingClientRect()
+    const x = rect.left + rect.width * 0.5
+    // The preview faces the camera. Leave room for the outside jet near
+    // the edge of a wide screen, where perspective stretches its fins.
+    const stretch = Math.hypot(1, (x - innerWidth / 2) / innerHeight)
+    const width = rect.width * (racer.active ? 0.78 : 0.89) / stretch
+    anchor = { x: x / innerWidth, y: (rect.top + rect.height * 0.5) / innerHeight,
+      width: Math.min(width, rect.height * 1.28) / innerWidth }
+  } else {
+    const rect = $('hero').getBoundingClientRect()
+    anchor = { x: rect.x / innerWidth, y: rect.y / innerHeight, width: rect.width / innerWidth }
+  }
+}
+
+function render(now) {
+  requestAnimationFrame(render)
+  const dt = last ? Math.min((now - last) / 1000, 0.2) : 1 / 60
+  last = now
+  if (page === 'race' && race?.racers.length) {
+    const focus = race.animate(now, dt, keys)
+    if (!focus) return
+    world.render(renderer, now / 1000, dt, race, focus)
+    hud.draw(focus, now)
+  } else if (page === 'lobby' || page === 'title') {
+    menu.render(renderer, now / 1000, page === 'lobby', anchor)
+    if (page === 'lobby' && fold) {
+      const large = $('dialog').open && !$('overview').hidden
+      fold.draw(large ? $('route') : $('fold'), now / 1000, large)
+      importer.preview?.draw($('customFold'), now / 1000)
+      if ($('dialog').open && !$('cupPicker').hidden) picker.draw(now / 1000)
+    }
+  }
+  if (page === 'results') results.draw(renderer, now)
+  if (document.hidden || page === 'results') return
+  // Adapt after sustained slow frames, never in response to a single loading spike.
+  slow += dt
+  if (++frames === 90) {
+    const newScale = slow > 2.45 ? Math.max(0.6, scale - 0.15) : slow < 1.65 ? Math.min(1, scale + 0.05) : scale
+    if (newScale !== scale) {
+      scale = newScale
+      resize()
+    }
+    frames = slow = 0
+  }
+}
+
+function navigate(next) {
+  if (page === next) return
+  if (page === 'results') results.clear()
+  if (next === 'race' && page === 'lobby') send('input', { keys })
+  else release()
+  $('dialog').close()
+  page = next
+  for (const screen of labels) visible(screen, page === screen)
+  visible('tools', page === 'title' || page === 'lobby')
+  if (page === 'title' || page === 'lobby') {
+    sound.mode('lobby')
+    world?.clear()
+    lastSeries = -1
+    race = hud = null
+    if (page === 'title') {
+      menu.spin = 0
+      menu.show(0, 0).catch(graphicsError)
+    }
+    locatePreview()
+  }
+}
+
+function graphicsError(err) {
+  console.error(err)
+  toast('Could not load kart graphics. Reload to reconnect.', 0)
+}
+
+function setStatus(message) {
+  $('connection').textContent = message
+  $('status').classList.toggle('online', online)
+  $('join').disabled = !online
+}
+
+function send(type, extra) {
+  if (solo) return socket?.postMessage({ type, ...extra })
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, ...extra }))
+}
+
+function useCourse(course, append) {
+  if (!online) return importer.shared('Reconnecting. Try again in a moment.')
+  // Reopening an unchanged course should leave the custom slot and ready
+  // racers alone. Compare complete recipes since names need not be unique.
+  const recipe = JSON.stringify(course)
+  const same = (data, i) => recipe === JSON.stringify(checkedCourse({ ...data, theme: courseTheme(data, i).id }))
+  if (same(fold.track.course, fold.track.index)) {
+    if (append) send('queue', { action: 'add', index: room.course })
+    else importer.shared()
+    return
+  }
+  const index = courses.findIndex(same)
+  if (index >= 0 && append) {
+    send('queue', { action: 'add', index })
+  } else if (index >= 0) {
+    send('setup', { course: index })
+    importer.shared()
+  } else send('import', { course, append })
+}
+
+function replaceCourse(msg) {
+  $('course').querySelector('option[value="' + customSlot + '"]')?.remove()
+  custom = msg
+  if (custom) {
+    $('course').add(new Option(custom.course.name + ' · ' + custom.course.pdb, customSlot))
+  }
+}
+
+function connect() {
+  if (solo) {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./offline.js').catch(error => console.warn('Offline play unavailable', error))
+    visible('invite', false)
+    visible('showChat', false)
+    socket = new Worker('./solo-worker.js', { type: 'module' })
+    socket.onmessage = ({ data }) => receive(data)
+    socket.onerror = () => {
+      online = false
+      setStatus('Solo unavailable')
+      toast('Could not start the solo race. Reload to try again.', 0)
+    }
+    send('hello')
+    return
+  }
+  $('inviteQR').src = './invite.svg'
+  socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/race')
+  socket.onopen = () => send('hello', { key: token })
+  socket.onclose = () => {
+    online = false
+    importer.shared('Connection lost. Try again after reconnecting.')
+    picker.shared('Connection lost. Try again after reconnecting.')
+    racer.shared('Connection lost. Try again after reconnecting.')
+    release()
+    setStatus('Reconnecting')
+    if (page !== 'title') toast('Connection lost. Rejoining…', 0)
+    setTimeout(connect, 950)
+  }
+  socket.onmessage = ({ data }) => receive(JSON.parse(data))
+}
+
+function receive(msg) {
+  if (msg.type === 'hello') {
+    shapes.clear()
+    online = true
+    visible('toast', false)
+    id = msg.id
+    observer = msg.watching
+    token = msg.key || ''
+    storage.write('key', token, true)
+    $('url').textContent = msg.url
+    localOnly = !solo && new URL(msg.url).hostname === '127.0.0.1'
+    setStatus(solo ? 'Solo' : localOnly ? 'Local only' : 'LAN online')
+  } else if (msg.type === 'protein') {
+    shapes.set(msg.version, msg.chains)
+  } else if (msg.type === 'proteinError') {
+    racer.shared(msg.message)
+  } else if (msg.type === 'course') {
+    replaceCourse(msg)
+    importer.shared()
+  } else if (msg.type === 'courseError') {
+    importer.shared(msg.message)
+  } else if (msg.type === 'cupError') {
+    picker.shared(msg.message)
+  } else if (msg.type === 'added') {
+    importer.shared()
+  } else if (msg.type === 'playlist') {
+    lobby.tracks = msg.tracks
+    picker.shared()
+  } else if (msg.type === 'history') {
+    lobby.history(msg.messages)
+  } else if (msg.type === 'chat') {
+    lobby.message(msg.message)
+  } else if (msg.type === 'chatError') {
+    toast('Sending too quickly. Try again in a moment.')
+  } else if (msg.type === 'room') {
+    room = msg
+    // The host sends each shape just once, before the state that uses it.
+    const active = new Set()
+    for (const { protein } of [...room.seats, ...(room.lineup || []), ...(room.standings || [])]) {
+      if (!protein) continue
+      active.add(protein.version)
+      protein.chains = shapes.get(protein.version)
+    }
+    for (const version of shapes.keys()) if (!active.has(version)) shapes.delete(version)
+    updateRoom()
+  } else if (msg.type === 'tick' && race) {
+    race.receive(msg, performance.now())
+    hud.events(msg.events)
+    world.sparks.emit(msg.events, performance.now() / 1000)
+    world.combat.emit(msg.events, performance.now() / 1000)
+    if (room.phase === 'results') updateRoom()
+  } else if (msg.type === 'full') {
+    toast('All eight seats are full.')
+    $('join').disabled = false
+  }
+}
+
+function element(tag, text, cls = '') {
+  const el = document.createElement(tag)
+  el.textContent = text
+  el.className = cls
+  return el
+}
+
+function updateRoom() {
+  const self = room.seats.find(p => p.id === id)
+  if (custom && ((!self && !observer) || room.custom?.revision !== custom.revision)) replaceCourse(null)
+  const course = courses[room.course] || custom?.course || room.custom
+  const host = id === room.host
+  if (!self && !observer) {
+    racer.last = picked.protein = null
+    navigate('title')
+    $('courseName').textContent = course.name
+    const label = room.course === customSlot ? 'Custom' : 'Course ' + String(room.course + 1).padStart(2, '0')
+    $('pdb').textContent = label + ' · ' + course.pdb
+    setStatus(room.seats.length ? room.seats.length + ' / 8 racers' : solo ? 'Solo' : localOnly ? 'Local only' : 'LAN online')
+    $('joinLabel').textContent = room.phase === 'racing' ? 'Watch' : room.seats.length ? 'Join' : 'Play'
+    return
+  }
+
+  // Hold just the current preview and one WebGL world, even in a long series.
+  if (fold?.track.course !== course || fold.track.trackDifficulty !== room.trackDifficulty) {
+    fold = new Overview(new Track(room.course, course, room.trackDifficulty))
+    const mix = composition(course)
+    $('residueMix').replaceChildren(mix, mix.title)
+    describeProtein($('proteinFact'), course)
+  }
+  if (room.phase !== 'lobby' && room.series !== lastSeries) {
+    lastSeries = room.series
+    if (world?.track !== fold.track) {
+      world?.dispose()
+      world = new World(fold.track)
+    }
+    race = new ClientRace(world.track, room.lineup, id)
+    hud = new Hud(race, sound)
+    $('heat').textContent = room.total > 1 ? 'Race ' + (room.leg + 1) + ' / ' + room.total : ''
+    const cup = cupInfo(room.cup)
+    $('flyHeat').textContent = [cup?.name, $('heat').textContent || 'Single race'].filter(Boolean).join(' · ')
+    if (room.phase === 'racing') world.lineup(room.lineup, id, $('tags')).catch(graphicsError)
+  }
+  if (room.phase === 'racing') {
+    navigate('race')
+    return
+  }
+  if (room.phase === 'results') {
+    navigate('results')
+    results.show(room, world, id, graphicsError)
+    return
+  }
+  navigate('lobby')
+  if ($('dialog').open && !$('importCourse').hidden) importer.lobby(fold.track, host)
+  if ($('dialog').open && !$('cupPicker').hidden) picker.update(room, host, lobby.tracks)
+  if (document.activeElement !== $('name')) $('name').value = self.name
+  picked = { car: self.car, jet: self.jet, buffer: self.buffer }
+  for (const [key, val] of Object.entries(picked)) storage.write(key, String(val))
+  if (self.protein) {
+    picked.protein = racer.last = self.protein
+    if (racer.sharing && racer.picked.protein?.version !== self.protein.version) racer.shared()
+  }
+  showKart()
+  $('seats').replaceChildren()
+  $('seatCount').textContent = solo ? '' : room.seats.length + ' / 8'
+  for (const player of room.seats) {
+    const row = element('div', '', 'seat')
+    const dot = element('i', '')
+    dot.style.color = cars[player.car].color
+    const lead = player.id === room.host
+    const status = !player.online ? 'Offline' : solo ? 'You' : lead ? 'Host' : player.ready ? 'Ready' : 'Choosing'
+    row.append(dot, element('strong', player.name + (player.id === id ? ' (you)' : '')),
+      element('span', racerModel(player).id), element('small', status, lead ? 'host' : player.ready ? 'here' : ''))
+    $('seats').append(row)
+  }
+  const distance = (fold.track.length / 1000).toFixed(2) + ' km'
+  $('foldPdb').textContent = course.pdb + ' · ' + distance
+  $('foldName').textContent = $('courseTitle').textContent = course.name
+  const stats = course.ca.length + ' residues · ' + fold.track.pads.length + ' pads'
+  $('foldInfo').textContent = stats
+  $('routeInfo').textContent = course.pdb + ' · ' + distance + ' · ' + stats + ' · ' + fold.track.theme.name
+  $('course').value = room.course
+  visible('loadPdb', host)
+  $('course').disabled = $('bots').disabled = !host
+  const free = MAX_PLAYERS - room.seats.length
+  $('bots').replaceChildren(...Array.from({ length: free + 1 }, (_, i) => new Option(String(i), i)))
+  $('bots').value = Math.min(free, room.bots)
+  rivalView.update(Math.min(free, room.bots))
+  lobby.update(room, host)
+  const waiting = host && room.seats.slice(1).some(p => !p.online || !p.ready)
+  $('start').disabled = waiting
+  const action = room.cup === randomCup.id ? 'Start Random Cup' : room.cup ? 'Start Grand Prix'
+    : room.total > 1 ? 'Start series' : 'Start race'
+  $('start').firstElementChild.textContent = host ? waiting ? 'Waiting for racers' : action
+    : self.ready ? 'Unready' : 'Ready'
+}
+
+function showKart() {
+  showEquipment(picked)
+  Array.from($('swatches').children).forEach((el, i) => el.classList.toggle('selected', !picked.protein && i === picked.car))
+  if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, undefined, picked.protein).catch(graphicsError)
+}
+
+function customize(key, index, list) {
+  const value = (index + list.length) % list.length
+  picked = { ...picked, [key]: value }
+  if (key === 'car') delete picked.protein
+  showKart()
+  send('custom', { [key]: value })
+}
+
+function setupLobby() {
+  cars.forEach((car, index) => {
+    const btn = element('button', '')
+    btn.style.setProperty('--color', car.color)
+    btn.setAttribute('aria-label', car.id)
+    btn.title = car.id
+    btn.onclick = () => customize('car', index, cars)
+    $('swatches').append(btn)
+  })
+  on('join', () => {
+    $('join').disabled = true
+    const car = storage.read('car')
+    send('join', { name: storage.read('name'), car: car === null ? undefined : Number(car),
+      jet: Number(storage.read('jet')), buffer: Number(storage.read('buffer')) })
+  })
+  on('prevCar', () => customize('car', picked.car - 1, cars))
+  on('nextCar', () => customize('car', picked.car + 1, cars))
+  on('prevJet', () => customize('jet', picked.jet - 1, jets))
+  for (const id of ['nextJet', 'chooseJet']) on(id, () => customize('jet', picked.jet + 1, jets))
+  on('prevBuffer', () => customize('buffer', picked.buffer - 1, buffers))
+  for (const id of ['nextBuffer', 'chooseBuffer', 'flask']) {
+    on(id, () => customize('buffer', picked.buffer + 1, buffers))
+  }
+  for (const surface of [$('turntable'), $('rivalShape'), $('racerShape')]) {
+    let drag = null
+    surface.onpointerdown = e => {
+      drag = e.clientX
+      surface.setPointerCapture(e.pointerId)
+    }
+    surface.onpointermove = e => {
+      if (drag === null) return
+      menu.spin += (e.clientX - drag) * 0.017
+      drag = e.clientX
+    }
+    surface.onlostpointercapture = () => { drag = null }
+  }
+  on('uploadRacer', () => {
+    modal('importRacer')
+    racer.open(picked)
+    locatePreview()
+  })
+  const previewSize = new ResizeObserver(locatePreview)
+  for (const id of ['racerShape', 'turntable', 'rivalShape']) previewSize.observe($(id))
+  $('dialog').addEventListener('scroll', () => { if (racer.active) locatePreview() })
+  on('inspectRivals', () => {
+    modal('rivalView')
+    rivalView.open()
+    locatePreview()
+  })
+  $('dialog').addEventListener('close', () => {
+    if (!rivalView.active && !racer.active) return
+    if (rivalView.active) rivalView.close()
+    if (racer.active) racer.close()
+    if (page === 'lobby') showKart()
+    locatePreview()
+  })
+  $('course').onchange = () => send('setup', { course: Number($('course').value) })
+  for (const mode of ['grandPrix', 'randomCup']) on(mode, () => {
+    picker.open(room, room.host === id, lobby.tracks, mode === 'randomCup')
+    modal('cupPicker')
+  })
+  for (const button of ['myTracks', 'loadPdb', 'addRace', 'editTheme']) on(button, () => {
+    importer.open(button !== 'loadPdb', fold.track, room.host === id, button === 'addRace')
+    modal('importCourse')
+  })
+  $('bots').onchange = () => send('setup', { bots: Number($('bots').value) })
+  $('name').onchange = () => {
+    const name = $('name').value.trim()
+    storage.write('name', name)
+    send('custom', { name })
+  }
+  on('start', () => {
+    if (id === room.host) send('start')
+    else send('ready', { ready: !room.seats.find(p => p.id === id)?.ready })
+  })
+  for (const el of ['quitResults', 'quitRace', 'leave']) on(el, () => send('leave'))
+  on('again', () => send('again'))
+  on('watch', () => race?.watchNext())
+}
+
+function modal(view) {
+  release()
+  if (view === 'gameMenu') {
+    const racing = page === 'race'
+    settings.describeMix(sound)
+    $('menuTitle').textContent = racing ? 'Race menu' : 'Settings'
+    $('menuHint').textContent = racing ? 'The race keeps going while this menu is open.' : 'Saved in this browser.'
+    $('resume').textContent = racing ? 'Resume' : 'Done'
+    visible('quitRace', racing)
+  }
+  for (const name of ['guide', 'share', 'gameMenu', 'overview', 'importCourse', 'importRacer', 'cupPicker', 'rivalView']) visible(name, name === view)
+  $('dialog').showModal()
+  $('dialog').scrollTop = 0
+}
+
+function audioUI() {
+  $('audio').querySelector('use').setAttribute('href', sound.enabled ? '#ic-volume' : '#ic-mute')
+  $('toggleSound').textContent = sound.enabled ? 'Mute sound' : 'Sound on'
+}
+
+function setupTools() {
+  audioUI()
+  on('help', () => modal('guide'))
+  on('invite', () => {
+    $('share').querySelector('p').textContent = localOnly
+      ? 'This server is local only. Open the link in another tab to join on this computer.'
+      : 'Connect to the same network, then scan or open the link.'
+    modal('share')
+  })
+  for (const btn of ['peek', 'inspect']) on(btn, () => modal('overview'))
+  $('route').onpointerdown = e => e.target.setPointerCapture(e.pointerId)
+  $('route').onpointermove = e => {
+    if (!e.target.hasPointerCapture(e.pointerId)) return
+    fold.yaw += e.movementX * 0.012
+    fold.pitch = clamp(fold.pitch + e.movementY * 0.012, -1.5, 1.5)
+  }
+  on('raceMenu', () => modal('gameMenu'))
+  for (const btn of ['close', 'gotIt', 'resume']) on(btn, () => $('dialog').close())
+  $('dialog').addEventListener('click', e => {
+    if (e.target !== $('dialog')) return
+    const b = $('dialog').getBoundingClientRect()
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $('dialog').close()
+  })
+  on('copy', async () => {
+    const url = $('url').textContent
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents($('url'))
+      const sel = getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+      if (!document.execCommand('copy')) return
+    }
+    $('copy').querySelector('use').setAttribute('href', '#ic-check')
+    setTimeout(() => $('copy').querySelector('use').setAttribute('href', '#ic-copy'), 1600)
+  })
+  const toggle = () => {
+    sound.set(!sound.enabled)
+    storage.write('sound', sound.enabled ? 'on' : 'off')
+    audioUI()
+  }
+  on('audio', () => modal('gameMenu'))
+  on('toggleSound', toggle)
+  visible('screen', document.fullscreenEnabled)
+  on('screen', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch { toast('Fullscreen unavailable') }
+  })
+  document.onfullscreenchange = () => {
+    $('screen').querySelector('use').setAttribute('href', document.fullscreenElement ? '#ic-collapse' : '#ic-expand')
+  }
+  document.addEventListener('pointerdown', () => sound.unlock(), { passive: true })
+  document.addEventListener('click', e => {
+    if (e.target.closest('button:not([data-key])')) sound.play('click')
+  })
+}
+
+const held = new Map()
+function input(source, value) {
+  if (value) held.set(source, value)
+  else held.delete(source)
+  keys = 0
+  for (const mask of held.values()) {
+    // When keys overlap, steer with the most recent press. Releasing it
+    // restores the other direction if the player is still holding it.
+    if (mask & (KEY.LEFT | KEY.RIGHT)) keys &= ~(KEY.LEFT | KEY.RIGHT)
+    keys |= mask & KEY_MASK
+  }
+  if (page === 'race' && !race?.watching) send('input', { keys })
+}
+function release() {
+  held.clear()
+  keys = 0
+  for (const button of document.querySelectorAll('#touch button')) button.classList.remove('held')
+  if (page === 'race' && race && !race.watching) {
+    const driver = race.racers.find(p => p.id === id)
+    if (driver) releaseControls(driver)
+    send('input', { keys, cancel: true })
+  }
+}
+
+function setupControls() {
+  document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0)
+  addEventListener('keydown', e => {
+    if ($('dialog').open && settings.capture(e)) return
+    const { mapping } = settings
+    const racing = page === 'race' && !$('dialog').open
+    const drivingAlt = racing && (e.code === 'AltLeft' || e.code === 'AltRight' ||
+      held.has('AltLeft') || held.has('AltRight'))
+    if (e.metaKey || (e.ctrlKey && !(drivingAlt && e.getModifierState('AltGraph'))) ||
+        (e.altKey && !drivingAlt)) return
+    // Consume mapped combinations such as Alt + ← before browser history.
+    if (racing && (e.code === 'Space' || mapping[e.code])) e.preventDefault()
+    if (e.repeat) return
+    sound.unlock()
+    if (e.target.matches('input,select') && !$('dialog').open) {
+      if (e.target.id !== 'chatText' && (e.key === 'Enter' || e.key === 'Escape')) e.target.blur()
+      return
+    }
+    if ($('dialog').open) return
+    if (mapping[e.code] === 'mute') return $('toggleSound').click()
+    if (mapping[e.code] === 'fullscreen') return $('screen').click()
+    if (e.code === 'Escape' && page === 'race') {
+      e.preventDefault()
+      modal('gameMenu')
+    }
+    if (e.code === 'Enter' && !e.target.matches('button')) {
+      if (page === 'title') $('join').click()
+      if (page === 'lobby') $('start').click()
+      if (page === 'results') $('again').click()
+      if (page !== 'race') return
+    }
+    if (page === 'lobby') {
+      if (mapping[e.code] === KEY.GAS) input(e.code, KEY.GAS)
+      if (mapping[e.code] === KEY.LEFT) $('prevCar').click()
+      if (mapping[e.code] === KEY.RIGHT) $('nextCar').click()
+    }
+    if (page === 'race' && mapping[e.code]) {
+      e.preventDefault()
+      if (race.watching) {
+        const key = mapping[e.code]
+        if (key === KEY.LEFT) race.watchNext(-1)
+        if (key === KEY.RIGHT || key === KEY.JUMP) race.watchNext()
+        return
+      }
+      input(e.code, mapping[e.code])
+    }
+  })
+  addEventListener('keyup', e => {
+    if (held.has(e.code)) {
+      if (page === 'race') e.preventDefault()
+      input(e.code, 0)
+    }
+  })
+  for (const btn of document.querySelectorAll('#touch button')) {
+    btn.onpointerdown = e => {
+      btn.setPointerCapture(e.pointerId)
+      btn.classList.add('held')
+      input(e.pointerId, Number(btn.dataset.key))
+      e.preventDefault()
+    }
+    btn.onlostpointercapture = e => {
+      btn.classList.remove('held')
+      input(e.pointerId, 0)
+    }
+  }
+  addEventListener('blur', release)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      release()
+      sound.engine(0, 0)
+    }
+  })
+  setInterval(() => { if (page === 'race' && keys && !race?.watching) send('input', { keys }) }, 180)
+}
+
+if (startGraphics()) {
+  setupLobby()
+  setupTools()
+  setupControls()
+  menu.show(0, 0).catch(graphicsError)
+  connect()
+}

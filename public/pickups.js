@@ -1,0 +1,232 @@
+import * as T from 'three'
+import { Batch, glow } from './art.js'
+import { LIPID_RADIUS, makeFrame } from './track.js'
+import { MAX_PLAYERS } from './race.js'
+import { molecules } from './assets/chemistry.js'
+import { atomColor, compounds, sticks } from './chemistry.js'
+import { insulinDart, itemCase, shieldBadge } from './item-art.js'
+
+const V = T.Vector3
+const palette = { oxygen: '#ff2643', sugar: '#ffc817', atp: '#61ff70', lipid: '#bc62ff', lipidPickup: '#f67cff',
+  shield: '#55ffe5', box: '#47ffdf', insulin: '#ff5acd' }
+const pickupScale = { oxygen: 1.28, sugar: 1.38, atp: 1.21, lipid: LIPID_RADIUS / 2, lipidPickup: 1.08,
+  shield: 0.97, box: 1.13 }
+const shapes = {}
+const gloss = new T.MeshPhongMaterial({ vertexColors: true, specular: 0xaaa6bf, shininess: 32, side: T.DoubleSide })
+gloss.userData.shared = true
+
+function molecule(b, kind) {
+  const code = compounds[kind]
+  const scale = kind === 'sugar' ? 0.29 : 0.205
+  const color = kind === 'sugar' ? '#ffe367' : '#89ff9e'
+  sticks(code, (a, c, order) => {
+    const r = scale * (order === 1 ? 0.2 : 0.105)
+    b.rod(color, new V(...a).multiplyScalar(scale), new V(...c).multiplyScalar(scale), r, r, 6)
+  })
+  for (const [name, x, y, z] of molecules[code].atoms) {
+    const r = (name[0] === 'P' ? 0.62 : 0.51) * scale
+    b.ball(atomColor(code, name), x * scale, y * scale, z * scale, r, r, r, 1)
+  }
+}
+
+function geometry(kind) {
+  if (shapes[kind]) return shapes[kind]
+  const b = new Batch()
+  if (kind === 'box') itemCase(b)
+  else if (kind === 'shield') shieldBadge(b)
+  else if (kind === 'insulin') insulinDart(b)
+  else if (kind === 'oxygen') {
+    for (const sign of [-1, 1]) {
+      b.ball('#ff122b', sign * 0.43, sign * 0.18, 0, 0.64, 0.64, 0.64, 2)
+    }
+  } else if (kind in compounds) {
+    molecule(b, kind)
+  } else if (kind === 'lipidPickup') {
+    // Upright, luminous phospholipid. The two tails lie flat on a slick.
+    b.ball('#a240d1', 0, 0.64, 0, 0.73, 0.73, 0.73, 2)
+    b.ball('#ffa5ff', -0.16, 0.84, 0.13, 0.59, 0.59, 0.59, 2)
+    b.rod('#fff4dd', new V(-0.49, 0.17, 0), new V(0.49, 0.17, 0), 0.16, 0.16, 6)
+    for (const side of [-1, 1]) {
+      const atom = i => new V((0.32 + 0.15 * (i % 2) + 0.04 * i) * side, 0.16 - 0.34 * i, 0)
+      for (let i = 0; i < 4; i++) {
+        b.rod('#ffac2d', atom(i), atom(i + 1), 0.14, 0.14, 6)
+        b.ball('#ffdf73', ...atom(i + 1), 0.16)
+      }
+    }
+  } else {
+    b.ball('#361863', 0, -0.08, 0, 2, 0.19, 2.45)
+    b.ball('#7d36be', -0.18, 0, 0.35, 1.6, 0.13, 1.85)
+    b.ball('#f4a2ff', 0, 0.49, -1, 0.55)
+    for (let s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const p = n => new V((0.39 + 0.23 * (n % 2)) * s, 0.24, -0.77 + 0.65 * n)
+      b.rod('#ffbb35', p(i), p(i + 1), 0.13, 0.13, 6)
+    }
+  }
+  shapes[kind] = b.build()
+  shapes[kind].userData.shared = true
+  return shapes[kind]
+}
+
+const xAxis = new V(1, 0, 0)
+const yAxis = new V(0, 1, 0)
+const zAxis = new V(0, 0, 1)
+const dummy = new T.Object3D()
+const frame = makeFrame()
+
+// One instance buffer per object type, including ammunition in flight.
+export class Pickups {
+  constructor(track) {
+    this.track = track
+    this.group = new T.Group()
+    this.meshes = {}
+    this.lights = {}
+    for (const [kind, tint] of Object.entries(palette)) {
+      const mesh = new T.InstancedMesh(geometry(kind), gloss, 128)
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      mesh.frustumCulled = false
+      this.group.add(mesh)
+      this.meshes[kind] = mesh
+      if (kind === 'lipid') continue
+      const light = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({
+        map: glow, color: tint, transparent: true, opacity: 0.95,
+        depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+      }), 128)
+      light.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      light.frustumCulled = false
+      this.lights[kind] = light
+      this.group.add(light)
+    }
+    this.all = Object.values(this.meshes).concat(Object.values(this.lights))
+  }
+
+  update(d, time, hidden, shots, slicks) {
+    for (const mesh of this.all) mesh.count = 0
+    for (const slick of slicks) {
+      if (slick.d > d - 115 && slick.d < d + 210) this.place(slick, time)
+    }
+    for (let i = this.track.nextItem(d - 115); i < this.track.items.length; i++) {
+      const o = this.track.items[i]
+      if (o.d > d + 210) break
+      if (o.kind === 'pad' || o.kind === 'proline' || hidden.has(o.id)) continue
+      this.place(o, time)
+    }
+    for (const shot of shots) {
+      if (shot.kind === 'mega' || shot.kind === 'tele') continue
+      if (shot.d > d - 115 && shot.d < d + 220) this.place(shot, time, true)
+    }
+    for (const mesh of this.all) if (mesh.count) mesh.instanceMatrix.needsUpdate = true
+  }
+
+  place(o, time, flying = false) {
+    const kind = o.kind
+    const mesh = this.meshes[kind]
+    if (mesh.count === mesh.instanceMatrix.count) return
+    const spin = time * 2.6 + (o.id ?? 0)
+    const scale = flying ? (kind === 'insulin' ? 1.26 : 0.75) : pickupScale[kind]
+    const height = kind === 'shield' ? 3.75 : o.hurdle ? 4.26 : 1.85
+    const h = kind === 'lipid' ? 0.22 : height + 0.13 * Math.sin(spin)
+    this.track.frame(o.d, o.x, h, frame)
+    dummy.position.copy(frame.pos)
+    dummy.quaternion.copy(frame.rotation)
+    const light = this.lights[kind]
+    if (light) {
+      dummy.scale.setScalar(flying ? 6 : 4.5 * scale)
+      dummy.updateMatrix()
+      light.setMatrixAt(light.count++, dummy.matrix)
+      const badge = kind === 'box' || kind === 'shield'
+      dummy.rotateOnAxis(yAxis, Math.sin(spin) * (badge ? 0.31 : flying ? 0.08 : 0.56))
+      dummy.rotateOnAxis(zAxis, flying ? time * 16 : Math.cos(spin) * (badge ? 0.12 : 0.39))
+      dummy.rotateOnAxis(xAxis, -0.12)
+    }
+    dummy.scale.setScalar(scale)
+    dummy.updateMatrix()
+    mesh.setMatrixAt(mesh.count++, dummy.matrix)
+  }
+}
+
+// A fixed pool of pickup sparks. Their local offsets follow the kart through
+// bends so even a short flash stays visible at full speed.
+const sparkColors = { ...palette, proline: '#ff8238', drift: '#ffb727', hit: '#ff2643', bump: '#ff9e38', pad: '#ffec24', return: '#45e8ff', finish: '#ffe843' }
+const white = new T.Color('#ffffff')
+const sparkColor = new T.Color()
+const streaks = 14
+const ice = new T.Color('#25d5ff'), fire = new T.Color('#ffa420')
+
+export class Sparks {
+  constructor() {
+    this.pool = Array.from({ length: 160 }, () => ({ until: -1 }))
+    this.cursor = 0
+    const capacity = this.pool.length + MAX_PLAYERS * streaks * 2
+    this.mesh = new T.InstancedMesh(new T.OctahedronGeometry(), new T.MeshBasicMaterial(), capacity)
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+  }
+
+  emit(events, now) {
+    for (const [kind, id] of events) {
+      if (!(kind in sparkColors)) continue
+      const amount = kind === 'hit' || kind === 'finish' ? 26 : 13
+      for (let n = 0; n < amount; n++) {
+        const s = this.pool[this.cursor]
+        this.cursor = (this.cursor + 1) % this.pool.length
+        s.until = now + 0.41
+        s.id = id
+        s.color = sparkColors[kind]
+        s.angle = n * 2.4
+        s.radius = 1.6 + Math.random() * 1.35
+        s.speed = 2.4 + Math.random() * 5
+      }
+    }
+  }
+
+  // Two fans of sparks come off the skids. Phase each streak independently
+  // so the fans stream continuously even at low frame rates.
+  skid({ model, slide, charged }, now) {
+    const mesh = this.mesh
+    for (let side = -1; side <= 1; side += 2) {
+      for (let n = 0; n < streaks; n++) {
+        const age = (now * (4 + n % 4) + n * 0.618 + side * 0.19 + 1) % 1
+        const spread = (n * 0.37) % 1
+        const size = Math.abs(slide) * (1 - age * age) * (charged ? 1.24 : 1)
+        const along = age * (2.3 + spread * 1.55)
+        dummy.position.set(side * (1.21 + along * spread * 0.45),
+          -0.75 + age * (0.25 + n % 5 * 0.18), 0.58 + along)
+        dummy.position.multiply(model.scale).applyQuaternion(model.quaternion).add(model.position)
+        dummy.quaternion.copy(model.quaternion)
+        dummy.rotateY(side * spread * 0.45)
+        dummy.rotateX(-0.15)
+        dummy.scale.set(0.048 * size, 0.056 * size, (0.22 + spread * 0.3) * size)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(mesh.count, dummy.matrix)
+        mesh.setColorAt(mesh.count++, sparkColor.copy(charged ? fire : ice).lerp(white, (1 - age) ** 3))
+      }
+    }
+  }
+
+  update(models, now) {
+    const mesh = this.mesh
+    mesh.count = 0
+    for (const view of models.values()) {
+      if (view.model.visible && Math.abs(view.slide) > 0.08) this.skid(view, now)
+    }
+    for (const s of this.pool) {
+      if (s.until < now) continue
+      const model = models.get(s.id)?.model
+      if (!model?.visible) continue
+      const life = (s.until - now) / 0.41
+      const r = s.radius * (1.3 - life)
+      dummy.position.set(Math.cos(s.angle) * r, Math.sin(s.angle) * r * 0.7, (1 - life) * s.speed)
+      dummy.position.applyQuaternion(model.quaternion).add(model.position)
+      dummy.rotation.set(0, 0, s.angle)
+      dummy.scale.set(0.13 * life, 0.081 * life, 0.32 * life)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(mesh.count, dummy.matrix)
+      mesh.setColorAt(mesh.count++, sparkColor.set(s.color).lerp(white, life * 0.58))
+    }
+    if (mesh.count) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.instanceColor.needsUpdate = true
+    }
+  }
+}

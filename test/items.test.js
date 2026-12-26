@@ -1,0 +1,300 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Track } from '../public/track.js'
+import { ClientRace } from '../public/client-race.js'
+import { AIR_TIME, BOOST_UNIT, buffers, KEY, MAX_AMMO, Race, releaseControls, setKeys, STEP } from '../public/race.js'
+import { BLAST_STUN, giveItem, MEGA_TIME, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER } from '../public/items.js'
+
+const flat = new Track(2, { name: 'Straight', pdb: 'Test', helices: [], sheets: [],
+  ca: Array.from({ length: 130 }, (_, i) => [0, 0, -i * 3.8]) })
+const fold = new Track(0)
+function start(count = 1, track = flat) {
+  const race = new Race(track, Array.from({ length: count }, (_, n) => ({ id: n + 1, car: 0 })), () => 0.3)
+  race.time = 1
+  for (const [i, p] of race.racers.entries()) Object.assign(p, { x: 0, d: 10 + i * 40 })
+  return race
+}
+function tick(race, ticks = 1) {
+  for (let i = 0; i < ticks; i++) race.step()
+}
+function tap(p, key) {
+  setKeys(p, key)
+  setKeys(p, 0)
+}
+function use(race, kind) {
+  const [p] = race.racers
+  giveItem(p, kind)
+  tap(p, KEY.DROP)
+  race.step()
+}
+
+test('Four boxes share each eligible site, including proline jumps, with gaps near 15 seconds', () => {
+  for (const track of [flat, fold, new Track(1), new Track(30)]) {
+    const boxes = track.items.filter(o => o.kind === 'box')
+    assert.ok(boxes.length >= 4)
+    if (track !== flat) assert.ok(boxes.some(o => o.hurdle))
+    assert.ok(Math.abs(track.length / 52 / (boxes.length / 4) - 15) < 2)
+    for (let i = 0; i < boxes.length; i += 4) {
+      const row = boxes.slice(i, i + 4)
+      assert.equal(new Set(row.map(o => o.x)).size, 4)
+      for (const o of row) {
+        assert.equal(o.d, row[0].d)
+        assert.notEqual(track.course.traits?.[o.ca - 1], 'G')
+        assert.equal(o.hurdle, track.course.traits?.[o.ca - 1] === 'P')
+        assert.ok(!track.section(o.d).pinch)
+      }
+    }
+  }
+  const race = start(2, fold)
+  const [p, q] = race.racers
+  const boxes = fold.items.filter(o => o.kind === 'box' && o.hurdle)
+  const { d, x } = boxes[1]
+  Object.assign(p, { d, x, v: 50 })
+  race.collect(p, d - 1)
+  assert.ok(p.hop && !p.inventory.length)
+  Object.assign(p, { d, x, hop: 0, jump: AIR_TIME / 2 })
+  race.collect(p, d - 1)
+  Object.assign(q, { d, x, jump: AIR_TIME / 2 })
+  race.collect(q, d - 1)
+  assert.equal(q.inventory.length, 0)
+  q.x = boxes[0].x
+  race.collect(q, d - 1)
+  assert.ok(q.inventory.length === 1 && p.inventory.length === 1)
+  assert.equal(race.hidden.size, 2)
+})
+
+test('Short and glycine-rich imports use only available sites and still prefer a proline', () => {
+  for (const traits of ['P--', 'GGG', 'G'.repeat(50) + 'P' + 'G'.repeat(50)]) {
+    const t = new Track(2, { ...flat.course, traits, ca: flat.course.ca.slice(0, traits.length) })
+    const boxes = t.items.filter(o => o.kind === 'box')
+    assert.equal(boxes.length, traits.includes('P') ? 4 : 0)
+    for (const box of boxes) assert.equal(box.ca, traits.indexOf('P') + 1)
+  }
+})
+
+test('Position changes the odds, and a close last place cannot draw a comeback item', () => {
+  const race = start(4)
+  const [last, third, second, leader] = race.racers
+  function draws(p) {
+    const bag = new Set()
+    for (let i = 0; i < 100; i++) bag.add(rollReward(race.racers, p, () => i / 100))
+    return bag
+  }
+  assert.deepEqual(draws(leader), new Set(['single', 'triple', 'sugar', 'shield', 'mega']))
+  assert.ok(!draws(last).has('tele') && !draws(third).has('super'))
+  leader.d += 360
+  assert.ok(!draws(second).has('super') && !draws(second).has('tele'))
+  assert.deepEqual(draws(last), new Set(Object.keys(rewards)))
+  leader.finish = 10
+  assert.ok(!draws(second).has('tank'))
+})
+
+test('FIFO uses two slots, keeps triple charges together, and preserves natural lipid stock', () => {
+  const race = start()
+  const [p] = race.racers
+  p.lipids = 1
+  for (const kind of ['tank', 'triple', 'single']) giveItem(p, kind)
+  tap(p, KEY.DROP)
+  tick(race)
+  assert.deepEqual(p.inventory, [{ kind: 'triple', uses: 2 }, { kind: 'single', uses: 1 }])
+  tap(p, KEY.DROP)
+  tick(race)
+  assert.equal(p.inventory[0].uses, 2)
+  for (let i = 0; i < 3; i++) {
+    tick(race, 50)
+    tap(p, KEY.DROP)
+    tick(race)
+  }
+  assert.equal(race.slicks.length, 4)
+  assert.equal(p.lipids, 1)
+  assert.ok(!p.inventory.length)
+  tick(race, 50)
+  tap(p, KEY.DROP)
+  tick(race)
+  assert.ok(race.slicks.length === 5 && !p.lipids)
+})
+
+test('Tank adds exactly one full capacity, IPTG allows 20 seconds of free boost, sugar respects the cap', () => {
+  for (const [buffer, { bars }] of buffers.entries()) {
+    const race = start()
+    const [p] = race.racers
+    p.buffer = buffer
+    p.charge = (bars - 0.25) * BOOST_UNIT
+    use(race, 'sugar')
+    assert.equal(p.charge, bars * BOOST_UNIT)
+    use(race, 'tank')
+    use(race, 'sugar')
+    tick(race, 50)
+    assert.equal(p.charge, 2 * bars * BOOST_UNIT)
+    assert.equal(p.inventory[0].kind, 'sugar')
+    tap(p, KEY.BOOST)
+    tick(race)
+    assert.equal(p.charge, (2 * bars - 1) * BOOST_UNIT)
+    p.charge = p.boosting = 0
+    tap(p, KEY.DROP)
+    tick(race)
+    assert.ok(p.charge >= BOOST_UNIT && !p.inventory.length)
+    use(race, 'iptg')
+    p.charge = 0
+    setKeys(p, KEY.BOOST)
+    tick(race)
+    assert.ok(p.boostPressed && p.boosting)
+    tick(race, 1197)
+    assert.ok(p.iptg > 0 && p.boosting > 0 && p.charge >= bars * 0.49 * BOOST_UNIT)
+    tick(race, 3)
+    assert.ok(!p.iptg && !p.boosting)
+  }
+})
+
+test('Only a deliberate full charge fires a mega shot. Box ammo can overfill, oxygen pickups cannot', () => {
+  const race = start(1, fold)
+  const [p] = race.racers
+  p.ammo = MAX_AMMO
+  use(race, 'mega')
+  assert.equal(p.ammo, 10)
+  const o = fold.items.find(item => item.kind === 'oxygen')
+  Object.assign(p, { d: o.d, x: o.x })
+  race.collect(p, p.d - 0.1)
+  assert.equal(p.ammo, 10)
+  assert.ok(!race.hidden.has(o.id))
+  setKeys(p, KEY.FIRE)
+  tick(race, MEGA_TIME / STEP)
+  assert.ok(!race.shots.length)
+  releaseControls(p)
+  tick(race)
+  assert.ok(!race.shots.length && !p.fireHold)
+  for (const n of [0, 149, 150]) {
+    const before = p.ammo
+    setKeys(p, KEY.FIRE)
+    tick(race, n)
+    setKeys(p, 0)
+    tick(race)
+    const mega = n === 150
+    assert.equal(p.ammo, before - (mega ? 3 : 1))
+    assert.equal(race.shots.at(-1).kind, mega ? 'mega' : 'oxygen')
+    tick(race, 24)
+  }
+  assert.ok(SHOT_SPEEDS.mega < SHOT_SPEEDS.oxygen)
+})
+
+test('A homing mega shot warns even at point blank, can be jumped and catches a close shooter', () => {
+  for (const [gap, x, jump] of [[85, 8, false], [85, 0, true], [5, 0, false]]) {
+    const race = start(2)
+    const [owner, target] = race.racers
+    target.d = owner.d + gap
+    target.x = x
+    race.launchShot(owner, 'mega')
+    let warned = false
+    for (let i = 0; i < 60 && !target.stun; i++) {
+      if (jump && !target.recovery && target.megaIncoming && target.megaIncoming < 0.42) tap(target, KEY.JUMP)
+      tick(race)
+      warned ||= race.events.some(([kind, id]) => kind === 'megaWarn' && id === target.id)
+    }
+    assert.ok(warned)
+    assert.equal(!!target.stun, !jump)
+    assert.equal(!!owner.stun, gap < 12)
+    if (jump) continue
+    setKeys(target, KEY.GAS)
+    tick(race, 130)
+    assert.ok(!target.v && target.stun > 0)
+    tick(race, 30)
+    assert.ok(!target.stun && target.v > 0 && target.v < 18)
+  }
+})
+
+test('Insulin travels to the target, empties even an overfilled tank and respects a shield', () => {
+  for (const shield of [true, false]) {
+    const race = start(2)
+    const [, target] = race.racers
+    if (shield) {
+      giveItem(target, 'shield')
+      tap(target, KEY.DROP)
+    }
+    const full = 7 * BOOST_UNIT
+    target.charge = full
+    use(race, 'insulin')
+    assert.equal(race.shots[0].kind, 'insulin')
+    assert.equal(target.charge, full)
+    for (let n = 0; n < 24 && race.shots.length; n++) tick(race)
+    assert.equal(target.charge, shield ? full : 0)
+    assert.equal(target.blocks, shield ? 2 : 0)
+  }
+})
+
+test('The telepathic shot clears other racers, hovers 90 ticks and accepts six fresh boost ticks only', () => {
+  for (const when of [-1, 0, 1, 2, 3, 4, 5, 6, null]) {
+    const race = start(3)
+    const [p, between, leader] = race.racers
+    leader.d = 350
+    leader.barrier = 10
+    leader.blocks = 3
+    use(race, 'tele')
+    const [shot] = race.shots
+    assert.ok(shot.d > p.d && shot.d < between.d)
+    for (let n = 0; n < 110 && shot.target == null; n++) tick(race)
+    assert.equal(shot.target, leader.id)
+    assert.equal(shot.lock, 0)
+    tick(race, TELE_HOVER / STEP - 1)
+    if (when === -1) setKeys(leader, KEY.BOOST)
+    if (when === null) tap(leader, KEY.JUMP)
+    tick(race)
+    assert.equal(shot.lock, 90)
+    assert.ok(!leader.stun)
+    for (let t = 0; t < 18; t++) {
+      if (t === when) tap(leader, KEY.BOOST)
+      tick(race)
+    }
+    assert.ok(!race.shots.length && !between.stun && !p.stun)
+    assert.equal(leader.stun, when !== null && when >= 0 && when < 6 ? 0 : BLAST_STUN)
+    assert.equal(leader.blocks, 3)
+  }
+})
+
+test('Slicks cost speed and grip. Jumping the natural ones grants a weaker, non-downgrading bubble', () => {
+  const race = start(2, fold)
+  const [p, q] = race.racers
+  const oils = fold.items.filter(o => o.kind === 'lipid')
+  assert.equal(oils.length, fold.items.filter(o => o.kind === 'shield').length)
+  const { d, x } = oils[0]
+  Object.assign(p, { d, x, v: 50 })
+  race.collect(p, d - 1)
+  assert.equal(p.v, 45)
+  assert.ok(p.slip && !p.barrier)
+  p.jump = AIR_TIME / 2
+  race.collect(p, d - 1)
+  assert.ok(p.weak && p.barrier === 5 && p.blocks === 1)
+  race.impact(p, { kind: 'oxygen', owner: q.id })
+  assert.ok(!p.barrier && !p.hit)
+  giveItem(p, 'shield')
+  race.useItem(p)
+  race.collect(p, d - 1)
+  assert.ok(!p.weak && p.barrier === 10 && p.blocks === 3)
+  const charge = p.charge
+  for (const kind of ['insulin', 'oxygen', 'mega']) race.impact(p, { kind, owner: q.id })
+  assert.ok(!p.barrier && !p.stun && !p.hit && p.charge === charge)
+  race.impact(p, { kind: 'insulin', owner: q.id })
+  assert.equal(p.charge, 0)
+})
+
+test('Autopilot drives a hard track for 10 seconds, carries item state to the browser and hands control back', () => {
+  const race = start(1, new Track(1, undefined, 2))
+  const [p] = race.racers
+  p.d = 1100
+  p.x = -4
+  setKeys(p, KEY.LEFT | KEY.BRAKE)
+  use(race, 'shield')
+  use(race, 'super')
+  giveItem(p, 'triple')
+  const client = new ClientRace(race.track, [{ id: p.id, car: 0, jet: 0, buffer: 0 }], p.id)
+  client.receive(JSON.parse(JSON.stringify(race.snapshot())), 0)
+  client.animate(10, 0.01, KEY.RIGHT)
+  const [predicted] = client.racers
+  assert.deepEqual(predicted.inventory, p.inventory)
+  assert.ok(predicted.auto > 9 && predicted.blocks === 3 && predicted.d > p.d)
+  setKeys(p, KEY.LEFT | KEY.BRAKE)
+  tick(race, 599)
+  assert.ok(!p.fall && !p.stun && !p.auto && !p.barrier && p.d > 1950)
+  assert.ok(Math.abs(p.x - race.track.sample(p.d, 'offset')) < 0.01)
+  tick(race, 2)
+  assert.ok(p.turn < 0)
+})

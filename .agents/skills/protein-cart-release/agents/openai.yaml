@@ -1,0 +1,4 @@
+interface:
+  display_name: "Protein Cart Release"
+  short_description: "Build and verify Protein Cart downloads and Pages"
+  default_prompt: "Use $protein-cart-release to prepare a release of the current Protein Cart game."

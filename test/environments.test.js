@@ -1,0 +1,172 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { courses } from '../public/circuits.js'
+import { bases } from '../public/assets/bases.js'
+import { doubleHelix, readComplex } from '../public/environments/duplex.js'
+import { readSurfaces } from '../public/environments/surfaces.js'
+import { Music } from '../public/music.js'
+import { readTrackFile, trackJSON } from '../public/saved-tracks.js'
+import { raceScore, raceScores } from '../public/scores/index.js'
+import { fanfare } from '../public/scores/podium.js'
+import { Sound } from '../public/sound.js'
+import { parseStructure, courseFromChain } from '../public/structure.js'
+import { MENU_THEME, themes } from '../public/themes.js'
+import { Track } from '../public/track.js'
+
+const asset = name => readFileSync(new URL('../public/assets/' + name, import.meta.url))
+const songs = themes.flatMap(t => [raceScore(t.id, 'original'), raceScore(t.id, 'overdrive')])
+
+test('Every setting has its own road and portrait crop', () => {
+  assert.equal(new Set(themes.map(t => t.seed)).size, themes.length)
+  const tiles = []
+  for (const theme of themes) {
+    const file = theme.id === MENU_THEME ? 'slate.webp' : theme.id + '-road.webp'
+    const tile = asset(file)
+    assert.equal(tile.toString('ascii', 8, 12), 'WEBP')
+    assert.ok(!tiles.some(other => tile.equals(other)), 'Repeated road texture for ' + theme.name)
+    tiles.push(tile)
+    const anchor = theme.portraitFocus ?? theme.focus
+    assert.ok(anchor >= 0.18 && anchor <= 0.82)
+    if (theme.portraitHeight !== undefined) assert.ok(theme.portraitHeight > 0 && theme.portraitHeight <= 1)
+  }
+})
+
+test('Each theme has two distinct race arrangements in the same meter', () => {
+  for (const field of ['title', 'style']) {
+    assert.equal(new Set(songs.map(song => song[field])).size, themes.length * 2)
+  }
+  for (const theme of themes) {
+    const original = raceScore(theme.id, 'original')
+    const alt = raceScore(theme.id, 'overdrive')
+    assert.equal(raceScore(theme.id), alt)
+    assert.equal(original, raceScores[theme.id])
+    assert.equal(alt.beats ?? 4, original.beats ?? 4)
+    assert.ok(alt.bpm > original.bpm && alt.bpm <= original.bpm * 1.12, theme.name)
+    assert.notDeepEqual(alt.bars.slice(0, 8), original.bars.slice(0, 8), theme.name)
+    assert.notEqual(alt.play, original.play)
+  }
+  assert.throws(() => raceScore(MENU_THEME, 'oops'), /Unknown race mix/)
+})
+
+test('Changing the local mix follows the race clock and leaves other cues alone', () => {
+  const sound = new Sound(false)
+  const starts = []
+  sound.music = { start: (...args) => starts.push(args) }
+  assert.equal(sound.raceMix, 'overdrive')
+  assert.equal(starts.length, 0)
+  sound.mode('race', 35, 'shadow-of-m87')
+  assert.equal(starts[0][3], 'overdrive')
+  sound.launch -= 10
+  sound.setRaceMix('original')
+  sound.setRaceMix('original')
+  assert.equal(starts.length, 2)
+  assert.equal(starts[1][0], 'race')
+  assert.ok(starts[1][1] >= 45 && starts[1][1] < 46)
+  assert.equal(starts[1][2], 'shadow-of-m87')
+  assert.equal(starts[1][3], 'original')
+  sound.mode('podium')
+  sound.setRaceMix('overdrive')
+  assert.equal(starts.length, 3)
+})
+
+test('All themes round-trip on every built-in and an imported PDB without changing the race', async () => {
+  const text = courses[0].ca.slice(0, 27).map((v, i) => {
+    const kind = ['GLY', 'LYS', 'PRO', 'VAL'][i % 4]
+    return 'ATOM  ' + String(i + 1).padStart(5) + '  CA  ' + kind + ' B' + String(i + 8).padStart(4) +
+      '    ' + v.map(x => x.toFixed(3).padStart(8)).join('') + '  1.00 10.00           C'
+  }).join('\n')
+  const { pdb, chains } = parseStructure(text)
+  const imported = courseFromChain(pdb, chains[0])
+  assert.equal(imported.traits[0], 'G')
+  assert.equal(imported.traits[2], 'P')
+  for (const [i, course] of [...courses, imported].entries()) {
+    const baseline = new Track(i, course)
+    for (const theme of themes) {
+      const file = new Blob([trackJSON({ ...course, theme: theme.id })])
+      const track = new Track(courses.length, await readTrackFile(file))
+      assert.equal(track.theme, theme)
+      assert.equal(track.course.traits, course.traits)
+      assert.equal(track.length, baseline.length)
+      for (const key of ['residues', 'helices', 'sheets', 'pads', 'items']) {
+        assert.deepEqual(track[key], baseline[key], theme.name + ' ' + key)
+      }
+    }
+  }
+})
+
+test('Run the real sequencer through the end of each cue and over the loop boundary', () => {
+  for (const song of [...songs, fanfare]) {
+    const tick = 60 * (song.beats ?? 4) / song.bpm / song.steps
+    const steps = song.bars.length * song.steps
+    let notes = 0, drums = 0
+    // Capture the scheduled events without requiring Web Audio in Node.
+    const music = Object.assign(Object.create(Music.prototype), {
+      song, tick, step: 0, origin: 0,
+      note(t, voice, key, len, level) {
+        assert.ok(Number.isFinite(t) && voice && Number.isInteger(key) && key >= 0 && key <= 127)
+        assert.ok(Number.isFinite(len) && len > 0 && level > 0 && level < 1)
+        notes++
+      },
+      hit(t, voice, level, speed = 1) {
+        assert.ok(Number.isFinite(t) && voice && speed > 0 && level > 0 && level < 1)
+        if (voice === 'kick' || voice === 'snare') drums++
+      },
+    })
+    for (let t = 0; t <= tick * steps; t += 0.1) music.schedule(t)
+    assert.ok(music.step > steps && notes > 0 && drums > 0, song.title)
+    const previous = notes
+    music.schedule(tick * steps * 2 + 5)
+    assert.ok(notes - previous < 60, 'A resumed tab should skip the missed bars')
+  }
+})
+
+test('The 9R9O model keeps the message, transfer RNA and nascent peptide in register', () => {
+  const { chains, traces } = readSurfaces(Uint8Array.from(asset('ribosome.bin')).buffer, 2)
+  for (const { points, faces } of chains) {
+    assert.ok(points.length && points.every(Number.isFinite))
+    assert.ok(faces.length && faces.every(i => 3 * i < points.length))
+  }
+  const { message, transfer, peptide } = traces
+  assert.deepEqual([message.length, transfer.length, peptide.length], [7, 76, 17])
+  assert.ok(message[0][0] < message.at(-1)[0])
+  const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
+  assert.ok(distance(peptide.at(-1), transfer.at(-1)) < 9)
+  assert.ok(distance(peptide[0], transfer.at(-1)) > 40)
+})
+
+test('The polymerase model keeps the blocked primer and the incoming nucleotide separate', () => {
+  const { chains, dna } = readComplex(Uint8Array.from(asset('polymerase.bin')).buffer)
+  assert.equal(chains.length, 7)
+  for (const { points, faces } of chains) {
+    assert.ok(points.length && points.every(Number.isFinite))
+    assert.ok(faces.length && faces.every(i => 3 * i < points.length))
+  }
+  assert.equal(dna.bound.length, 23)
+  assert.equal(dna.bound[0][1][0], 'C')
+  assert.equal(dna.tail.at(-1)[0] + dna.incoming[0], 'AT')
+  assert.equal(dna.phosphates.length, 2)
+  for (const [a, b] of dna.bound) assert.ok(['AT', 'TA', 'GC', 'CG'].includes(a[0] + b[0]))
+  for (const [letter, count] of Object.entries({ A: 10, T: 9, C: 8, G: 11 })) {
+    const { atoms, bonds } = bases[letter]
+    assert.equal(atoms.length, count)
+    assert.ok(atoms.every(([name]) => /^[CNO][1-9]$/.test(name)))
+    assert.equal(bonds.length, count + Number('AG'.includes(letter)))
+    assert.ok(bonds.every(([i, j, order]) => atoms[i] && atoms[j] && [1, 2].includes(order)))
+  }
+})
+
+test('B-DNA has right-handed twist, unequal grooves and antiparallel sugar-phosphate paths', () => {
+  const pairs = doubleHelix('ATGCATGCATGCATGCATGCAT', 0)
+  for (const [i, [a, b]] of pairs.entries()) {
+    assert.ok(['AT', 'TA', 'GC', 'CG'].includes(a[0] + b[0]))
+    assert.ok(a[1][2] < a[2][2] && b[1][2] > b[2][2])
+    const [x, y, z] = a[3]
+    assert.ok(Math.abs(z - i * 3.4) < 1e-6)
+    assert.ok(Math.abs(Math.hypot(x + b[3][0], y + b[3][1]) - 4.8) < 1e-6)
+    if (!i) continue
+    const [u, v] = pairs[i - 1][0][3]
+    const twist = Math.atan2(u * y - v * x, x * u + y * v)
+    assert.ok(Math.abs(twist - 2 * Math.PI / 10.5) < 1e-6)
+  }
+})

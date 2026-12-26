@@ -1,0 +1,4 @@
+*.command text eol=lf
+*.cmd text eol=crlf
+.node-version text eol=lf
+tools/node-checksums.txt text eol=lf

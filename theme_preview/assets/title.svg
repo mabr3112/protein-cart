@@ -1,0 +1,76 @@
+<svg viewBox="0 0 820 435" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <title>Protein Cart</title>
+  <defs>
+    <linearGradient id="ice" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#f6fff9"/><stop offset=".44" stop-color="#e3fbff"/>
+      <stop offset=".47" stop-color="#afdae5"/><stop offset="1" stop-color="#76accd"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2=".04" y1="0" y2="1">
+      <stop stop-color="#fffad5"/><stop offset=".3" stop-color="#ffe394"/>
+      <stop offset=".53" stop-color="#ffc454"/><stop offset=".79" stop-color="#e57c2c"/>
+      <stop offset="1" stop-color="#ffbf52"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" x2=".6" y1="0" y2="1">
+      <stop stop-color="#fff8b2"/><stop offset=".44" stop-color="#cb7843"/><stop offset="1" stop-color="#723033"/>
+    </linearGradient>
+    <radialGradient id="gem" cx=".35" cy=".2" r=".82">
+      <stop stop-color="#fff"/><stop offset=".35" stop-color="#abffed"/>
+      <stop offset=".77" stop-color="#26becc"/><stop offset="1" stop-color="#163d70"/>
+    </radialGradient>
+    <g id="top" fill-rule="evenodd">
+      <path d="M-5 0Q15 3 48 0C106-5 98 68 45 68L32 66 31 90 44 101H-8L2 89 6 13ZM34 14 33 53C62 57 70 7 34 14Z"/>
+      <path transform="translate(95)" d="M-3 0H44Q89-2 86 31Q85 51 60 58L93 101H58L34 60 32 91 41 101H-4L4 90 6 11ZM34 14 33 47C62 48 68 11 34 14Z"/>
+      <path transform="translate(193)" d="M50-3C111-7 114 99 50 103C-16 108-14 1 50-3ZM52 12C25 12 22 88 47 88C72 88 78 12 52 12Z"/>
+      <path transform="translate(295)" d="M-3 27 3-3 13 0H83L94-3 92 27 77 15H61L58 89 69 101H17L29 90 32 15H12Z"/>
+      <path transform="translate(397)" d="M-2 0H66L80-3 78 26 65 15H37L36 42H55L65 36 62 63 54 57H35L34 86H64L81 72 75 101H-6L4 90 7 11Z"/>
+      <path transform="translate(487)" d="M0 0H49L39 12 36 90 46 101H-4L6 90 9 12Z"/>
+      <path transform="translate(545)" d="M-3 0H37L71 54 72 11 63 0H101L93 11 89 104 73 101 27 34 25 90 36 101H-5L4 90 7 12Z"/>
+    </g>
+    <g id="bottom" fill-rule="evenodd">
+      <path d="M142-4 132 55Q108 12 78 32C42 58 45 142 86 144Q112 148 143 114L129 161C-30 226-30 0 97 0Q114 0 128 6Z"/>
+      <path transform="translate(138)" d="M-12 165 6 148 73 14 68 3H125L156 150 169 165H96L108 149 104 122H55L43 150 52 165ZM67 97H100L91 42Z"/>
+      <path transform="translate(313)" d="M0 3H76C158-1 157 79 96 94Q132 157 178 185C120 179 102 172 82 145L55 99 52 145 68 165H-12L4 145 14 20ZM62 26 57 77C106 76 101 18 62 26Z"/>
+      <path transform="translate(460)" d="M-2 50 8-2 22 3H135L151-2 143 50 124 29H99L89 148 104 165H17L39 145 48 29H20Z"/>
+    </g>
+    <g id="feathers" fill="url(#wing)" stroke-linejoin="round">
+      <path d="M0 0Q34 16 132 21L192 149 96 115 56 85 105 93 37 61 19 39 85 58 19 23Z"/>
+      <path d="M18 10 151 42 152 67 132 47Z" fill="#ffda77" stroke="none"/>
+    </g>
+    <g id="sides">
+      <use xlink:href="#feathers" x="11" y="185"/>
+      <use xlink:href="#feathers" transform="translate(809 185) scale(-1 1)"/>
+    </g>
+    <g id="orbit">
+      <ellipse cx="0" cy="0" rx="85" ry="25" transform="rotate(-25)"/>
+      <ellipse cx="0" cy="0" rx="85" ry="25" transform="rotate(25)"/>
+    </g>
+  </defs>
+  <g stroke-linejoin="round">
+    <g transform="translate(410 62)">
+      <path d="M-226 19Q-157 16-73-7L0 22 73-7Q157 16 226 19L127 34 0 56-127 34Z" fill="#14223e" stroke="#0a1126" stroke-width="8"/>
+      <path d="M-210 20Q-141 16-83-5L-47 10ZM210 20Q141 16 83-5L47 10Z" fill="url(#wing)"/>
+      <use xlink:href="#orbit" fill="none" stroke="#081228" stroke-width="14"/>
+      <use xlink:href="#orbit" fill="none" stroke="#f0bd64" stroke-width="5"/>
+      <circle cx="65" cy="-38" r="11" fill="url(#gold)" stroke="#0a1126" stroke-width="5"/>
+      <circle cx="-73" cy="-21" r="9" fill="url(#gold)" stroke="#0a1126" stroke-width="4"/>
+      <path d="M0-51 28-5 0 39-28-5Z" fill="url(#gem)" stroke="#0a1126" stroke-width="11"/>
+      <path d="M0-51 28-5 0 39-28-5Z" fill="url(#gem)" stroke="#f7d58a" stroke-width="4"/>
+      <path d="M0-45V-4L-23-6Z" fill="#fff" opacity=".8"/>
+    </g>
+    <use xlink:href="#sides" stroke="#060d21" stroke-width="14"/>
+    <use xlink:href="#sides" stroke="#f6c87f" stroke-width="2"/>
+    <g transform="translate(95 103) skewX(-5)">
+      <use xlink:href="#top" y="9" stroke="#060b1d" stroke-width="21" fill="#060b1d"/>
+      <use xlink:href="#top" stroke="#060b1d" stroke-width="21" fill="#060b1d"/>
+      <use xlink:href="#top" y="8" fill="#275074" stroke="#0f2c51" stroke-width="6"/>
+      <use xlink:href="#top" fill="url(#ice)" stroke="#fffeda" stroke-width="2.8"/>
+    </g>
+    <g transform="translate(119 216) skewX(-5)">
+      <use xlink:href="#bottom" y="13" stroke="#060b1d" stroke-width="25" fill="#060b1d"/>
+      <use xlink:href="#bottom" stroke="#060b1d" stroke-width="23" fill="#060b1d"/>
+      <use xlink:href="#bottom" y="11" fill="#7b3026" stroke="#4c1c22" stroke-width="6"/>
+      <use xlink:href="#bottom" y="5" fill="#b3441c" stroke="#742722" stroke-width="4"/>
+      <use xlink:href="#bottom" fill="url(#gold)" stroke="#ffedac" stroke-width="3"/>
+    </g>
+  </g>
+</svg>

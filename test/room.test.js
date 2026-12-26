@@ -1,0 +1,404 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import WebSocket from 'ws'
+import { Room } from '../room.js'
+import { interfaces, serve } from '../server.js'
+import { COUNTDOWN, DRIFT_LENGTH, FLYOVER, KEY, STEP } from '../public/race.js'
+import { steer } from './pilot.js'
+import { courses, customSlot } from '../public/circuits.js'
+import { libraryDraw } from '../public/random-cup.js'
+import { rng } from '../public/random.js'
+
+function fake(room, key, now = 0) {
+  const client = {
+    received: {},
+    send(msg) { this.received[msg.type] = msg },
+    action(type, props = {}) { room.handle(this, { type, ...props }, now) },
+  }
+  client.action('hello', { key })
+  if (!key) client.action('join')
+  return client
+}
+
+test('Random Cup commits four valid tracks together, and only the host can replace them', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  const title = { send(msg) { this[msg.type] = msg } }
+  room.handle(title, { type: 'hello' }, 0)
+  const tracks = libraryDraw(courses, rng(37))
+  const draw = { id: 'random', tracks }
+  guest.action('ready', { ready: true })
+  guest.action('cup', draw)
+  const broken = structuredClone(draw)
+  broken.tracks[3].ca[0] = broken.tracks[3].ca[1]
+  host.action('cup', broken)
+  assert.ok(host.received.cupError)
+  assert.deepEqual(room.queue, [courses[0]])
+  assert.ok(guest.player.ready)
+  host.action('cup', draw)
+  assert.equal(room.state().cup, 'random')
+  assert.equal(room.track.course, room.queue[0])
+  assert.equal(room.course, customSlot)
+  assert.equal(room.queue.length, 4)
+  assert.ok(!guest.player.ready && !title.playlist && !title.course)
+  assert.deepEqual(guest.received.playlist.tracks, room.queue)
+  assert.ok(!JSON.stringify(room.state()).includes('"ca"'))
+  delete guest.received.playlist
+  host.action('setup', { trackDifficulty: 2, bots: 0 })
+  assert.equal(guest.received.playlist, undefined)
+  assert.equal(room.cup, 'random')
+  room.disconnect(guest, 500)
+  const back = fake(room, guest.received.hello.key, 600)
+  assert.deepEqual(back.received.playlist.tracks, room.queue)
+  back.action('ready', { ready: true })
+  host.action('start')
+  for (const [leg, track] of room.queue.entries()) {
+    assert.equal(room.phase, 'racing')
+    assert.equal(room.leg, leg)
+    assert.equal(room.track.course, track)
+    assert.equal(room.track.trackDifficulty, 2)
+    assert.equal(back.received.course.course.theme, track.theme)
+    room.race.time = room.race.endAt = 120
+    for (const [i, p] of room.race.racers.entries()) p.finish = 110 + i
+    room.step(1000 + leg)
+    assert.equal(room.phase, 'results')
+    assert.equal(room.points[host.player.id], 2 * (leg + 1))
+    host.action('again')
+  }
+  assert.equal(room.phase, 'lobby')
+  assert.equal(room.cup, 'random')
+  assert.equal(room.track.course, room.queue[0])
+  host.action('queue', { action: 'single' })
+  assert.equal(room.cup, undefined)
+  assert.equal(room.queue.length, 1)
+  assert.equal(room.queue[0].pdb, tracks[0].pdb)
+})
+
+test('Guests ready up, only the host sets the race and the seat cap applies', () => {
+  const room = new Room('http://127.0.0.1')
+  const host = fake(room), guest = fake(room)
+  assert.ok(!JSON.stringify(room.state()).includes(host.received.hello.key))
+  assert.equal(guest.received.room.host, host.player.id)
+  guest.action('setup', { course: 1, bots: 0 })
+  guest.action('start')
+  assert.equal(room.phase, 'lobby')
+  assert.equal(room.course, 0)
+  host.action('setup', { course: 1, bots: 7 })
+  host.action('start')
+  assert.equal(room.phase, 'lobby')
+  assert.equal(room.course, 1)
+  guest.action('ready', { ready: true })
+  guest.action('custom', { car: 3, jet: 1, name: '  Ada   Lovelace  ' })
+  assert.equal(guest.player.ready, false)
+  assert.equal(guest.player.name, 'Ada Lovelace')
+  guest.action('custom', { car: 19, jet: -3, name: {} })
+  assert.equal(guest.player.car, 3)
+  assert.equal(guest.player.jet, 1)
+  guest.action('ready', { ready: true })
+  host.action('start')
+  assert.equal(room.phase, 'racing')
+  assert.equal(room.race.racers.length, 8)
+  const late = fake(room)
+  late.action('input', { keys: 1 })
+  assert.equal(room.race.racers.some(p => p.id === late.player.id), false)
+  assert.ok(late.received.tick)
+  for (let i = 0; i < 5; i++) fake(room)
+  assert.equal(room.seats.length, 8)
+  const ninth = fake(room)
+  assert.ok(ninth.received.hello.watching)
+  assert.ok(ninth.received.tick)
+  assert.ok(!ninth.player)
+  ninth.action('input', { keys: 1 })
+  assert.ok(room.race.racers.every(p => p.keys === 0))
+  host.action('leave')
+  assert.equal(room.state().host, guest.player.id)
+  guest.action('leave')
+  assert.equal(room.phase, 'lobby')
+  assert.equal(ninth.watching, false)
+  fake(room)
+  fake(room)
+  assert.ok(fake(room).received.full)
+})
+
+test('Lost input and the race menu do not cash in a charged drift', () => {
+  for (const reason of ['menu', 'timeout', 'disconnect']) {
+    const room = new Room('test')
+    const host = fake(room)
+    host.action('setup', { bots: 0 })
+    host.action('start')
+    room.race.time = 1
+    const p = room.race.racers[0]
+    host.action('input', { keys: KEY.GAS | KEY.DRIFT | KEY.RIGHT })
+    Object.assign(p, { v: 42, drift: DRIFT_LENGTH, driftSide: 1 })
+    if (reason === 'menu') host.action('input', { keys: 0, cancel: true })
+    if (reason === 'disconnect') room.disconnect(host, 25)
+    room.step(reason === 'timeout' ? 800 : 50)
+    assert.equal(p.drift, 0)
+    assert.equal(p.mini, 0)
+    assert.equal(p.keys, 0)
+  }
+})
+
+test('Disconnects preserve the seat for eight seconds and transfer ownership after timeout', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  const { id, key } = host.player
+  host.action('setup', { bots: 0 })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  host.action('input', { keys: 1 })
+  room.disconnect(host, 100)
+  assert.equal(room.race.racers[0].keys, 0)
+  const resumed = fake(room, key, 5100)
+  assert.equal(resumed.player.id, id)
+  assert.equal(resumed.received.room.phase, 'racing')
+  assert.ok(resumed.received.tick)
+  assert.ok(!fake(room, key, 5200).player)
+  room.disconnect(resumed, 5200)
+  room.step(13199)
+  assert.equal(room.seats.length, 2)
+  room.step(13200)
+  assert.equal(room.seats.length, 1)
+  assert.equal(room.state().host, guest.player.id)
+  guest.action('leave')
+  assert.equal(room.phase, 'lobby')
+  assert.equal(room.race, null)
+})
+
+test('A host can replace one transient course. Only seated players receive the trace, also on reconnect', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  const viewer = fake(room, 'no seat')
+  const course = { ...courses[0], name: 'Moonlit Arch' }
+  guest.action('import', { course })
+  assert.equal(room.course, 0)
+  host.action('import', { course: { ...course, helices: [[1, 2000]] } })
+  assert.equal(room.course, 0)
+  assert.match(host.received.courseError.message, /boundaries/)
+  host.action('import', { course: { ...course, theme: '/assets/dusk.webp' } })
+  assert.equal(room.course, 0)
+  assert.match(host.received.courseError.message, /theme/)
+  guest.action('ready', { ready: true })
+  host.action('import', { course: { ...course, other: 'not for sharing' } })
+  assert.equal(guest.player.ready, false)
+  assert.deepEqual(guest.received.course.course, course)
+  assert.equal(guest.received.room.course, customSlot)
+  assert.ok(!viewer.received.course && !viewer.received.room.custom.ca)
+  delete guest.received.course
+  host.action('setup', { course: 0 })
+  host.action('setup', { course: customSlot })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  assert.equal(guest.received.course, undefined)
+  assert.deepEqual(room.race.track.course, course)
+  host.action('import', { course: courses[1] })
+  const key = guest.player.key
+  room.disconnect(guest, 1500)
+  const resumed = fake(room, key, 2500)
+  assert.deepEqual(resumed.received.course.course, course)
+  assert.equal(resumed.received.room.phase, 'racing')
+  assert.ok(!JSON.stringify(resumed.received.tick).includes('helices'))
+  room.lobby()
+  room.handle(host, { type: 'import', course: courses[1] }, 2700)
+  assert.equal(room.tracks.length, courses.length + 1)
+  assert.deepEqual(resumed.received.course.course, courses[1])
+  assert.equal(resumed.received.course.revision, 2)
+  host.action('leave')
+  resumed.action('leave')
+  assert.equal(room.tracks.length, courses.length)
+  assert.equal(room.state().custom, undefined)
+})
+
+test('End-to-end simulation accepts input only, finishes once and resets for another sprint', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  host.action('setup', { bots: 0 })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  const initial = room.race.racers[0]
+  host.action('input', { keys: 1, d: 4000, v: 200, ammo: 200 })
+  assert.equal(initial.ammo, 0)
+  assert.equal(initial.v, 0)
+  assert.ok(initial.d <= 0)
+  room.step(25)
+  assert.equal(initial.v, 0)
+  for (let t = 0; t < 180000 && room.phase === 'racing'; t += STEP * 1000) {
+    for (const [i, p] of [host, guest].entries()) {
+      const keys = 1 | steer(room.race.track, room.race.racers[i])
+      room.handle(p, { type: 'input', keys }, t)
+    }
+    room.step(t)
+  }
+  assert.equal(room.phase, 'results')
+  assert.ok(host.received.tick.racers.every(p => p[12] > 0))
+  assert.deepEqual(host.received.tick, guest.received.tick)
+  guest.action('again')
+  assert.equal(room.phase, 'results')
+  host.action('again')
+  assert.equal(room.phase, 'lobby')
+  assert.equal(guest.player.ready, false)
+  guest.action('ready', { ready: true })
+  host.action('start')
+  assert.equal(room.series, 2)
+  assert.equal(room.race.racers[0].ammo, 0)
+  assert.equal(room.race.time, -COUNTDOWN - FLYOVER)
+})
+
+test('Network selection omits public, VPN and virtual interfaces', () => {
+  const nic = address => [{ family: 'IPv4', address, internal: false }]
+  const table = {
+    wlan0: nic('10.0.0.12'), tun0: nic('10.6.1.8'), docker0: nic('172.17.0.1'),
+    wg0: nic('192.168.3.8'), eth0: nic('192.168.1.10'), eth1: nic('157.12.45.12'),
+    vethabc: nic('10.0.0.4'),
+  }
+  assert.deepEqual(interfaces(table).map(a => a.address), ['10.0.0.12', '192.168.1.10'])
+})
+
+test('HTTP assets and two real WebSockets share one authoritative lobby', { timeout: 8000 }, async t => {
+  const server = await serve({ port: 0, local: true })
+  t.after(() => server.close())
+  const url = server.urls[0]
+  assert.equal(server.urls.length, 1)
+  assert.match(await (await fetch(url)).text(), /<title>Protein Cart/)
+  for (const name of ['/server.js', '/.git/config', '/tools/bake.py', '/node_modules/ws/package.json']) {
+    assert.equal((await fetch(url + name)).status, 404)
+  }
+  assert.equal((await fetch(url + '/invite.svg')).headers.get('content-type'), 'image/svg+xml')
+  assert.equal((await fetch(url + '/assets/RAD29.bin')).status, 200)
+  const ws = url.replace('http:', 'ws:') + '/race'
+  const a = new WebSocket(ws, { origin: url }), b = new WebSocket(ws, { origin: url })
+  await Promise.all([once(a, 'open'), once(b, 'open')])
+  const send = (w, type, props) => w.send(JSON.stringify({ type, ...props }))
+  function wait(w, type, accepts = () => true) {
+    return new Promise(resolve => {
+      function listener(raw) {
+        const msg = JSON.parse(raw)
+        if (msg.type === type && accepts(msg)) {
+          w.off('message', listener)
+          resolve(msg)
+        }
+      }
+      w.on('message', listener)
+    })
+  }
+  send(a, 'hello')
+  send(a, 'join', { name: 'Host' })
+  const lobby = await wait(a, 'room', r => r.seats.length === 1)
+  assert.equal(lobby.seats[0].name, 'Host')
+  send(b, 'hello')
+  send(b, 'join', { name: 'Guest' })
+  await wait(a, 'room', r => r.seats.length === 2)
+  send(b, 'ready', { ready: true })
+  await wait(a, 'room', r => r.seats[1]?.ready)
+  send(a, 'start')
+  const [first, second] = await Promise.all([wait(a, 'tick'), wait(b, 'tick')])
+  assert.deepEqual(first, second)
+  send(b, 'leave')
+  assert.equal((await wait(a, 'room', r => r.seats.length === 1)).lineup.length, 4)
+})
+
+test('Chat stays with seated lobby players, survives reconnect, and clears with the last seat', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room), title = fake(room, 'title')
+  host.action('custom', { name: 'Pilot' })
+  host.action('chat', { text: '   Hello\nworld!   ', name: 'Spoof', id: 2 })
+  assert.deepEqual(guest.received.chat.message, { id: 1, name: 'Pilot', text: 'Hello world!', car: 0 })
+  assert.ok(!title.received.chat && !title.received.history)
+  assert.ok(!JSON.stringify(room.state()).includes('Hello'))
+  host.action('chat', { text: 'x'.repeat(650) })
+  assert.equal(guest.received.chat.message.text.length, 240)
+  for (let i = 0; i < 10; i++) host.action('chat', { text: 'burst' })
+  assert.ok(host.received.chatError)
+  assert.equal(room.messages.length, 4)
+  for (let i = 0; i < 55; i++) room.handle(host, { type: 'chat', text: 'line ' + i }, 5000 + 500 * i)
+  assert.equal(room.messages.length, 50)
+  const key = guest.player.key
+  room.disconnect(guest, 35000)
+  const back = fake(room, key, 35500)
+  assert.equal(back.received.history.messages[0].text, 'line 5')
+  back.action('ready', { ready: true })
+  host.action('start')
+  back.action('chat', { text: 'no racing chat' })
+  assert.equal(room.messages.at(-1).text, 'line 54')
+  back.action('leave')
+  host.action('leave')
+  assert.deepEqual(fake(room).received.history.messages, [])
+})
+
+test('Only the host edits the series. Queued custom traces stay out of lobby packets and ticks', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room), title = fake(room, 'no seat')
+  host.action('custom', { buffer: 3 })
+  guest.action('custom', { buffer: 2 })
+  guest.action('custom', { buffer: 999 })
+  guest.action('setup', { difficulty: 2 })
+  guest.action('queue', { action: 'add', index: 1 })
+  assert.equal(room.difficulty, 1)
+  assert.equal(room.queue.length, 1)
+  assert.equal(guest.player.buffer, 2)
+  guest.action('ready', { ready: true })
+  const course = { ...courses[0], theme: 'glass-tide', name: 'Arctic' }
+  host.action('import', { append: true, course })
+  assert.equal(guest.player.ready, false)
+  assert.equal(guest.received.playlist.tracks[1].theme, 'glass-tide')
+  assert.ok(!guest.received.course && !title.received.playlist)
+  assert.ok(!JSON.stringify(guest.received.playlist).includes('traits'))
+  host.action('queue', { action: 'move', index: 1, to: 0 })
+  assert.deepEqual(guest.received.course.course, course)
+  host.action('queue', { action: 'add', index: 1 })
+  guest.action('queue', { action: 'remove', index: 2 })
+  host.action('queue', { action: 'remove', index: -1 })
+  assert.equal(room.queue.length, 3)
+  host.action('queue', { action: 'remove', index: 1 })
+  host.action('setup', { bots: 1, difficulty: 2 })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  assert.equal(room.race.racers[2].difficulty, 2)
+  assert.equal(room.race.racers[0].buffer, 3)
+  assert.equal(room.state().lineup[1].buffer, 2)
+  assert.equal(room.state().total, 2)
+  assert.equal(room.state().leg, 0)
+  assert.ok(!JSON.stringify(guest.received.tick).includes('traits'))
+  host.action('input', { keys: 512 })
+  assert.equal(room.race.racers[0].keys, 0)
+  const spectator = fake(room)
+  const finish = (now, times) => {
+    room.race.racers.forEach((p, i) => { p.finish = times[i] })
+    room.step(now)
+    assert.equal(room.phase, 'results')
+  }
+  finish(2000, [2, 1, 3])
+  assert.deepEqual(room.points, { 1: 2, 2: 3, '-1': 1 })
+  guest.action('again')
+  assert.equal(room.phase, 'results')
+  room.step(13999)
+  assert.equal(room.phase, 'results')
+  room.step(14000)
+  assert.equal(room.phase, 'racing')
+  assert.equal(room.leg, 1)
+  assert.equal(room.race.track.course, courses[1])
+  assert.equal(room.race.racers.length, 3)
+  assert.ok(room.race.racers.every(p => !p.finish && p.id !== spectator.player.id))
+  assert.equal(room.race.racers[2].difficulty, 2)
+  assert.equal(room.state().lineup[0].buffer, 3)
+  assert.equal(room.race.time, -COUNTDOWN - FLYOVER)
+  finish(20000, [1, 3, 2])
+  assert.deepEqual(room.points, { 1: 5, 2: 4, '-1': 3 })
+  host.action('again')
+  assert.equal(room.phase, 'lobby')
+  assert.deepEqual(room.points, {})
+  assert.deepEqual(room.track.course, course)
+  assert.equal(room.queue.length, 2)
+  assert.equal(room.seats.length, 3)
+})
+
+test('A long playlist has no fixed slot count and never stores a world per race', () => {
+  const room = new Room('test')
+  const host = fake(room)
+  for (let i = 0; i < 120; i++) host.action('queue', { action: 'add', index: i % 2 })
+  assert.equal(room.queue.length, 121)
+  assert.equal(room.tracks.length, courses.length)
+  assert.equal(host.received.playlist.tracks.length, 121)
+  assert.ok(JSON.stringify(room.state()).length < 1024)
+})

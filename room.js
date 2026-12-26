@@ -1,0 +1,432 @@
+import { randomUUID } from 'node:crypto'
+import { Track, trackLevels } from './public/track.js'
+import { buffers, cars, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, rank, releaseControls, setKeys, STEP } from './public/race.js'
+import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } from './public/circuits.js'
+import { checkedDraw } from './public/random-cup.js'
+import { rivals } from './public/rivals.js'
+import { checkedCourse } from './public/course.js'
+import { checkedProtein } from './public/protein.js'
+import { courseTheme } from './public/themes.js'
+
+const validIndex = (n, array) => Number.isInteger(n) && n >= 0 && n < array.length
+const cleanName = name => typeof name === 'string'
+  ? [...name.replace(/[\p{C}]/gu, '').replace(/\s+/gu, ' ').trim()].slice(0, 15).join('')
+  : ''
+const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty }) =>
+  ({ id, name, car, protein, jet, buffer, bot, rival, difficulty })
+
+// Each connection starts on the title screen. A seat is only occupied after join.
+export class Room {
+  constructor(url) {
+    this.url = url
+    this.clients = new Set()
+    this.seats = []
+    this.nextId = 1
+    this.series = 0
+    this.revision = 0
+    this.proteinVersion = 0
+    this.proteins = new Map()
+    this.queueVersion = 0
+    this.reset()
+  }
+
+  reset() {
+    this.tracks = courses.slice()
+    this.course = 0
+    this.queue = [courses[0]]
+    this.cup = undefined
+    this.queueVersion++
+    this.messages = []
+    this.bots = 3
+    this.difficulty = 1
+    this.trackDifficulty = 0
+    this.lobby()
+  }
+
+  lobby() {
+    this.phase = 'lobby'
+    this.race = null
+    this.leg = 0
+    this.points = {}
+    this.standings = []
+    this.resetGrid()
+  }
+
+  resetGrid(prepared) {
+    this.select(this.queue[0], prepared)
+    for (const p of this.seats) p.ready = false
+  }
+
+  // Keep recipes for the whole library, but build only the active road.
+  // A built-in course travels by index. Only an import needs a trace packet.
+  select(course, prepared) {
+    const builtin = courses.indexOf(course)
+    this.course = builtin >= 0 ? builtin : customSlot
+    if (this.course === customSlot && this.tracks[customSlot] !== course) {
+      this.tracks[customSlot] = course
+      this.revision++
+    }
+    if (course !== this.track?.course || this.track.trackDifficulty !== this.trackDifficulty) {
+      this.track = prepared || new Track(this.course, course, this.trackDifficulty)
+    }
+  }
+
+  edited(prepared, cup) {
+    this.resetGrid(prepared)
+    this.cup = cup ?? cups.find(c => c.tracks.length === this.queue.length &&
+      c.tracks.every((track, i) => track === this.queue[i]))?.id
+    this.queueVersion++
+  }
+
+  start(entries) {
+    this.select(this.queue[this.leg])
+    this.race = new Race(this.track, entries)
+    this.phase = 'racing'
+    this.series++
+    this.steps = 0
+  }
+
+  advance() {
+    if (this.leg + 1 < this.queue.length) {
+      this.leg++
+      this.start(this.race.racers.map(describe))
+    } else this.lobby()
+    this.announce()
+    if (this.race) this.tickClients()
+  }
+
+  state() {
+    const custom = this.tracks[customSlot]
+    return {
+      type: 'room', phase: this.phase, series: this.series, course: this.course,
+      custom: custom && { name: custom.name, pdb: custom.pdb, revision: this.revision },
+      bots: this.bots, difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
+      leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
+      remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
+      points: this.phase === 'results' ? this.points : undefined,
+      standings: this.phase === 'results' ? this.standings : undefined,
+      seats: this.seats.map(p => ({ ...describe(p), ready: p.ready, online: !!p.client })),
+      lineup: this.race?.racers.map(describe),
+    }
+  }
+
+  announce() {
+    const state = this.state()
+    // Keep a departing winner's fold until the awards are over.
+    const active = new Set([...state.seats, ...(state.standings || [])].map(p => p.protein?.version))
+    for (const version of this.proteins.keys()) if (!active.has(version)) this.proteins.delete(version)
+    let playlist
+    for (const c of this.clients) {
+      if (c.watching && this.phase === 'lobby') this.identify(c, null)
+      if (c.player && this.phase === 'lobby') {
+        if (c.queueVersion !== this.queueVersion) {
+          // A drawn cup has no local catalogue. Send its four previews once
+          // to seated players, never on a race tick or to the title screen.
+          playlist ??= this.cup === randomCup.id ? this.queue : this.queue.map(course => ({
+            name: course.name, pdb: course.pdb, theme: courseTheme(course, courses.indexOf(course)).id,
+          }))
+          c.send({ type: 'playlist', tracks: playlist })
+          c.queueVersion = this.queueVersion
+        }
+        if (!c.history) {
+          c.send({ type: 'history', messages: this.messages })
+          c.history = true
+        }
+      } else c.history = false
+      // Share the selected trace once with each seated racer. The title
+      // screen only needs the course title, and race ticks stay small.
+      if ((c.player || c.watching) && state.custom && c.revision !== this.revision) {
+        c.send({ type: 'course', revision: this.revision, course: this.tracks[customSlot] })
+        c.revision = this.revision
+      }
+      if ((c.player || c.watching) && c.proteinVersion !== this.proteinVersion) {
+        for (const [version, chains] of this.proteins) {
+          if (version > c.proteinVersion) c.send({ type: 'protein', version, chains })
+        }
+        c.proteinVersion = this.proteinVersion
+      }
+      c.send(state)
+    }
+  }
+
+  tickClients() {
+    const tick = this.race.snapshot()
+    for (const c of this.clients) if (c.player || c.watching) c.send(tick)
+  }
+
+  leave(p) {
+    if (p.client) p.client.player = null
+    this.seats = this.seats.filter(s => s !== p)
+    if (this.race) this.race.racers = this.race.racers.filter(r => r.id !== p.id)
+    if (!this.seats.length) this.reset()
+    else if (this.race && !this.race.racers.some(r => !r.bot)) this.lobby()
+    this.announce()
+  }
+
+  disconnect(client, now) {
+    this.clients.delete(client)
+    const p = client.player
+    if (!p) return
+    p.client = null
+    p.expires = now + 8000
+    const driver = this.race?.racers.find(r => r.id === p.id)
+    if (driver) releaseControls(driver)
+    this.announce()
+  }
+
+  identify(client, p, watching = false) {
+    client.player = p
+    client.watching = watching
+    client.revision = 0
+    client.proteinVersion = 0
+    client.history = false
+    client.queueVersion = -1
+    if (p) p.client = client
+    client.send({ type: 'hello', url: this.url, id: p?.id, key: p?.key, watching })
+  }
+
+  handle(client, msg, now) {
+    if (typeof msg?.type !== 'string') return
+    if (msg.type === 'hello' && !this.clients.has(client)) {
+      this.clients.add(client)
+      const found = this.seats.find(p => !p.client && p.key === msg.key && p.expires > now)
+      this.identify(client, found)
+      if (found) {
+        this.announce()
+        if (this.race) this.tickClients()
+      } else client.send(this.state())
+      return
+    }
+    if (!this.clients.has(client)) return
+    const p = client.player
+    if (client.watching) {
+      if (msg.type === 'leave') {
+        this.identify(client, null)
+        client.send(this.state())
+      }
+      return
+    }
+    if (!p && msg.type === 'join') {
+      if (this.seats.length === MAX_PLAYERS) {
+        if (this.phase !== 'racing') return client.send({ type: 'full' })
+        // Even a full grid can be watched. No racing seat or input rights.
+        this.identify(client, null, true)
+        this.announce()
+        this.tickClients()
+        return
+      }
+      const id = this.nextId++
+      const seat = {
+        id, key: randomUUID(), name: cleanName(msg.name) || 'Racer ' + id,
+        car: validIndex(msg.car, cars) ? msg.car : this.seats.length % cars.length,
+        jet: validIndex(msg.jet, jets) ? msg.jet : 0,
+        buffer: validIndex(msg.buffer, buffers) ? msg.buffer : 0, ready: false,
+      }
+      this.seats.push(seat)
+      this.identify(client, seat)
+      this.announce()
+      if (this.race) this.tickClients()
+      return
+    }
+    if (!p) return
+    const host = this.seats[0] === p
+    if (msg.type === 'leave') {
+      this.leave(p)
+      this.identify(client, null)
+      return
+    }
+    if (this.phase === 'racing') {
+      if (msg.type !== 'input' || !Number.isInteger(msg.keys) || msg.keys < 0 || msg.keys > KEY_MASK || (msg.keys & ~KEY_MASK)) return
+      const driver = this.race.racers.find(r => r.id === p.id)
+      if (driver && !driver.finish) {
+        if (msg.cancel === true) releaseControls(driver)
+        else setKeys(driver, msg.keys)
+        driver.lastInput = now
+      }
+      return
+    }
+    if (this.phase === 'results') {
+      if (msg.type === 'again' && host) this.advance()
+      return
+    }
+    switch (msg.type) {
+      case 'chat': {
+        if (typeof msg.text !== 'string') return
+        const text = [...msg.text.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 240).join('')
+        if (!text) return
+        // A short burst is fine. Long-running floods never reach other tabs.
+        if (p.nextChat > now + 1500) return client.send({ type: 'chatError' })
+        p.nextChat = Math.max(now, p.nextChat || 0) + 500
+        const message = { id: p.id, name: p.name, car: p.car, text }
+        this.messages.push(message)
+        if (this.messages.length > 50) this.messages.shift()
+        for (const seat of this.seats) seat.client?.send({ type: 'chat', message })
+        return
+      }
+      case 'protein': {
+        if (p.nextProtein > now + 1000) return client.send({ type: 'proteinError', message: 'Please wait a moment before changing racers.' })
+        try {
+          const { chains, ...stats } = checkedProtein(msg.chains)
+          const version = ++this.proteinVersion
+          this.proteins.set(version, chains)
+          p.protein = { id: cleanName(msg.label) || 'Custom', color: cars[p.car].color, version, ...stats }
+          p.nextProtein = Math.max(now, p.nextProtein || 0) + 500
+          p.ready = false
+        } catch (e) {
+          return client.send({ type: 'proteinError', message: e.message })
+        }
+        break
+      }
+      case 'custom':
+        if (validIndex(msg.car, cars)) {
+          p.car = msg.car
+          p.protein = undefined
+        }
+        if (validIndex(msg.jet, jets)) p.jet = msg.jet
+        if (validIndex(msg.buffer, buffers)) p.buffer = msg.buffer
+        p.name = cleanName(msg.name) || p.name
+        p.ready = false
+        break
+      case 'ready':
+        if (host || typeof msg.ready !== 'boolean') return
+        p.ready = msg.ready
+        break
+      case 'setup': {
+        if (!host) return
+        const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
+        const changeLevel = validIndex(msg.trackDifficulty, trackLevels) && this.trackDifficulty !== msg.trackDifficulty
+        if (changeCourse) this.queue[0] = this.tracks[msg.course]
+        if (changeLevel) this.trackDifficulty = msg.trackDifficulty
+        if (changeCourse) this.edited()
+        else if (changeLevel) this.resetGrid()
+        if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.bots = msg.bots
+        if (validIndex(msg.difficulty, difficulties)) this.difficulty = msg.difficulty
+        break
+      }
+      case 'cup': {
+        if (!host) return
+        if (msg.id === randomCup.id) {
+          try {
+            if (p.nextImport > now + 1350) throw new Error('Please wait a moment before loading another cup.')
+            p.nextImport = Math.max(now, p.nextImport || 0) + 1200
+            const tracks = checkedDraw(msg.tracks)
+            // Validate every road before committing, retain only the first.
+            const first = new Track(customSlot, tracks[0], this.trackDifficulty)
+            for (const track of tracks.slice(1)) new Track(customSlot, track, this.trackDifficulty)
+            this.queue = tracks
+            this.edited(first, randomCup.id)
+          } catch (e) {
+            return client.send({ type: 'cupError', message: e.message })
+          }
+          break
+        }
+        const cup = cups.find(c => c.id === msg.id)
+        if (!cup || this.cup === cup.id) return
+        this.queue = cup.tracks.slice()
+        this.edited()
+        break
+      }
+      case 'queue': {
+        if (!host) return
+        const { index, to } = msg
+        if (msg.action === 'add' && validIndex(index, this.tracks)) {
+          this.queue.push(this.tracks[index])
+          client.send({ type: 'added' })
+        } else if (msg.action === 'single' && this.queue.length > 1) {
+          this.queue.length = 1
+        } else if (msg.action === 'move' && validIndex(index, this.queue) && validIndex(to, this.queue)) {
+          this.queue.splice(to, 0, ...this.queue.splice(index, 1))
+        } else if (msg.action === 'remove' && validIndex(index, this.queue) && this.queue.length > 1) {
+          this.queue.splice(index, 1)
+        } else return
+        this.edited()
+        break
+      }
+      case 'import': {
+        if (!host) return
+        if (p.nextImport > now + 1350) return client.send({ type: 'courseError', message: 'Please wait a moment before loading another course.' })
+        try {
+          const course = checkedCourse(msg.course)
+          p.nextImport = Math.max(now, p.nextImport || 0) + 450
+          const track = new Track(customSlot, course, this.trackDifficulty)
+          if (msg.append === true) {
+            this.queue.push(course)
+            client.send({ type: 'added' })
+            this.edited()
+          } else {
+            this.queue[0] = course
+            this.edited(track)
+          }
+        } catch (e) {
+          return client.send({ type: 'courseError', message: e.message })
+        }
+        break
+      }
+      case 'start': {
+        if (!host || this.seats.slice(1).some(s => !s.ready || !s.client)) return
+        const entries = this.seats.map(describe)
+        for (let i = 1; i <= this.bots && entries.length < MAX_PLAYERS; i++) {
+          const { name, car, jet, buffer } = rivals[i - 1]
+          entries.push({ id: -i, bot: true, rival: i - 1, name, car, jet, buffer, difficulty: this.difficulty })
+        }
+        this.start(entries)
+        break
+      }
+      default: return
+    }
+    this.announce()
+    if (this.race) this.tickClients()
+  }
+
+  // Snapshot the classified field once. A disconnect or a spectator joining
+  // during the awards cannot change a finished heat or trigger a second award.
+  scoreHeat() {
+    const before = new Map(this.standings.map(({ id }, i) => [id, i + 1]))
+    const field = [...this.race.racers].sort(rank)
+    this.standings = field.map((p, i) => {
+      const place = p.finish ? i + 1 : 0
+      const earned = pointsForPlace(field.length, place)
+      this.points[p.id] = (this.points[p.id] || 0) + earned
+      return { ...describe(p), place, finish: p.finish, earned }
+    })
+    // Stable sort breaks a points tie by the most recent heat's finish order.
+    this.standings.sort((a, b) => this.points[b.id] - this.points[a.id])
+    for (const [i, row] of this.standings.entries()) {
+      if (before.has(row.id)) row.change = before.get(row.id) - (i + 1)
+    }
+  }
+
+  step(now) {
+    this.now = now
+    for (const p of this.seats) if (!p.client && now >= p.expires) this.leave(p)
+    if (this.phase === 'results' && now >= this.resetAt) {
+      this.advance()
+      return
+    }
+    if (this.phase !== 'racing') return
+    for (const p of this.race.racers) {
+      if (!p.bot && now - p.lastInput > 750) releaseControls(p)
+    }
+    this.race.step()
+    if (++this.steps % 3 === 0 || this.race.done) this.tickClients()
+    if (this.race.done) {
+      this.phase = 'results'
+      this.scoreHeat()
+      this.resetAt = now + 1000 * (this.leg + 1 < this.queue.length ? 12 : FINAL_SECONDS)
+      this.announce()
+    }
+  }
+}
+
+export function simulationLoop(room) {
+  const ms = STEP * 1000
+  let last = performance.now()
+  return setInterval(() => {
+    const now = performance.now()
+    last = Math.max(last, now - 250)
+    while (now - last >= ms) {
+      last += ms
+      room.step(last)
+    }
+  }, 1000 / 60)
+}

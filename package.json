@@ -1,0 +1,35 @@
+{
+  "name": "protein-cart",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A solo and LAN hover racer on protein backbones",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.js",
+    "test:racers": "node test/racers.js",
+    "test:series": "node test/series.js",
+    "test:prix": "node test/grand-prix.js",
+    "test:random": "node test/random-cup.js",
+    "test:themes": "node test/themes.js",
+    "build:pages": "node tools/build.js pages",
+    "build:desktop": "node tools/build.js desktop",
+    "test:pages": "node test/pages.js"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "6.0.0",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "qrcode-generator": "2.0.4",
+    "three": "0.180.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.56.1"
+  }
+}

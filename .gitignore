@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.log
+.test-output/
+/dist/
+/.protein-cart/
+/Play Protein Cart.command
+/Play Protein Cart.cmd
+/Play Protein Cart.desktop
+/.protein-cart.tmp-*/
+/MESSAGEBOARD.md

@@ -1,0 +1,123 @@
+/* Keep the upload action next to the stock lineup at every screen size. */
+#modelTitle{min-width:0;container-type:inline-size}
+.racerHead{display:flex;align-items:center;gap:4%;padding-right:10%;white-space:nowrap}
+#modelTitle small{font-size:clamp(10px,6.1cqw,17px);letter-spacing:.08em}
+#uploadRacer{
+  font:700 clamp(12px,7cqw,19px)/1.2 Barlow,sans-serif;gap:.36em;color:var(--aqua);
+  border:1px solid #65cfbf8c;background:linear-gradient(140deg,#19454c,#102637);
+  padding:.25em .5em;border-radius:4px;box-shadow:inset 0 0 0 2px #09142255;position:relative;
+}
+#uploadRacer::after{content:'';position:absolute;inset:-5px 0}
+#uploadRacer.equipped{border-color:var(--gold);color:var(--gold)}
+#modelBox{display:flex;align-items:center;height:1.07em}
+#model{
+  max-width:94%;font-size:clamp(13px,calc(148cqw / var(--letters,4)),1em);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.07;
+}
+.seat span{min-width:0;max-width:33%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@container (max-width:179px){
+  #modelTitle .racerHead small{display:none}
+  #uploadRacer{padding:.24em .44em;gap:.28em}
+}
+@container (max-width:112px){
+  #uploadRacer{font-size:10px;padding:.3em}
+}
+#preview{position:relative}
+#bufferHelp{
+  display:none;position:absolute;z-index:3;pointer-events:none;right:32%;width:min(63%,340px);
+  top:50%;transform:translateY(-46%);padding:.8em 1em;
+  background:linear-gradient(145deg,#172e47fa,#070f24fa);border:1px solid var(--gold);
+  box-shadow:0 6px 20px #0007,inset 0 0 0 3px #071125;font-size:clamp(13px,1.1vw,18px);line-height:1.28;
+}
+#bufferHelp div{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:.28em}
+#bufferHelp strong{font:900 1.55em/1.1 Alegreya,Georgia,serif}
+#bufferPH{font:inherit;color:var(--mist);text-transform:none;letter-spacing:normal}
+#bufferHelp span{color:var(--mist)}
+#bufferHelp p{margin-block:.45em}
+#bufferHelp b{color:var(--gold)}
+#garage:has(:is(#flask,#chooseBuffer):is(:hover,:focus-visible)) #bufferHelp{display:block}
+@media (hover:none){
+  #garage:has(:is(#flask,#chooseBuffer):focus) #bufferHelp{display:block}
+}
+@media (max-width:470px),(orientation:landscape) and (max-height:490px){
+  #bufferHelp{font-size:12px;padding:.6em .8em;right:30%;width:68%}
+  #bufferHelp strong{font-size:1.3em}
+}
+@media (max-aspect-ratio:1/1) and (max-height:625px),(orientation:landscape) and (max-height:355px){
+  #modelTitle{font-size:20px}
+  #uploadRacer{font-size:10px;padding:.22em .4em}
+  #bufferHelp{font-size:11px;transform:translateY(-36%)}
+}
+
+/* The glass half of the dialog frames the same model used on the track. */
+body:has(#dialog[open] #importRacer:not([hidden])) :is(#lobby,#tools){opacity:0}
+#dialog:has(#importRacer:not([hidden])){
+  width:min(94vw,990px);padding:0;max-height:95dvh;
+  background:linear-gradient(90deg,#09152d4a,transparent 12%,transparent 38%,#0b1528f7 50%);
+}
+#dialog:has(#importRacer:not([hidden]))::backdrop{
+  background:linear-gradient(#04091988,transparent 35%,transparent 71%,#02091a88);backdrop-filter:none;
+}
+#dialog:has(#importRacer:not([hidden])) #close{z-index:2;right:12px;top:12px;width:34px}
+#importRacer{display:grid;grid-template-columns:48% minmax(0,1fr);font-size:clamp(15px,1.9vh,18px)}
+#racerPreview{display:flex;flex-direction:column;align-items:center;text-shadow:var(--shade);padding:6% 0}
+#racerPreview h2{padding:0;font-size:clamp(34px,4vw,48px)}
+#racerShape{flex:1;align-self:stretch;cursor:grab;touch-action:none;min-height:0}
+#racerShape:active{cursor:grabbing}
+#racerCaption{color:var(--aqua)}
+#racerForm{padding:clamp(20px,4vh,44px) 7% 5%;background:#0b1528f7}
+#racerForm p{margin:.6em 0;line-height:1.28}
+#racerForm p b{color:var(--paper)}
+#racerPicker{
+  position:relative;display:flex;gap:.9em;align-items:center;justify-content:center;margin-right:28px;
+  border:1px solid #78cfbd;box-shadow:inset 0 0 0 3px #09142294;
+  color:var(--aqua);background:linear-gradient(140deg,#19454c,#102637);padding:.7em .4em;
+}
+#racerPicker svg{font-size:1.8em}
+#racerPicker span{font-size:1.2em}
+#racerPicker small{display:block;color:var(--paper);font-size:.7em;text-transform:none;letter-spacing:0;margin-top:.17em}
+#racerPicker:hover,#racerPicker:focus-within{border-color:var(--gold);color:var(--gold)}
+#racerFile{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer;padding:0}
+#racerFile::file-selector-button{cursor:pointer}
+#racerFields{display:flex;gap:5%;margin:.92em 0}
+#racerFields label{flex:1;min-width:0;font-size:.95em;color:var(--gold)}
+#racerFields :is(input,select){display:block;width:100%;color:var(--paper);font-size:1em;margin-top:.27em;height:2.4em}
+#racerStatus{color:#ffcb8b}
+#racerFacts{margin-top:1em;border-block:1px solid #ab946e88;padding:.8em 0}
+#racerMix{margin:.45em 0 .76em;height:.65em}
+#racerStats{display:grid;grid-template-columns:1.24fr 1fr;gap:.37em 6%;font-size:.92em;color:var(--mist)}
+#racerStats div{display:flex;justify-content:space-between;align-items:center;white-space:nowrap}
+#racerStats b{color:var(--paper);font-variant-numeric:tabular-nums}
+#racerForm #racerSource,#racerForm #racerPrivacy{font-size:.88em;color:var(--aqua)}
+#racerForm #racerSource{margin:.65em 0 0}
+#racerForm #useRacer{margin-top:.21em;min-height:44px}
+#useRacer:disabled{opacity:.55}
+@media (min-aspect-ratio:1/1) and (max-width:885px){
+  #importRacer{grid-template-columns:40% minmax(0,1fr);font-size:14px}
+}
+@media (max-aspect-ratio:1/1),(max-width:520px){
+  #dialog:has(#importRacer:not([hidden])){width:min(94vw,540px);background:linear-gradient(#09152d88,transparent 12%,transparent 23%,#09142bfa 39%)}
+  #importRacer{display:block;font-size:clamp(13px,min(3.8vw,1.85dvh),17px)}
+  #racerPreview{height:clamp(125px,27dvh,310px);padding:10px 0}
+  #racerPreview h2{font-size:clamp(24px,7vw,34px)}
+  #racerCaption{font-size:.94em}
+  #racerPicker{margin:0;padding:.6em}
+  #racerForm{padding:min(4%,2dvh) 5%}
+  #racerForm #useRacer{font-size:22px;min-height:40px}
+}
+@media (max-height:610px) and (min-width:521px) and (orientation:landscape){
+  #importRacer{font-size:clamp(12px,2.95vh,15px);grid-template-columns:42% minmax(0,1fr)}
+  #racerPreview h2{font-size:29px}
+  #racerForm{padding:2% 5%}
+  #racerPicker{padding:.4em;margin-right:36px}
+  #racerForm p,#racerFields{margin:.48em 0}
+  #racerFacts{margin:.4em 0;padding:.46em 0}
+  #racerMix{margin:.28em 0 .45em}
+  #racerForm #useRacer{min-height:32px;font-size:20px}
+}
+@media (max-aspect-ratio:1/1) and (max-height:700px),(orientation:landscape) and (max-height:380px){
+  #racerForm:has(#racerFacts:not([hidden]))>p:not([id]){display:none}
+  #racerForm{padding-block:10px}
+  #racerForm p,#racerFields{margin:.45em 0}
+  #racerFacts{margin-top:.45em;padding:.5em 0}
+}

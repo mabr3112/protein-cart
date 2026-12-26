@@ -1,0 +1,183 @@
+// Two independent clients and a temporary real room. Advance the long race
+// distances on the server, leaving every transition and results packet live.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { serve } from '../server.js'
+import { cups } from '../public/circuits.js'
+import { proteinInfo } from '../public/protein-info.js'
+import { rivals } from '../public/rivals.js'
+import { lobby } from '../public/score.js'
+import { fanfare } from '../public/scores/podium.js'
+
+const game = await serve({ port: 0, local: true })
+const { room } = game
+const errors = []
+let browser
+
+async function player(name, phone = false) {
+  const page = await browser.newPage({
+    viewport: phone ? { width: 390, height: 814 } : { width: 1120, height: 700 },
+    hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference',
+  })
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('response', r => { if (!r.ok()) errors.push(r.status() + ' ' + r.url()) })
+  await page.goto(game.urls[0])
+  await page.evaluate(async () => {
+    const { Music } = await import('./music.js')
+    const { Podium } = await import('./podium.js')
+    const start = Music.prototype.start, draw = Podium.prototype.draw
+    Music.prototype.start = function (...args) {
+      start.apply(this, args)
+      window.cue = this.song.title
+    }
+    Podium.prototype.draw = function (...args) {
+      draw.apply(this, args)
+      if (this.places.every(place => place.model)) {
+        window.awards = {
+          pdb: this.world.track.course.pdb, inWorld: this.root.parent === this.world.scene,
+          names: this.places.map(p => p.driver.name),
+          crowned: this.crown.visible && this.crown.scale.x === 1,
+          reduced: this.reduced,
+        }
+      }
+    }
+  })
+  await page.click('#join')
+  await page.waitForSelector('#lobby:visible')
+  await page.fill('#name', name)
+  await page.locator('#name').blur()
+  return page
+}
+
+try {
+  browser = await chromium.launch({
+    channel: 'chrome', executablePath: process.env.CHROME_PATH,
+    args: process.argv.includes('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
+      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+  })
+  const a = await player('Nova'), b = await player('Orbit', true)
+  const clients = [a, b]
+  assert.equal(await b.isDisabled('#trackDifficulty'), true)
+  await a.selectOption('#trackDifficulty', '1')
+  await b.waitForFunction(() => document.getElementById('trackDifficulty').value === '1')
+  await a.selectOption('#bots', '2')
+  await a.click('#inspectRivals')
+  await a.waitForFunction(() => document.getElementById('rivalCount').textContent === '2 on the grid')
+  assert.equal(await a.locator('#rivalList .on-grid').count(), 2)
+  for (const [i, rival] of rivals.entries()) {
+    await a.locator('#rivalList button').nth(i).click()
+    await a.waitForFunction(id => performance.getEntriesByName(
+      new URL('./assets/rivals/' + id + '.bin', location.href).href).length, rival.id)
+    assert.equal(await a.textContent('#rivalName'), rival.name)
+    assert.ok((await a.textContent('#rivalPdb')).includes(rival.id))
+  }
+  await a.click('#close')
+  assert.equal(await a.textContent('#model'), 'RAD29')
+  await b.click('#grandPrix')
+  assert.equal(await b.isVisible('#chooseCup'), false)
+  await b.click('[data-cup="prism"]')
+  assert.equal(await b.textContent('#pointScale'), '4 · 3 · 2 · 1')
+  await a.selectOption('#bots', '6')
+  await b.waitForFunction(() => document.getElementById('pointScale').textContent === '8 · 7 · 6 · 5 · 4 · 3 · 2 · 1')
+  assert.equal(await b.getAttribute('[data-cup="prism"]', 'aria-pressed'), 'true')
+  await a.selectOption('#bots', '2')
+  await b.click('#close')
+  await a.click('#grandPrix')
+  for (const cup of cups) {
+    if (await a.getAttribute('[data-set="' + cup.set + '"]', 'aria-pressed') !== 'true') {
+      await a.click('[data-set="' + cup.set + '"]')
+    }
+    await a.click('[data-cup="' + cup.id + '"]')
+    assert.deepEqual(await a.locator('#cupTracks h3').allTextContents(), cup.tracks.map(t => t.name))
+    assert.ok((await a.locator('#cupTracks p').allTextContents()).every(note => note.length > 30))
+    assert.equal(await a.locator('#cupTracks canvas').count(), 4)
+    assert.equal(room.queue.length, 1)
+  }
+  const cup = cups.find(c => c.id === 'wild-prism')
+  await a.click('[data-cup="wild-prism"]')
+  await a.click('#chooseCup')
+  await b.waitForFunction(() => document.getElementById('orderToggle').textContent === '4 races')
+  await b.click('#orderToggle')
+  assert.equal(await b.locator('#trackOrder > div').count(), 3)
+  await b.click('#orderToggle')
+  await b.click('#start')
+  await a.click('#start')
+  const orders = [[0, 2, 1], [2, 0, 3, 1], [2, 3, 0, 1], [1, 0, 2, 3]]
+  for (const [leg, order] of orders.entries()) {
+    await Promise.all(clients.map(p => p.waitForFunction(n => document.querySelectorAll('#tags .tag').length === 4 &&
+      document.getElementById('heat').textContent === 'Race ' + n + ' / 4', leg + 1)))
+    assert.equal(room.leg, leg)
+    assert.equal(room.track.course, cup.tracks[leg])
+    assert.equal(room.track.trackDifficulty, 1)
+    const info = proteinInfo(cup.tracks[leg])
+    await Promise.all(clients.map(async p => {
+      await p.waitForSelector('#race.inFlight #flyover:visible')
+      assert.equal(await p.textContent('#flyHeat'), cup.name + ' · Race ' + (leg + 1) + ' / 4')
+      assert.equal(await p.textContent('#flyTitle'), cup.tracks[leg].name)
+      assert.equal(await p.textContent('#flyTheme'), room.track.theme.name)
+      assert.equal(await p.textContent('#flyProtein strong'), info.name)
+      assert.equal(await p.textContent('#flyProtein span'), info.note)
+    }))
+    const race = room.race
+    if (!leg) {
+      race.time = 210
+      race.racers[0].finish = 210
+      race.racers[0].d = race.track.length
+      await a.waitForSelector('#waitProtein:visible')
+      assert.equal(await a.textContent('#waitProtein span'), info.note)
+      assert.ok(await b.isHidden('#waitProtein'))
+    }
+    race.time = race.endAt = 260
+    race.racers.forEach((r, i) => {
+      const place = order.indexOf(i)
+      r.finish = place === -1 ? 0 : 210 + place * 2.678
+      r.d = race.track.length - (r.finish ? 0 : 600)
+    })
+    await Promise.all(clients.map(p => p.waitForSelector('#results:visible')))
+    assert.equal(await a.textContent('#resultProtein strong'), info.name)
+    assert.equal(await b.textContent('#resultProtein span'), info.note)
+    assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
+    assert.equal(await b.isDisabled('#again'), true)
+    assert.deepEqual(await a.locator('.result-name span').allTextContents(), room.standings.map(r => r.name))
+    assert.deepEqual(await a.locator('.result .total').allTextContents(), room.standings.map(r => String(room.points[r.id])))
+    if (!leg) assert.ok((await a.textContent('#standings')).includes('DNF'))
+    if (leg < 3) {
+      assert.equal(await a.isVisible('#podium'), false)
+      await b.waitForFunction(name => document.getElementById('nextRace').textContent.includes(name), cup.tracks[leg + 1].name)
+      await a.click('#again')
+    }
+  }
+  for (const page of clients) {
+    await page.waitForFunction(() => window.awards?.crowned)
+    const awards = await page.evaluate(() => window.awards)
+    assert.equal(awards.pdb, cup.tracks[3].pdb)
+    assert.ok(awards.inWorld)
+    assert.equal(awards.reduced, page === b)
+    assert.deepEqual(awards.names, ['GFP', 'Nova', 'Orbit'])
+    assert.equal(await page.textContent('#champion'), 'GFP')
+    assert.equal(await page.evaluate(() => window.cue), fanfare.title)
+  }
+  await a.click('#podiumView')
+  assert.ok(await a.isHidden('.results-panel'))
+  await a.click('#podiumView')
+  await b.reload()
+  await b.waitForSelector('#results.finale:visible')
+  assert.equal(await b.textContent('#champion'), 'GFP')
+  assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
+  await a.click('#again')
+  await Promise.all(clients.map(p => p.waitForSelector('#lobby:visible')))
+  assert.equal(await a.evaluate(() => window.cue), lobby.title)
+  assert.equal(room.cup, cup.id)
+  assert.deepEqual(room.points, {})
+  assert.equal(await a.locator('.medal').count(), 0)
+  await a.click('#grandPrix')
+  await a.click('#singleRace')
+  await a.waitForFunction(() => document.getElementById('trackOrder').childElementCount === 0)
+  assert.equal(room.queue[0], cup.tracks[0])
+  assert.deepEqual(errors, [])
+  console.log('Grand Prix previews, seven rival models, four shared score sheets, crowning, music, reconnection and replay passed.')
+} finally {
+  await browser?.close()
+  game.close()
+}
