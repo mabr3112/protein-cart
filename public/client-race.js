@@ -1,5 +1,5 @@
-import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, DRIFT_LENGTH, FLYOVER, lateral, launchPower,
-  MAX_AMMO, moveKart, rank, setKeys, STEP, unpack } from './race.js'
+import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, lateral, launchPower,
+  LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, rank, setKeys, STEP, unpack } from './race.js'
 import { MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
 import { racerModel } from './rivals.js'
 import { clamp, smooth } from './track.js'
@@ -163,19 +163,19 @@ const feedback = {
   lipid: 'Lipid slip!', hit: 'O₂ hit!', return: 'Back on track', fire: 'O₂ away', bump: 'Bumped!',
   drift: 'Drift boost!', proline: 'Proline bump!', shield: 'Shield · 1 hit', block: 'Blocked!',
   drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'Already in first', dodge: 'Dodged!',
-  tankFull: 'Tank full · Boost first',
+  burst: 'Stage II burst!', sulfur: 'Sulfur burst!',
 }
 
 const itemHints = {
-  single: 'Drop slick', triple: 'Drop slick', sugar: '+1 boost', shield: '3 hits · 10s',
-  mega: 'Load 3 O₂', insulin: 'Fire drain dart', tank: '+100% capacity', iptg: 'Free boost · 20s',
+  single: 'Drop slick', triple: 'Drop slick', heme: 'Load 3 O₂', insulin: 'Fire drain dart', iptg: 'Free boost · 20s',
   tele: 'Target first place', super: 'Autopilot · 10s',
 }
 const itemFeedback = {
-  mega: '+3 O₂', tank: '+100% tank', iptg: 'Free boost!', shield: 'Shield · 3 hits',
-  super: 'Autopilot!', sugar: '+1 Boost', insulin: 'Insulin away', tele: 'Telepathic shot!',
+  heme: 'Heme · +3 O₂', iptg: 'Free boost!', super: 'Autopilot!', insulin: 'Insulin away', tele: 'Telepathic shot!',
 }
 const icon = kind => '#ic-' + (kind === 'single' || kind === 'triple' ? 'lipid-pickup' : kind)
+const instant = { sugar: '+1 boost added', tank: '+100% added', shield: 'Active · 3 hits' }
+const kinds = Object.keys(rewards)
 
 function showEffect(id, seconds, label) {
   const el = $(id)
@@ -202,6 +202,8 @@ export class Hud {
     describeProtein($('flyProtein'), race.track.course)
     $('waitProtein').hidden = true
     $('countdown').textContent = ''
+    $('itemRoll').hidden = true
+    $('race').classList.remove('sulfur')
     $('chargeBar').classList.remove('active')
     $('race').classList.toggle('watching', race.watching)
     $('lane').replaceChildren()
@@ -214,6 +216,30 @@ export class Hud {
     }
     $('ammo').replaceChildren(...Array.from({ length: MAX_AMMO }, () => document.createElement('span')))
     this.cells = []
+  }
+
+  // The host has already paid out the reward. The short reel only shows it.
+  roll(kind) {
+    const box = $('itemRoll')
+    const winner = rewards[kind]
+    const icons = []
+    for (let i = 0; i < 7; i++) {
+      const card = i === 6 ? kind : kinds[(kinds.indexOf(kind) + 2 + i * 3) % kinds.length]
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      const use = document.createElementNS(svg.namespaceURI, 'use')
+      use.setAttribute('href', icon(card))
+      svg.append(use)
+      icons.push(svg)
+    }
+    box.hidden = true
+    $('itemReel').replaceChildren(...icons)
+    box.style.setProperty('--item', winner.color)
+    update('rollName', winner.name)
+    update('rollDetail', instant[kind] || (kind === 'triple' ? '3 drops' : itemHints[kind]))
+    this.rolledFor = this.race.focus
+    this.rollUntil = this.race.time + 2.3
+    void box.offsetWidth
+    box.hidden = false
   }
 
   events(events) {
@@ -232,12 +258,16 @@ export class Hud {
         this.stamp = this.race.time + 0.8
         this.sound.play('select')
       } else if (id === this.race.focus) {
+        if (kind === 'box') {
+          this.roll(owner)
+          this.sound.play('box')
+          continue
+        }
         if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
           this.sound.play(kind)
           continue
         }
         this.notice = feedback[kind] || ''
-        if (kind === 'box') this.notice = rewards[owner].name
         if (kind === 'use') this.notice = itemFeedback[owner]
         if (kind === 'pad') {
           this.chain = this.race.time - this.lastPad < 0.64 ? this.chain + 1 : 1
@@ -282,6 +312,7 @@ export class Hud {
     showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ')
     showEffect('iptgTime', p.iptg, 'IPTG ')
     showEffect('autoTime', p.auto, 'Auto ')
+    showEffect('sulfurTime', p.sulfur, 'Sulfur ')
     const meter = $('megaCharge')
     meter.hidden = p.ammo < 3 || !!p.stun || !!p.fall
     const full = p.fireHold >= MEGA_TIME - 1e-8
@@ -306,8 +337,8 @@ export class Hud {
     if (p.startPower !== null) {
       state = p.startPower > 0 ? 'ready' : 'miss'
       if (p.startPower > 0) {
-        const label = p.startPower === 1 ? 'Perfect!' : time < 0 ? 'Launch' : 'Rocket start!'
-        text = label + ' +' + Math.round(80 * p.startPower) + '%'
+        const label = time < 0 ? 'Launch' : 'Rocket start!'
+        text = perfectLaunch(p.startPower) ? 'Perfect! · Stage II' : label + ' +' + Math.round(80 * p.startPower) + '%'
       }
       else text = p.startPower < 0 ? 'Slow start' : 'Normal start'
     } else if (time < 0 && !this.race.watching) {
@@ -374,6 +405,8 @@ export class Hud {
     update('speed', Math.round(p.v * 3.6))
     update('ammoCount', p.ammo)
     update('lipidCount', p.lipids)
+    if (p.id !== this.rolledFor || time >= this.rollUntil) $('itemRoll').hidden = true
+    $('race').classList.toggle('sulfur', p.sulfur > 0 && !p.finish)
     this.inventory(p)
     $('lipidStock').classList.toggle('ready', p.lipids > 0)
     for (let i = 0; i < MAX_AMMO; i++) $('ammo').children[i].classList.toggle('on', i < p.ammo)
@@ -395,9 +428,11 @@ export class Hud {
     const seg = track.section(p.d)
     $('drift').hidden = !p.drift
     if (p.drift) {
-      $('drift').classList.toggle('charged', p.drift >= DRIFT_LENGTH)
-      $('drift').style.setProperty('--charge', Math.floor(100 * p.drift / DRIFT_LENGTH) + '%')
-      update('drift', p.drift >= DRIFT_LENGTH ? 'Release to boost' : 'Drifting')
+      const stage = driftStage(p.drift)
+      $('drift').classList.toggle('charged', stage > 0)
+      $('drift').classList.toggle('burst', stage === 2)
+      $('drift').style.setProperty('--charge', Math.floor(100 * p.drift / LONG_DRIFT) + '%')
+      update('drift', stage === 2 ? 'II · Release for burst' : stage ? 'I · Release to boost' : 'Drifting')
     }
     $('progress').classList.toggle('onGrid', p.d < 16)
     const section = p.finish ? 'Finish' : seg.tube > 0.5
@@ -442,7 +477,7 @@ export class Hud {
     if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= 0.53 ? 'Mega · Jump!' : 'Mega shot!'
     $('notice').classList.toggle('danger', !!(p.megaIncoming || p.stun))
     const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Knocked out!' :
-      warning || (p.hit ? 'O₂ hit!' : p.slip ? 'Lipid slip!' : this.stamp > time ? this.notice :
+      warning || (p.hit ? 'O₂ hit!' : p.slip ? (p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!') : this.stamp > time ? this.notice :
       until < 15 ? Math.ceil(until) + 's left' : p.boosting ? 'Boost!' : seg.pinch > 0.35 ? 'Glycine' : '')
     update('notice', message)
     $('watch').hidden = !this.race.watching

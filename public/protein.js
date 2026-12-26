@@ -20,6 +20,23 @@ export const MAX_RACER_RESIDUES = 3072
 const LIMIT = 4095
 const sizeError = 'Select 3–' + MAX_RACER_RESIDUES + ' residues for your racer.'
 
+export function defaultAppearance(shell) {
+  return { rotation: [0, 0, 0, 1], mode: 'structure', shell, helix: '#ff445b', sheet: '#ffce32', loop: '#6bdfff' }
+}
+
+// Rotation is a unit quaternion relative to the automatically fitted fold.
+export function checkedAppearance(value, shellColor) {
+  if (value === undefined) return defaultAppearance(shellColor)
+  const { rotation, mode, shell, helix, sheet, loop } = value || {}
+  if (!Array.isArray(rotation) || rotation.length !== 4 || !rotation.every(Number.isFinite) ||
+      Math.abs(Math.hypot(...rotation) - 1) > 0.00001) throw new Error('Invalid racer rotation.')
+  if (!['structure', 'solid', 'spectrum'].includes(mode) ||
+      ![shell, helix, sheet, loop].every(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) {
+    throw new Error('Invalid racer colors.')
+  }
+  return { rotation, mode, shell, helix, sheet, loop }
+}
+
 export function proteinFromChains(chains) {
   const n = chains.reduce((sum, chain) => sum + chain.ca.length, 0)
   if (n < 3 || n > MAX_RACER_RESIDUES) throw new Error(sizeError)
@@ -41,6 +58,8 @@ export function proteinFromChains(chains) {
       // Do not stretch a ribbon across missing residues or between chains.
       if (!prev || Math.hypot(point[0] - prev[0], point[1] - prev[1], point[2] - prev[2]) > 7) {
         path = { xyz: [], ss: '' }
+        // Continue the N-to-C gradient across gaps without sharing chain IDs.
+        if (prev) path.continued = true
         paths.push(path)
       }
       path.xyz.push(...point.map((v, k) => Math.floor((v - center[k]) * (2 * LIMIT / span) + 0.5)))
@@ -57,7 +76,7 @@ export function checkedProtein(paths) {
     throw new Error('Choose a fold with at most 64 continuous ribbon segments.')
   }
   let residues = 0, helix = 0, sheet = 0
-  const chains = paths.map(path => {
+  const chains = paths.map((path, index) => {
     const { xyz, ss } = path || {}
     if (typeof ss !== 'string' || !ss.length || residues + ss.length > MAX_RACER_RESIDUES) throw new Error(sizeError)
     residues += ss.length
@@ -67,6 +86,7 @@ export function checkedProtein(paths) {
       if (code === 'H') helix++
       if (code === 'E') sheet++
     }
+    if (path.continued === true && index > 0) return { xyz, ss, continued: true }
     return { xyz, ss }
   })
   if (residues < 3) throw new Error(sizeError)

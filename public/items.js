@@ -1,11 +1,13 @@
 import { rng } from './random.js'
 
-export const MEGA_TIME = 2.5
+export const MEGA_TIME = 1
+export const BOX_START = 10
+export const BOX_RESPAWN = 2
 export const TELE_HOVER = 1.5
 export const TELE_WINDOW = 0.1
 export const TELE_DIVE = 0.3
 export const BLAST_STUN = 2.6
-export const SHOT_SPEEDS = { oxygen: 155, mega: 124, insulin: 148, tele: 210 }
+export const SHOT_SPEEDS = { oxygen: 155, mega: 99.2, insulin: 148, tele: 210 }
 
 // Weights interpolate between the front and back of the active field.
 // Only drivers in the last third and at least five seconds adrift can
@@ -15,7 +17,7 @@ export const rewards = {
   triple:  { name: 'Triple lipid', color: '#ffac50', front: 12, back: 3 },
   sugar:   { name: 'Sugar', color: '#a2f771', front: 24, back: 5 },
   shield:  { name: 'Shield', color: '#5dffee', front: 24, back: 10 },
-  mega:    { name: 'Mega shot', color: '#ff8254', front: 11, back: 18 },
+  heme:    { name: 'Heme', color: '#ff746d', front: 11, back: 18 },
   insulin: { name: 'Insulin', color: '#ff86d3', front: 0, back: 10 },
   tank:    { name: 'Full tank', color: '#ffd656', front: 0, back: 16 },
   iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, back: 13 },
@@ -23,7 +25,7 @@ export const rewards = {
   super:   { name: 'Super boost', color: '#ffeb92', front: 0, back: 12, comeback: true },
 }
 
-export function rollReward(racers, p, random) {
+export function rollReward(racers, p, random, tankFull = false) {
   let ahead = 0, field = 0, gap = 0
   for (const q of racers) {
     if (q.finish || q === p) continue
@@ -36,7 +38,7 @@ export function rollReward(racers, p, random) {
   let total = 0
   const pool = []
   for (const [kind, { front, back, comeback: rare }] of Object.entries(rewards)) {
-    if (rare && !comeback) continue
+    if ((rare && !comeback) || (kind === 'sugar' && tankFull)) continue
     const weight = front + (back - front) * position
     if (!weight) continue
     total += weight
@@ -46,29 +48,28 @@ export function rollReward(racers, p, random) {
   return pool.find(([, limit]) => draw < limit)[0]
 }
 
-export function giveItem(p, kind) {
-  if (p.inventory.length === 2) p.inventory.shift()
-  p.inventory.push({ kind, uses: kind === 'triple' ? 3 : 1 })
-}
-
-// Pick one site per roughly 15 seconds of racing. A separate random
+// Pick one site per roughly 10 seconds of racing. A separate random
 // stream keeps existing oxygen lanes and ATP positions unchanged.
 export function placeBoxes(track, items, seed) {
   const { residues, length, course } = track
   const random = rng(seed ^ 0x51b0ce5)
-  const count = Math.max(1, Math.round(length / 780 - 0.25))
-  const spacing = length / (count + 0.25)
+  // Give even a fast kart a run-up. The race clock also gates every box
+  // for the first ten seconds, including launches with stacked boosts.
+  const opening = BOX_START * 62
+  if (residues.at(-1) < opening) return
+  const count = Math.max(1, Math.round(length / 520 - 0.25))
+  const spacing = (length - opening) / (count - 0.25)
   const slots = Array.from({ length: count }, () => [])
   for (let i = 0; i < residues.length; i++) {
     const trait = course.traits?.[i] ?? '-'
     const hurdle = trait === 'P'
     let d = residues[i]
-    if (trait === 'G' || track.section(d).pinch) continue
+    if (d < opening || trait === 'G' || track.section(d).pinch) continue
     // Separate fallback boxes from native pickups on a busy Cα.
-    const busy = !hurdle && ('DEVLIT'.includes(trait) || track.section(d).tube === 1)
+    const busy = !hurdle && ('CDEVLIT'.includes(trait) || track.section(d).tube === 1)
     if (busy && residues[i + 1]) d += Math.min(9, (residues[i + 1] - d) * 0.35)
     if (track.section(d).pinch) continue
-    const slot = Math.max(0, Math.floor(d / spacing - 0.25))
+    const slot = Math.min(count - 1, Math.floor((d - opening) / spacing + 0.25))
     slots[slot].push({ d, ca: i + 1, hurdle, busy })
   }
 
@@ -78,9 +79,9 @@ export function placeBoxes(track, items, seed) {
   let previous = [{ d: 0, cost: 0 }]
   for (const [index, sites] of slots.entries()) {
     if (!sites.length) continue
-    const target = spacing * (index + 0.75 + (random() - 0.5) * 0.28)
+    const target = opening + spacing * (index + 0.25 + (random() - 0.5) * 0.28)
     for (const site of sites) {
-      const nearEnd = count > 1 && (site.d < spacing * 0.4 || site.d > length - spacing * 0.25)
+      const nearEnd = count > 1 && site.d > length - spacing * 0.25
       const bias = (site.hurdle ? -1 : site.busy ? 0.13 : 0) + (nearEnd ? 2 : 0)
       const cost = Math.abs(site.d - target) / spacing + bias
       site.cost = Infinity

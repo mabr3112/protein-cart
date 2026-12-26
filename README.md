@@ -91,10 +91,10 @@ The last track hosts a [crowning ceremony](theme_preview/ceremony.mp4) for the t
 | W or ↑ | Accelerate |
 | S or ↓ | Brake |
 | A / D or ← / → | Tap to adjust your line or hold to turn. Release to keep your new heading. |
-| 1 | Tap to fire O₂. Hold for 2.5 s and release to fire a mega shot using three rounds. |
+| 1 | Tap to fire O₂. Hold for 1 s and release to fire a mega shot using three rounds. |
 | 2 | Use the first queued item. With an empty queue, drop a collected lipid. |
 | Shift | Tap halfway through **2** for the strongest free rocket start. After **GO**, tap to spend one boost unit, even without throttle. |
-| Alt | Hold while turning to drift. Release on gold for a short boost. |
+| Alt | Hold while turning to drift. Release on gold for stage I or on pink for stage II. |
 | Space | Jump over proline walls, slicks, oxygen shots or another kart |
 | Esc | Open or close the race menu. The race continues. |
 | M / F | Toggle sound / fullscreen |
@@ -103,15 +103,15 @@ On touchscreens hold **Go** and use the steering arrows. Hold **Drift** while st
 
 Open the speaker on the title or lobby screen, or press **Esc** in a race. **Sound → Race music** starts on **Overdrive** unless you saved a different preference. Choose **Original** to switch back. Each of the 16 environments has [two arrangements](docs/themes/soundtrack.md). Overdrive gives each race a darker, faster score. Switch during a race to hear the other arrangement at the same point on the race clock. Each player can choose independently.
 
-Turn off **Show start boost helper** to hide the timing guide and touch highlight. The launch timing stays the same. Set separate levels for music, rocket boost, engines, power-ups, shots and impacts, and menu signals. Click a binding and press the desired key. Esc cancels an edit. Backspace clears an alternate. Assigning a key already in use swaps the bindings. These preferences stay in your browser.
+Turn off **Show start boost helper** to hide the timing guide and touch highlight. The launch timing stays the same. All six sound sliders start at 80%, leaving room to bring a sound forward. Saved levels stay in effect. Click a binding and press the desired key. Esc cancels an edit. Backspace clears an alternate. Assigning a key already in use swaps the bindings. These preferences stay in your browser.
 
 ![Sound levels and configurable keyboard controls](docs/settings.jpg)
 
 ![Starting grid on the lysozyme track](docs/grid.jpg)
 
-For a **rocket start**, hold the accelerator and tap Boost as the marker crosses the center of the gauge during **2**. On a phone, tap the lightning bolt. Your first tap during the countdown sets the acceleration for the first second of the race and costs no charge. Closer to 1.5 seconds gives a louder rocket blast and a longer flame. Skip the tap for a normal start. Boost taps during the flyover are ignored.
+For a **rocket start**, hold the accelerator and tap Boost as the marker passes between the two white lines during **2**. On a phone, tap the lightning bolt. Your first tap during the countdown sets the acceleration for the first second of the race and costs no charge. Tap with **1.4–1.6 seconds left**, including either edge, to add the same stage II burst you earn on a long drift. The strongest start is at 1.5 seconds. Skip the tap for a normal start. Boost taps during the flyover are ignored.
 
-| Time left before GO | First second of acceleration |
+| Time left before GO | First second of acceleration before the stage II bonus |
 | --- | --- |
 | More than 2 seconds | 20% of normal |
 | 2 to 1.5 seconds | Rises from 120% to 180% of normal |
@@ -125,27 +125,37 @@ On **blind bends**, gold guardrails catch the kart on either side. You can slide
 
 On **open edges**, your kart's center can skim up to 1.2 m beyond the curb. Farther out, you have 0.32 seconds to steer back. If you're already moving back toward the road, you get another 0.12 seconds to finish the recovery. Crossing 3 m beyond the edge while grounded triggers a fall immediately. A fall sets you back 32 m.
 
-**Steering.** To change lanes, tap toward the lane, then tap the other way to straighten up. If the two keys overlap, the most recent press wins. The wheel takes a moment to reverse, so start your correction a little early. Regular steering turns 20% more slowly than before. Drifts keep their full turning rate. Boosts soften steering per metre, even when you stack a pad, a drift and Shift. On either kind of cylinder, the kart keeps your chosen angle relative to the helix as its axis bends.
+**Steering.** To change lanes, tap toward the lane, then tap the other way to straighten up. If the two keys overlap, the most recent press wins. The wheel takes a moment to reverse, so start your correction a little early. Regular steering turns another 20% more slowly, while drift steering loses only 5%. Boosts soften steering per metre, even when you stack a pad, a drift and Shift. On either kind of cylinder, the kart keeps your chosen angle relative to the helix as its axis bends.
 
 **Incoming oxygen.** Only the driver in the line of fire hears the warning. Beeps start up to 0.82 seconds before impact and rise in pitch and speed. Jump as they speed up. A close-range shot gives less warning. Adjust the alert with **Shots & impacts**.
 
-**Drifting.** Once you're going at least 19 m/s (about 68 km/h), hold either Alt key and turn. The kart hops into the slide and kicks its tail out. Keep holding Alt. Steer into the turn to tighten it, let go of the steering key to hold a gentle arc, or steer against the slide to go wider. After 22 m, the sparks turn gold. Release Alt for a 0.64-second boost that costs no charge. Braking, jumping, hitting a rock, getting shot or slipping on a lipid interrupts the drift. You can rebind Drift under **Esc** if your desktop reserves Alt.
+**Drifting.** Once you're going at least 19 m/s (about 68 km/h), hold either Alt key and turn. Steer into the turn to tighten it, let go of the steering key to hold a gentle arc, or steer against the slide to go wider. Braking, jumping, hitting a proline, getting shot or slipping interrupts the drift. You can rebind Drift under **Esc** if your desktop reserves Alt.
 
-![A charged drift with the pressed keys highlighted for illustration](docs/drift.jpg)
+Release Alt to claim the highest stage you've reached. Both boosts last 0.64 seconds and cost no charge.
+
+| Stage | Slide distance | Cue | Extra speed at normal pace |
+| --- | ---: | --- | ---: |
+| I | 22 m | Gold sparks | 14 m/s |
+| II | 88 m | Larger, vibrating pink jets | 18.2 m/s |
+
+![A fully charged drift with pink jets and a stage II release prompt](theme_preview/drift/stage2.jpg)
 
 Every five seconds, racers still on the road get a speed adjustment based on their distance behind the leader. The last kart gets up to 10% more top speed and boost speed. The advantage scales down when the entire pack is within 18 m. A solo run gets no bonus.
 
 ### Race your own protein
 
-1. In the lobby, click **Upload racer** above the protein name. Any driver can open a local PDB, ENT, CIF or mmCIF file up to 64 MiB. The **+ PDB** button beside Course builds a track instead.
-2. Fly all the protein chains in the file or choose one. Drag the preview to see how the jets attach. The colored strip counts residues in helices, sheets and loops. If a chain has no secondary structure annotations, the game estimates them from the Cα positions.
-3. Give your racer a label and press **Use racer**. It stays on the grid between heats. Change jets and buffers freely. An arrow or a swatch returns you to a stock model. Reopen **Upload racer** to reuse your last fold in the same tab while you stay in the room.
+1. In the lobby, click **Upload racer** above the protein name. Open a local PDB, ENT, CIF or mmCIF file, or enter an ID such as `1AVD` and press **Fetch PDB**. Any driver can look up a structure at RCSB. Both options accept up to 64 MiB.
+2. Choose one chain or keep all of them. Drag the protein left, right, up or down to rotate it between the jets. You can also focus the preview and use the arrow keys. **Roll** turns the fold in 15° steps. **Reset** restores the starting angle. Toggle **Inspect kart** to turn the whole kart without changing the fit.
+3. Pick **Structure** to color helices, sheets, loops and the translucent shell separately. **Solid** uses one color for the entire protein. **Spectrum** runs from blue at the N terminus to red at the C terminus of each chain. Gaps leave the gradient intact. Rotation and colors have no effect on driving.
+4. Give your racer a label and press **Use racer**. Closing the preview discards edits. You can change jets and buffers between heats. An arrow or a swatch in the garage returns you to a stock model. Reopen **Upload racer** to edit or reuse your last fold in the same tab while you stay in the room.
 
 ![1AVD with the Pulse Trio jets in the racer preview](docs/custom-racer.jpg)
 
 The game reads the first model and counts observed Cα positions in chains with at least three residues. A racer can have 3–3,072 residues and up to 64 ribbon segments. For a larger assembly the preview selects the longest chain that fits. Chain boundaries and gaps over 7 Å start new segments. The translucent surface follows the simplified trace. Two short clips fasten the engines directly to the protein.
 
-The file stays on your device. In solo play the racer stays in your tab. In multiplayer, **Use racer** shares the label, scaled Cα trace and helix/sheet pattern with the host, other drivers and spectators. Anyone in the room can see the fold. The game leaves out the sequence, atom records and filename.
+The colored strip counts residues in helices, sheets and loops. If a chain has no secondary structure annotations, the game estimates them from the Cα positions.
+
+Local files stay on your device. **Fetch PDB** sends the ID to RCSB. In solo play the racer stays in your tab. In multiplayer, **Use racer** shares the label, scaled Cα trace, helix/sheet pattern, orientation and colors with the host, other drivers and spectators. The game leaves out the sequence, atom records and filename.
 
 **Size.** A 200-residue racer has 100% mass. A 50-residue protein accelerates about 9% faster than a 500-residue one. In an ordinary side bump the lighter one gets about 1.6 times the sideways kick. The larger one keeps about 4.5 percentage points more speed after an oxygen or proline hit. Going beyond 500 residues gives at most another 3.3% mass. Every racer has the same collision width.
 
@@ -200,11 +210,12 @@ Both kinds of helix limit steering to about 26.6° from the track axis. Even on 
 
 | Object | Effect |
 | --- | --- |
-| Red O₂ pair | Only glutamate (three across) and aspartate (two across) supply oxygen. Each pickup adds one shot up to seven. A hit slows an opponent for 1.65 s. |
+| Red O₂ pair | Glutamate gives three lanes and aspartate gives two. Each pickup adds one shot up to seven. A hit slows an opponent for 1.65 s. |
 | Gold β-D-glucose | Each threonine offers one sugar that refills one boost unit. |
 | Green ATP molecule | Appears in gaps between residues and gives an immediate 1.65 s burst. |
 | Floating lipid | Isoleucine gives a lipid with a purple head and two gold tails. Carry up to three in reserve. When the item queue is empty, press **2** to drop one. Allow 0.8 s between drops. Each slick catches the first rival to drive over it or disappears after 10 seconds. Your own drops are harmless to you. |
 | Purple lipid slick | All slicks take 10% of your speed and make you slide for 1.4 s. Jump through the badge over a permanent valine or leucine slick for a one-hit shield lasting 5 s. A stronger shield stays in place. |
+| Yellow [sulfur burst](theme_preview/drift/sulfur.jpg) | Steer around the twisting column at each cysteine. It covers at most 35% of the road. Even in midair, contact costs 10% speed, makes you slip for 1.4 s and blurs the road for 5 s. The HUD stays sharp. |
 | Gold Cα chevrons | Give a forward burst for 0.85 s. |
 | Proline | Jump the striped barrier. An unshielded hit costs a standard kart 66% of its speed on every level, up from 44%. The wall spans the whole road, even inside a helix. Follow the gold section over a Cα pad to earn its boost in midair. |
 | Glycine | Mint diamond tiles mark a short, shifting bottleneck on a loop or β-sheet. Helices keep their radius. |
@@ -213,24 +224,26 @@ The game uses the wwPDB Chemical Component Dictionary models for [β-D-glucopyra
 
 ## Item boxes
 
-Look for four floating brass cases about every 15 seconds at cruising speed. Jump for the rows above proline walls. Gaps without a suitable proline get a row on another residue, clear of glycine. Only one case per row goes into your queue. Press **2** to use the oldest item. A third pickup replaces the oldest of your two items.
+The first ten seconds are clear of item boxes. After that, look for four floating brass cases about every ten seconds at cruising speed. Jump for the rows above proline walls. Gaps without a suitable proline get a row on another residue, clear of glycine. You can collect one case per row. Each case returns after two seconds.
+
+The reel beside the mirror shows your reward. **Sugar, full tanks and shields apply immediately** and leave both inventory slots alone. Press **2** to use the oldest carried item. A third carried item replaces the oldest.
 
 | Item | How to use it |
 | --- | --- |
-| Mega shot | Load three O₂, even above seven. With at least three rounds, hold **1** for 2.5 s and release. A slow, wide fireball homes in on a rival. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
+| Heme | Press **2** to load three O₂, even above seven. With at least three rounds, hold **1** for 1 s and release to fire a mega shot. The wide fireball homes in at 99.2 m/s. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
 | Telepathic shot | Flies over the field and hovers above first place for 1.5 s. Start a fresh boost in the first 0.1 s of the dive to dodge it. A held key, a jump and a shield cannot stop it. |
-| Shield | Blocks three regular shots, mega shots or insulin darts, or expires after 10 s. |
+| Shield | Activates on pickup. Blocks three regular shots, mega shots or insulin darts, or expires after 10 s. |
 | IPTG | Use Boost freely for 20 s. Hold the button for continuous thrust. |
-| Sugar | Restores one cell up to your normal capacity. If the tank is full, the sugar stays queued until you spend a boost. |
-| Full tank | Adds a whole tank to your current charge. Blue cells show the surplus. Only this item can overfill the tank. |
+| Sugar | Immediately restores one cell up to your normal capacity. A full tank takes sugar out of the draw. |
+| Full tank | Immediately adds a whole tank to your current charge. Blue cells show the surplus. Only this item can overfill the tank. |
 | Insulin | Fire a pink dart that empties the target's boost tank, including any surplus. |
 | Triple lipid | Drop three slicks, one tap per slick. Remaining drops stay together in one slot. |
 | Lipid | Drop one slick behind you. |
 | Super boost | Autopilot takes over for 10 s, accelerates and guides you through bends and over hurdles. |
 
-Both heavy shots stop a kart for 2.6 seconds. You accelerate again from zero. The charge bar stays beside your ammo. Watch the [19-second gameplay preview](theme_preview/items/gameplay.mp4) or see the [desktop](theme_preview/items/charging.jpg) and [phone](theme_preview/items/portrait.jpg) layouts.
+Both heavy shots stop a kart for 2.6 seconds. You accelerate again from zero. The charge bar stays beside your ammo. Watch the [gameplay preview with sound effects](theme_preview/drift/gameplay.mp4) or see the [desktop](theme_preview/drift/roll.jpg) and [phone](theme_preview/drift/phone.jpg) layouts.
 
-The host rolls each reward using the current standings. First place can draw sugar, a shield, O₂ ammo or either lipid load. The odds of stronger items increase toward the back. Only drivers in the last third of the active field and at least 260 m behind the leader can draw the telepathic shot or super boost.
+The host rolls each reward using the current standings. First place can draw sugar, a shield, Heme or either lipid load. The odds of stronger items increase toward the back. Only drivers in the last third of the active field and at least 260 m behind the leader can draw the telepathic shot or super boost.
 
 ## The proteins
 
@@ -275,7 +288,7 @@ Open **My tracks** in the lobby. The first entry is the course that was in the l
 - **Theme** pairs any protein with any of 16 environments. Each changes the sky, scenery, paving, lamps, start and finish arches, and race music. The route, driving physics and item rows stay the same. Lysozyme Sprint starts in Moonlit Valley. T4 Overdrive and new structure imports start at Winter Observatory.
 - **Use course** applies the selection to the room. Only the host can do this. A new custom course replaces the previous custom slot and clears readiness. The room forgets this slot when the last seat leaves. Saved copies survive.
 
-Save files contain the course name, structure and chain label, selected Cα coordinates, helix and sheet ranges, markers for residues that affect racing, and the theme ID. These markers determine pickup lanes, ATP spacing and slicks for everyone in the race. Older saves still load. Reimport a structure to restore any residue markers missing from an older save.
+Save files contain the course name, structure and chain label, selected Cα coordinates, helix and sheet ranges, markers for residues that affect racing, and the theme ID. These markers determine pickups and hazards for everyone in the race. Older saves still load. To add sulfur bursts to a custom track saved before cysteine markers were included, import the original structure again.
 
 The original file stays in the browser. The selected coordinates reveal the fold. Only share a file or use a course with people who may see that structure. The server keeps queued recipes in memory. Racers and spectators receive the custom course and can keep copies. Your private library stays on your device.
 
@@ -311,7 +324,7 @@ npm start
 Open [the local game](http://127.0.0.1:8080). Stop it with Ctrl+C. Use `PORT=8081 npm start` to change the port or `npm start -- --local` to restrict access to this computer. The setup launcher runs a separate snapshot. [Release instructions](docs/release.md) cover the standalone packages and GitHub Pages.
 
 - `npm test` exercises the physics, molecular assets, theme registry, portable track files, lobby, server and real WebSocket connections.
-- `npm run test:racers` tests private previews, PDB and mmCIF racers, chain selection, equipment, flask tips and two-player racing through the podium on desktop and touch screens.
+- `npm run test:racers` tests private previews, local files, PDB lookup with a fixture, rotation, colors, chain selection, equipment, flask tips and two-player racing through the podium on desktop and touch screens.
 - `node test/racer-balance.js` races eight sizes on all 34 courses. Each size takes every grid slot once per course, with the same mix of AI drivers, jets, buffers and secondary structures.
 - `npm run test:browser` runs two independent Chrome clients and a spectator with a temporary local server. It exercises the garage meters, simultaneous boost and drift controls, the start helper, shared item rows, charged shots, shield hits, targeted warnings, helix exit cues, touch input, the QR invite, pickups, jumping, the mirror, course import, local saves, file transfer, deletion, reconnection, results, rematches and host transfer. Set `CHROME_PATH` to select a custom Chrome executable.
 - `npm run test:browser -- --lan --full` uses both loopback and a private IP and drives a full race. Both browsers run on the host. The optional `--gpu` flag selects headless Vulkan on compatible Linux systems.

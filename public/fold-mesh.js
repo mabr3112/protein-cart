@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
 
 // Face the long axis toward the two jets. Rotate the whole assembly together
 // so the handedness and the positions of separate chains are preserved.
@@ -90,11 +90,42 @@ function surface(chains, radius, n) {
   return geo
 }
 
+// Repaint the existing vertex buffer while keeping the ribbon's shaded edges.
+export function ribbonPainter({ ss, offset, sequence }, colors, sides) {
+  const shades = Float32Array.from({ length: colors.count }, (_, i) => colors.getX(i))
+  const rings = colors.count / sides
+  const spectrum = new Color()
+  return ({ mode, shell, loop, helix, sheet }) => {
+    const palette = [loop, helix, sheet].map(c => new Color(c))
+    const solid = new Color(shell)
+    for (let i = 0; i < rings; i++) {
+      const position = i / (rings - 1) * (ss.length - 1)
+      let color = solid
+      if (mode === 'structure') color = palette[ss[Math.round(position)]]
+      if (mode === 'spectrum') {
+        const progress = (offset + position) / (sequence.length - 1)
+        color = spectrum.setHSL((1 - progress) * 2 / 3, 1, 0.59, SRGBColorSpace)
+      }
+      for (let j = i * sides; j < (i + 1) * sides; j++) {
+        colors.setXYZ(j, color.r * shades[j], color.g * shades[j], color.b * shades[j])
+      }
+    }
+    colors.needsUpdate = true
+  }
+}
+
 export function foldMesh(protein, low) {
-  const chains = protein.chains.map(({ xyz, ss }) => ({
-    path: Array.from(ss, (_, i) => new Vector3().fromArray(xyz, i * 3)),
-    ss: Uint8Array.from(ss, code => code === 'H' ? 1 : code === 'E' ? 2 : 0),
-  }))
+  let sequence
+  const chains = protein.chains.map(({ xyz, ss, continued }) => {
+    if (!continued) sequence = { length: 0 }
+    const offset = sequence.length
+    sequence.length += ss.length
+    return {
+      path: Array.from(ss, (_, i) => new Vector3().fromArray(xyz, i * 3)),
+      ss: Uint8Array.from(ss, code => code === 'H' ? 1 : code === 'E' ? 2 : 0),
+      offset, sequence,
+    }
+  })
   const points = chains.flatMap(c => c.path)
   const radius = Math.max(0.08, Math.min(0.265, 0.14 * Math.cbrt(200 / points.length)))
   orient(points, radius * 1.15)

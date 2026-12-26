@@ -15,7 +15,7 @@ from skimage.measure import marching_cubes
 
 TRACK_TRAITS = {
     'PRO': 'P', 'GLY': 'G', 'VAL': 'V', 'LEU': 'L', 'ILE': 'I', 'GLU': 'E', 'GLN': 'Q',
-    'ASP': 'D', 'ASN': 'N', 'SER': 'S', 'THR': 'T', 'TYR': 'Y',
+    'ASP': 'D', 'ASN': 'N', 'SER': 'S', 'THR': 'T', 'TYR': 'Y', 'CYS': 'C',
 }
 
 

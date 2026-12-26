@@ -1,5 +1,5 @@
 import { KEY } from './race.js'
-import { channels } from './sound.js'
+import { channels, DEFAULT_VOLUME } from './sound.js'
 import { raceScore } from './scores/index.js'
 
 const $ = id => document.getElementById(id)
@@ -107,7 +107,7 @@ export class Settings {
       }
     }
     for (const [id, name] of Object.entries(channels)) {
-      sound.setLevel(id, Number(storage.read(id) ?? 100))
+      sound.setLevel(id, Number(storage.read(id) ?? DEFAULT_VOLUME))
       const row = document.createElement('label')
       const slider = document.createElement('input')
       const percent = document.createElement('output')

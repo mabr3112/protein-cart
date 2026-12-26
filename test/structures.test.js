@@ -132,7 +132,7 @@ test('PDB and mmCIF produce the same pickup rows using side chains only', () => 
   const [a, b] = [pdb, cif].map(text => {
     const { chains } = parseStructure(text)
     const course = courseFromChain('Test', chains[0])
-    assert.equal(course.traits, 'PGVLIEQDNSTY---------')
+    assert.equal(course.traits, 'PGVLIEQDNSTY--C------')
     return new Track(2, course)
   })
   assert.deepEqual(a.items, b.items)
@@ -141,4 +141,5 @@ test('PDB and mmCIF produce the same pickup rows using side chains only', () => 
   assert.deepEqual(sites('lipidPickup'), [5])
   assert.deepEqual(sites('oxygen'), [6, 6, 6, 8, 8])
   assert.deepEqual(sites('sugar'), [11])
+  assert.deepEqual(sites('sulfur'), [15])
 })

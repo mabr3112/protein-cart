@@ -58,7 +58,7 @@ export function checkedCourse(data) {
   }
   // Tracks saved before residue hazards had no trait mask.
   const { traits } = data
-  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^GPVLIEQDNSTY-]/.test(traits))) {
+  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^GPVLIEQDNSTYC-]/.test(traits))) {
     throw new Error('Invalid track residue markers.')
   }
   return {

@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { Color, Float32BufferAttribute } from 'three'
 import { Room } from '../room.js'
 import { Track } from '../public/track.js'
 import { courses } from '../public/assets/molecules.js'
 import { molecules } from '../public/assets/chemistry.js'
-import { proteinStats, checkedProtein, proteinFromChains, MAX_RACER_RESIDUES } from '../public/protein.js'
-import { foldMesh } from '../public/fold-mesh.js'
+import { defaultAppearance, proteinStats, checkedProtein, proteinFromChains, MAX_RACER_RESIDUES } from '../public/protein.js'
+import { foldMesh, ribbonPainter } from '../public/fold-mesh.js'
 import { cars, rivals, racerModel } from '../public/rivals.js'
 import { buffers, jets, KEY, moveKart, newDriver, Race, setKeys, STEP, topSpeed } from '../public/race.js'
 import { ClientRace } from '../public/client-race.js'
@@ -180,14 +181,38 @@ test('Both detail levels preserve the chain lengths and yield finite, indexed fo
   }
 })
 
+test('Ribbon colors follow structure or a continuous N-to-C spectrum per chain, including gaps', () => {
+  const protein = proteinFromChains([
+    { ca: [[0, 0, 0], [3, 0, 0], [6, 0, 0], [20, 0, 0], [23, 0, 0]], sections: 'HE--H' },
+    { ca: [[0, 3, 0], [3, 3, 0], [6, 3, 0]], sections: 'EEE' },
+  ])
+  const { chains, surface } = foldMesh(checkedProtein(protein.chains), false)
+  const paint = { ...defaultAppearance('#886699'), helix: '#123456', sheet: '#abcdef', loop: '#ddeeff' }
+  const samples = chains.map(chain => {
+    const colors = new Float32BufferAttribute(Array(chain.ss.length * 3).fill(1), 3)
+    const repaint = ribbonPainter(chain, colors, 1)
+    return mode => {
+      repaint({ ...paint, mode })
+      return Array.from(chain.ss, (_, i) => '#' + new Color().fromBufferAttribute(colors, i).getHexString())
+    }
+  })
+  assert.deepEqual(samples[0]('solid'), Array(3).fill(paint.shell))
+  assert.deepEqual(samples[0]('structure'), [paint.helix, paint.sheet, paint.loop])
+  assert.deepEqual(samples.flatMap(sample => sample('spectrum')), [
+    '#2e2eff', '#2effff', '#2eff2e', '#ffff2e', '#ff2e2e',
+    '#2e2eff', '#2eff2e', '#ff2e2e',
+  ])
+  surface.dispose()
+})
+
 test('The largest racer fits the LAN message limit. Invalid shapes cannot set a mass or crash the mesh', () => {
   const segments = Array.from({ length: 64 }, () => ({
-    xyz: Array(3 * MAX_RACER_RESIDUES / 64).fill(-4095), ss: 'E'.repeat(MAX_RACER_RESIDUES / 64),
+    xyz: Array(3 * MAX_RACER_RESIDUES / 64).fill(-4095), ss: 'E'.repeat(MAX_RACER_RESIDUES / 64), continued: true,
   }))
   segments[0].xyz[0] = 4095
   const p = checkedProtein(segments)
   assert.equal(p.residues, MAX_RACER_RESIDUES)
-  const wire = JSON.stringify({ type: 'protein', label: '🌙'.repeat(15), chains: p.chains })
+  const wire = JSON.stringify({ type: 'protein', label: '🌙'.repeat(15), chains: p.chains, appearance: defaultAppearance('#ffffff') })
   assert.ok(Buffer.byteLength(wire) < 64 * 1024)
   assert.throws(() => checkedProtein([...segments, segments[0]]), /64/)
   segments[0].ss += 'H'
@@ -220,6 +245,7 @@ test('A guest can equip a fold privately previewed in the browser, then change g
   guest.act('protein', data)
   const model = guest.player.protein
   assert.equal(model.id, 'My racer')
+  assert.deepEqual(model.appearance, defaultAppearance(cars[guest.player.car].color))
   assert.equal(model.mass, trace.mass)
   assert.equal(model.top, trace.top)
   assert.equal(guest.player.ready, false)
@@ -237,6 +263,24 @@ test('A guest can equip a fold privately previewed in the browser, then change g
   for (let i = 0; i < 3; i++) guest.act('protein', data)
   assert.match(guest.packets('proteinError').at(-1).message, /wait/)
   assert.equal(room.proteins.size, 1)
+})
+
+test('The host validates colors and poses before replacing a racer and ignores extra fields', () => {
+  const room = new Room('test'), host = connect(room)
+  host.act('join')
+  const appearance = { ...defaultAppearance('#0088aa'), rotation: [0.6, 0, 0.8, 0], mode: 'spectrum' }
+  host.act('protein', { chains: trace.chains, appearance: { ...appearance, top: 999, file: 'private' } })
+  const model = host.player.protein
+  assert.deepEqual(model.appearance, appearance)
+  assert.equal(model.color, appearance.shell)
+  assert.equal(model.top, trace.top)
+  for (const change of [{ shell: 'red' }, { sheet: '#22446677' }, { loop: ['#abcdef'] }, { mode: 'unknown' },
+    { rotation: [0, 0, 0] }, { rotation: [1, 1, 1, 1] }, { rotation: [0, null, 0, 1] }, { rotation: [NaN, 0, 0, 1] }]) {
+    host.act('protein', { chains: trace.chains, appearance: { ...appearance, ...change } })
+    assert.match(host.packets('proteinError').at(-1).message, /Invalid racer (rotation|colors)/)
+    assert.equal(host.player.protein, model)
+    assert.equal(room.proteinVersion, 1)
+  }
 })
 
 test('Same-label racers remain distinct across reconnects, multi-heat races and the awards', () => {

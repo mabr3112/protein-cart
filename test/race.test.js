@@ -146,7 +146,7 @@ for (const track of tracks) {
     for (const p of race.racers) {
       assert.ok(p.finish > 0)
       assert.equal(p.d, track.length)
-      const loads = race.events.filter(([kind, id, item]) => kind === 'use' && id === p.id && item === 'mega')
+      const loads = race.events.filter(([kind, id, item]) => kind === 'use' && id === p.id && item === 'heme')
       assert.ok(p.ammo >= 0 && p.ammo <= MAX_AMMO + 3 * loads.length)
     }
     assert.ok(race.events.some(e => e[0] === 'hit'))
@@ -431,7 +431,7 @@ test('A pad redirects speed down the track, carries lateral motion and still all
     assert.ok(p.d - pad.d > 77 * STEP)
     assert.ok(Math.abs(p.vx) < 11)
     setKeys(p, KEY.GAS | (sign === 1 ? KEY.LEFT : KEY.RIGHT))
-    for (let i = 0; i < 30; i++) drive(p, first, STEP)
+    for (let i = 0; i < 38; i++) drive(p, first, STEP)
     assert.ok(p.pad > 0 && sign * p.yaw < 0 && sign * p.vx < 0)
     // At full lock the pad's extra thrust is still along the track.
     assert.ok(Math.abs(p.yaw) > 0.44)

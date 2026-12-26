@@ -5,7 +5,7 @@ import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } f
 import { checkedDraw } from './public/random-cup.js'
 import { rivals } from './public/rivals.js'
 import { checkedCourse } from './public/course.js'
-import { checkedProtein } from './public/protein.js'
+import { checkedAppearance, checkedProtein } from './public/protein.js'
 import { courseTheme } from './public/themes.js'
 
 const validIndex = (n, array) => Number.isInteger(n) && n >= 0 && n < array.length
@@ -267,9 +267,10 @@ export class Room {
         if (p.nextProtein > now + 1000) return client.send({ type: 'proteinError', message: 'Please wait a moment before changing racers.' })
         try {
           const { chains, ...stats } = checkedProtein(msg.chains)
+          const appearance = checkedAppearance(msg.appearance, cars[p.car].color)
           const version = ++this.proteinVersion
           this.proteins.set(version, chains)
-          p.protein = { id: cleanName(msg.label) || 'Custom', color: cars[p.car].color, version, ...stats }
+          p.protein = { id: cleanName(msg.label) || 'Custom', color: appearance.shell, appearance, version, ...stats }
           p.nextProtein = Math.max(now, p.nextProtein || 0) + 500
           p.ready = false
         } catch (e) {

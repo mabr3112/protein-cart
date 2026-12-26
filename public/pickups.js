@@ -5,6 +5,8 @@ import { MAX_PLAYERS } from './race.js'
 import { molecules } from './assets/chemistry.js'
 import { atomColor, compounds, sticks } from './chemistry.js'
 import { insulinDart, itemCase, shieldBadge } from './item-art.js'
+import { sulfurColumn } from './sulfur.js'
+import { BOX_START } from './items.js'
 
 const V = T.Vector3
 const palette = { oxygen: '#ff2643', sugar: '#ffc817', atp: '#61ff70', lipid: '#bc62ff', lipidPickup: '#f67cff',
@@ -96,11 +98,17 @@ export class Pickups {
       this.lights[kind] = light
       this.group.add(light)
     }
+    const vents = track.items.filter(o => o.kind === 'sulfur').length
+    if (vents) {
+      this.meshes.sulfur = sulfurColumn(vents)
+      this.group.add(this.meshes.sulfur)
+    }
     this.all = Object.values(this.meshes).concat(Object.values(this.lights))
   }
 
-  update(d, time, hidden, shots, slicks) {
+  update(d, time, hidden, shots, slicks, raceTime) {
     for (const mesh of this.all) mesh.count = 0
+    if (this.meshes.sulfur) this.meshes.sulfur.material.uniforms.time.value = time
     for (const slick of slicks) {
       if (slick.d > d - 115 && slick.d < d + 210) this.place(slick, time)
     }
@@ -108,6 +116,7 @@ export class Pickups {
       const o = this.track.items[i]
       if (o.d > d + 210) break
       if (o.kind === 'pad' || o.kind === 'proline' || hidden.has(o.id)) continue
+      if (o.kind === 'box' && raceTime < BOX_START) continue
       this.place(o, time)
     }
     for (const shot of shots) {
@@ -121,6 +130,16 @@ export class Pickups {
     const kind = o.kind
     const mesh = this.meshes[kind]
     if (mesh.count === mesh.instanceMatrix.count) return
+    if (kind === 'sulfur') {
+      this.track.frame(o.d, o.x, 0.06, frame)
+      dummy.position.copy(frame.pos)
+      dummy.quaternion.copy(frame.rotation)
+      const seg = this.track.section(o.d)
+      dummy.scale.set(o.halfWidth, seg.inside && seg.tube ? 9.4 : 14.5, Math.min(1.7, o.halfWidth))
+      dummy.updateMatrix()
+      mesh.setMatrixAt(mesh.count++, dummy.matrix)
+      return
+    }
     const spin = time * 2.6 + (o.id ?? 0)
     const scale = flying ? (kind === 'insulin' ? 1.26 : 0.75) : pickupScale[kind]
     const height = kind === 'shield' ? 3.75 : o.hurdle ? 4.26 : 1.85
@@ -146,17 +165,18 @@ export class Pickups {
 
 // A fixed pool of pickup sparks. Their local offsets follow the kart through
 // bends so even a short flash stays visible at full speed.
-const sparkColors = { ...palette, proline: '#ff8238', drift: '#ffb727', hit: '#ff2643', bump: '#ff9e38', pad: '#ffec24', return: '#45e8ff', finish: '#ffe843' }
+const sparkColors = { ...palette, proline: '#ff8238', drift: '#ffb727', burst: '#ff4e84', sulfur: '#ffed27',
+  hit: '#ff2643', bump: '#ff9e38', pad: '#ffec24', return: '#45e8ff', finish: '#ffe843' }
 const white = new T.Color('#ffffff')
 const sparkColor = new T.Color()
 const streaks = 14
-const ice = new T.Color('#25d5ff'), fire = new T.Color('#ffa420')
+const ice = new T.Color('#25d5ff'), fire = new T.Color('#ffa420'), hot = new T.Color('#ff3771')
 
 export class Sparks {
   constructor() {
     this.pool = Array.from({ length: 160 }, () => ({ until: -1 }))
     this.cursor = 0
-    const capacity = this.pool.length + MAX_PLAYERS * streaks * 2
+    const capacity = this.pool.length + MAX_PLAYERS * (streaks * 2 + 40)
     this.mesh = new T.InstancedMesh(new T.OctahedronGeometry(), new T.MeshBasicMaterial(), capacity)
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.count = 0
@@ -182,13 +202,13 @@ export class Sparks {
 
   // Two fans of sparks come off the skids. Phase each streak independently
   // so the fans stream continuously even at low frame rates.
-  skid({ model, slide, charged }, now) {
+  skid({ model, slide, stage }, now) {
     const mesh = this.mesh
     for (let side = -1; side <= 1; side += 2) {
       for (let n = 0; n < streaks; n++) {
         const age = (now * (4 + n % 4) + n * 0.618 + side * 0.19 + 1) % 1
         const spread = (n * 0.37) % 1
-        const size = Math.abs(slide) * (1 - age * age) * (charged ? 1.24 : 1)
+        const size = Math.abs(slide) * (1 - age * age) * (1 + stage * 0.24)
         const along = age * (2.3 + spread * 1.55)
         dummy.position.set(side * (1.21 + along * spread * 0.45),
           -0.75 + age * (0.25 + n % 5 * 0.18), 0.58 + along)
@@ -199,8 +219,30 @@ export class Sparks {
         dummy.scale.set(0.048 * size, 0.056 * size, (0.22 + spread * 0.3) * size)
         dummy.updateMatrix()
         mesh.setMatrixAt(mesh.count, dummy.matrix)
-        mesh.setColorAt(mesh.count++, sparkColor.copy(charged ? fire : ice).lerp(white, (1 - age) ** 3))
+        mesh.setColorAt(mesh.count++, sparkColor.copy(stage === 2 ? hot : stage ? fire : ice).lerp(white, (1 - age) ** 3))
       }
+    }
+  }
+
+  // Two expanding rings of incandescent fragments shoot out of the jets.
+  // Use the boost timer so a late network frame still sees the right phase.
+  blast({ model, burst }) {
+    const mesh = this.mesh
+    for (let n = 0; n < 40; n++) {
+      const angle = n * 2.4
+      const spread = (n % 7) / 7
+      const radius = 0.38 + (1 - burst) * (3.4 + spread * 4.5)
+      const size = Math.min(1, burst * 2)
+      dummy.position.set((n % 2 ? -1.32 : 1.32) + Math.cos(angle) * radius,
+        Math.sin(angle) * radius * 0.72, 1.3 + (1 - burst) * (5 + 6 * spread))
+      dummy.position.multiply(model.scale).applyQuaternion(model.quaternion).add(model.position)
+      dummy.rotation.set(0, 0, angle)
+      dummy.rotateY(0.61)
+      dummy.quaternion.premultiply(model.quaternion)
+      dummy.scale.set(0.061 * size, 0.061 * size, (0.48 + spread * 0.66) * size)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(mesh.count, dummy.matrix)
+      mesh.setColorAt(mesh.count++, sparkColor.copy(n % 3 ? hot : fire).lerp(white, burst ** 3))
     }
   }
 
@@ -208,7 +250,9 @@ export class Sparks {
     const mesh = this.mesh
     mesh.count = 0
     for (const view of models.values()) {
-      if (view.model.visible && Math.abs(view.slide) > 0.08) this.skid(view, now)
+      if (!view.model.visible) continue
+      if (Math.abs(view.slide) > 0.08) this.skid(view, now)
+      if (view.burst > 0) this.blast(view)
     }
     for (const s of this.pool) {
       if (s.until < now) continue

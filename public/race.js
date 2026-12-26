@@ -1,7 +1,7 @@
 import { racerModel } from './rivals.js'
 export { cars, colors } from './rivals.js'
 import { clamp, EDGE_LIMIT, EXIT_APPROACH, LIPID_RADIUS, wrap } from './track.js'
-import { BLAST_STUN, giveItem, MEGA_TIME, rollReward, SHOT_SPEEDS, TELE_DIVE, TELE_HOVER, TELE_WINDOW } from './items.js'
+import { BLAST_STUN, BOX_RESPAWN, BOX_START, MEGA_TIME, rollReward, SHOT_SPEEDS, TELE_DIVE, TELE_HOVER, TELE_WINDOW } from './items.js'
 
 export const STEP = 1 / 60
 export const COUNTDOWN = 3
@@ -22,6 +22,10 @@ export const SHOT_SPEED = SHOT_SPEEDS.oxygen
 // One unit of charge on the four-cell tank. All tanks refill in 40 seconds.
 export const BOOST_UNIT = 10 / STEP
 export const DRIFT_LENGTH = 22
+export const LONG_DRIFT = DRIFT_LENGTH * 4
+export const DRIFT_TIME = 0.64
+const DRIFT_THRUST = 14
+export const driftStage = distance => distance >= LONG_DRIFT ? 2 : distance >= DRIFT_LENGTH ? 1 : 0
 // One metre around a helix for every two metres down its axis at full lock.
 export const HELIX_YAW = Math.atan(0.5)
 const PICKUP_BOOST = 20
@@ -36,6 +40,15 @@ export function launchPower(remaining) {
   if (remaining >= 1) return 1 - 1.5 * Math.abs(remaining - 1.5)
   if (remaining >= 0.75) return remaining - 0.75
   return Math.max(-1, (remaining - 0.75) * 4)
+}
+
+// On the symmetric timing ramp, both 1.4 and 1.6 seconds score 85%.
+// Use the original first tap, including both boundary ticks at 60 Hz.
+export const perfectLaunch = power => power >= 0.85 - 1e-8
+
+function driftBoost(p, stage) {
+  p.mini = DRIFT_TIME
+  p.miniStage = stage
 }
 
 export function jumpHeight(p) {
@@ -79,11 +92,11 @@ export const difficulties = [
 export function newDriver(entry, x, d) {
   return {
     jet: 0, buffer: 0, difficulty: 1, ...entry, d, x, v: 0, vx: 0, keys: 0, fire: false,
-    yaw: 0, turn: 0, pace: 1, drift: 0, driftSide: 0, mini: 0, hop: 0,
+    yaw: 0, turn: 0, pace: 1, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
     ammo: 0, incoming: 0, charge: BOOST_UNIT, kick: 0, pad: 0, boosting: 0, boostTap: false, cooldown: 0,
     lipids: 0, dropTap: false, nextDrop: 0,
     inventory: [], fireHold: 0, megaIncoming: 0, stun: 0, iptg: 0, auto: 0, boostPressed: false,
-    barrier: 0, blocks: 0, weak: false,
+    barrier: 0, blocks: 0, weak: false, sulfur: 0,
     startPower: null, startTime: 0, hit: 0, slip: 0, edge: 0, fall: 0, shield: 0, finish: 0,
     jump: 0, jumpTap: false, recovery: 0, shove: 0,
   }
@@ -99,7 +112,7 @@ const strongestBuffer = Math.max(...buffers.map(buffer => buffer.strength))
 export function boostLevel(p) {
   if (p.auto) return 1
   return Math.max(p.startTime > 0 ? p.startPower : 0, p.boosting ? buffers[p.buffer].strength / strongestBuffer : 0,
-    p.kick ? 0.9 : 0, p.pad ? 0.7 : 0, p.mini ? 0.42 : 0)
+    p.kick ? 0.9 : 0, p.pad ? 0.7 : 0, p.mini ? (p.miniStage === 2 ? 1 : 0.5) : 0)
 }
 
 function speedScale(p) {
@@ -181,7 +194,22 @@ function grantShield(p, weak) {
   return true
 }
 
+const tankCapacity = p => buffers[p.buffer].bars * BOOST_UNIT
+
+// Instant rewards never take a slot or displace a carried item.
+export function giveItem(p, kind) {
+  if (kind === 'shield') grantShield(p, false)
+  else if (kind === 'tank') p.charge += tankCapacity(p)
+  else if (kind === 'sugar') {
+    if (p.charge < tankCapacity(p)) p.charge = Math.min(tankCapacity(p), p.charge + BOOST_UNIT)
+  } else {
+    if (p.inventory.length === 2) p.inventory.shift()
+    p.inventory.push({ kind, uses: kind === 'triple' ? 3 : 1 })
+  }
+}
+
 function tickEffects(p, dt) {
+  p.sulfur = p.sulfur > dt + 1e-8 ? p.sulfur - dt : 0
   p.iptg = Math.max(0, p.iptg - dt)
   p.auto = Math.max(0, p.auto - dt)
   p.barrier = Math.max(0, p.barrier - dt)
@@ -239,6 +267,7 @@ export function moveKart(p, track, dt) {
   p.hop = Math.max(0, p.hop - dt)
   p.shield = Math.max(0, p.shield - dt)
   p.mini = Math.max(0, p.mini - dt)
+  if (!p.mini) p.miniStage = 0
   p.boosting = Math.max(0, p.boosting - dt)
   if (p.boostTap && !brake && (free || p.charge >= BOOST_UNIT)) {
     p.boostPressed = true
@@ -258,12 +287,13 @@ export function moveKart(p, track, dt) {
     // the arc, neutral sustains it and steering into it tightens the line.
     p.driftSide ||= steer
     wheel = p.driftSide * (!steer ? 0.31 : steer === p.driftSide ? 1.38 : 0.035)
-    p.drift = Math.min(DRIFT_LENGTH, p.drift + p.v * dt)
+    p.drift = Math.min(LONG_DRIFT, p.drift + p.v * dt)
   } else {
-    if (canDrift && p.drift >= DRIFT_LENGTH) p.mini = 0.64
+    if (canDrift && p.drift >= DRIFT_LENGTH) driftBoost(p, driftStage(p.drift))
     p.drift = p.driftSide = 0
   }
-  const boost = (p.kick || p.pad ? PICKUP_BOOST : 0) + (p.boosting ? buffer.strength : 0) + (p.mini ? 12 : 0)
+  const drift = p.mini ? DRIFT_THRUST * (p.miniStage === 2 ? 1.3 : 1) : 0
+  const boost = (p.kick || p.pad ? PICKUP_BOOST : 0) + (p.boosting ? buffer.strength : 0) + drift
   // The grid bonus is independent of buffer charge and normal boost taps.
   const launch = p.startTime > 0 ? p.startPower : 0
   if (p.startTime > 0) {
@@ -280,8 +310,9 @@ export function moveKart(p, track, dt) {
   // Keep the usual steering as boost starts. Above 110% of cruise, feed
   // half the extra speed into the turn rate and cap even stacked boosts.
   const surge = clamp((p.v / cruise - 1.1) / 2, 0, 0.25)
-  // Reduce ordinary steering by 20% while retaining a tight drift.
-  const rate = 1.64 * (p.driftSide ? 1 : 0.8) * jet.handling * car.handling * (1 + surge) *
+  // Ordinary steering loses another fifth of its original 0.8 rate.
+  // Drift steering is independent, retaining 95% of its former rate.
+  const rate = 1.64 * (p.driftSide ? 0.95 : 0.64) * jet.handling * car.handling * (1 + surge) *
     Math.min(1, p.v / 12) * (p.slip ? 0.33 : p.jump ? 0.72 : 1)
   // Reversing the wheel takes the same time at any speed. Letting go
   // unwinds it faster without correcting the kart's heading.
@@ -342,7 +373,7 @@ function fall(p) {
   p.fireHold = 0
   p.fall = 1.15
   p.kick = p.pad = p.slip = p.hit = p.v = p.shove = 0
-  p.boosting = p.mini = p.drift = p.driftSide = p.hop = p.jump = 0
+  p.boosting = p.mini = p.miniStage = p.drift = p.driftSide = p.hop = p.jump = 0
 }
 
 function botInput(p, race) {
@@ -354,7 +385,7 @@ function botInput(p, race) {
   let goal = ahead.offset + Math.sin(time * 0.89 + 3.2 * index) * Math.min(3.2, ahead.width * 0.47)
   let best = -Infinity
   const forward = p.v * Math.cos(p.yaw)
-  let slick = Infinity, barrier = Infinity
+  let slick = Infinity, barrier = Infinity, sulfur
   for (let i = track.nextItem(p.d); i < track.items.length; i++) {
     const o = track.items[i]
     const gap = o.d - p.d
@@ -365,6 +396,10 @@ function botInput(p, race) {
       break
     }
     if (gap > 70) continue
+    if (o.kind === 'sulfur') {
+      sulfur ??= o
+      continue
+    }
     if (o.kind === 'lipid') {
       if (Math.abs(lateral(track, p.d, p.x, o.x)) < o.halfWidth + 1.35) slick = Math.min(slick, gap)
       continue
@@ -387,6 +422,9 @@ function botInput(p, race) {
   // too little time to land, recover and jump again.
   const evade = p.megaIncoming && p.megaIncoming < 0.45 && (index + Math.floor(time)) % 4 <= p.difficulty
   p.jumpTap = !p.recovery && (evade || barrier < 0.43 * forward || (slick < 0.43 * forward && barrier === Infinity))
+  if (sulfur && sulfur.d - p.d < 14 + forward * 0.58 && Math.abs(sulfur.x - goal) < sulfur.halfWidth + 1) {
+    goal = sulfur.x + (sulfur.x > ahead.offset ? -1 : 1) * (sulfur.halfWidth + 1.4)
+  }
   if (seg.tube < 1 && Math.abs(p.x - seg.offset) > seg.width - 1.8) goal = ahead.offset
   if (track.trackDifficulty && seg.helix && seg.helix.end - p.d < EXIT_APPROACH) goal = ahead.offset
   const dx = lateral(track, p.d, p.x, goal)
@@ -409,9 +447,8 @@ function botInput(p, race) {
       racers.some(q => !q.finish && !q.fall && p.d - q.d > 7 && p.d - q.d < 68 &&
         Math.abs(lateral(track, p.d, p.x, q.x)) < LIPID_RADIUS))
   } else if (item === 'insulin') p.dropTap = target
-  else if (item === 'sugar') p.dropTap = p.charge < buffers[p.buffer].bars * BOOST_UNIT
   else if (item === 'tele') p.dropTap = racers.some(q => !q.finish && q.d > p.d)
-  else p.dropTap = !p.auto && (item !== 'shield' || !p.barrier || p.weak) && (item !== 'iptg' || !p.iptg)
+  else p.dropTap = !p.auto && (item !== 'iptg' || !p.iptg)
 }
 
 const round = value => Math.round(value * 100) / 100
@@ -457,30 +494,16 @@ export class Race {
     if (p.fall || p.stun || p.finish) return
     const item = p.inventory[0]
     if (!item) return this.dropLipid(p)
-    const capacity = buffers[p.buffer].bars * BOOST_UNIT
     switch (item.kind) {
       case 'single':
       case 'triple':
         if (!this.dropLipid(p, true)) return
         break
-      case 'mega':
+      case 'heme':
         p.ammo += 3
-        break
-      case 'shield':
-        grantShield(p, false)
         break
       case 'iptg':
         p.iptg = 20
-        break
-      case 'sugar':
-        if (p.charge >= capacity) {
-          this.events.push(['tankFull', p.id])
-          return
-        }
-        p.charge = Math.min(capacity, p.charge + BOOST_UNIT)
-        break
-      case 'tank':
-        p.charge += capacity
         break
       case 'super':
         p.auto = 10
@@ -528,17 +551,24 @@ export class Race {
         if (p.jump && height > 0.48 && grantShield(p, true)) this.events.push(['shield', p.id])
         continue
       }
+      if (item.kind === 'sulfur') {
+        // The column extends well above even the apex of a jump.
+        this.slip(p)
+        p.sulfur = 5
+        this.events.push(['sulfur', p.id, item.id])
+        continue
+      }
       // A pad at the same Cα rewards jumping the barrier on the gold line.
       if (item.hurdle) {
         if (height <= this.track.level.proline) continue
       } else if (item.kind !== 'proline' && height > (item.kind === 'pad' || item.kind === 'lipid' ? 0.48 : 1.9)) continue
       switch (item.kind) {
         case 'box': {
-          if (p.lastBox === item.ca) continue
+          if (this.time + 1e-8 < BOX_START || p.lastBox === item.ca) continue
           p.lastBox = item.ca
-          const kind = rollReward(this.racers, p, this.random)
+          const kind = rollReward(this.racers, p, this.random, p.charge >= tankCapacity(p))
           giveItem(p, kind)
-          this.hidden.set(item.id, this.time + 2.8)
+          this.hidden.set(item.id, this.time + BOX_RESPAWN)
           this.events.push(['box', p.id, kind])
           continue
         }
@@ -551,8 +581,8 @@ export class Race {
           p.lipids++
           break
         case 'sugar':
-          if (p.charge >= buffers[p.buffer].bars * BOOST_UNIT) continue
-          p.charge = Math.min(buffers[p.buffer].bars * BOOST_UNIT, p.charge + BOOST_UNIT)
+          if (p.charge >= tankCapacity(p)) continue
+          giveItem(p, 'sugar')
           break
         case 'atp':
           p.kick = 1.65
@@ -572,7 +602,7 @@ export class Race {
         case 'proline':
           if (p.shield || p.auto || height > this.track.level.proline) continue
           p.v *= 0.34 + racerModel(p).protection
-          p.kick = p.pad = p.drift = p.driftSide = p.mini = p.jump = 0
+          p.kick = p.pad = p.drift = p.driftSide = p.mini = p.miniStage = p.jump = 0
           p.hop = p.recovery = HOP_TIME
           break
         case 'lipid':
@@ -615,7 +645,7 @@ export class Race {
     if (s.kind === 'mega' && this.block(p)) return
     p.stun = BLAST_STUN
     p.v = p.yaw = p.turn = p.shove = p.vx = p.hit = p.slip = p.edge = 0
-    p.boosting = p.kick = p.pad = p.mini = p.auto = p.jump = p.hop = 0
+    p.boosting = p.kick = p.pad = p.mini = p.miniStage = p.auto = p.jump = p.hop = 0
     p.drift = p.driftSide = p.fireHold = p.startTime = p.recovery = p.cooldown = 0
     p.startPower = null
     p.fire = p.jumpTap = p.dropTap = p.boostTap = false
@@ -801,7 +831,14 @@ export class Race {
       this.time += STEP
       if (this.time >= -1e-8) {
         this.time = 0
-        for (const p of this.racers) if (p.startPower !== null) p.startTime = 1
+        for (const p of this.racers) {
+          if (p.startPower === null) continue
+          p.startTime = 1
+          if (perfectLaunch(p.startPower)) {
+            driftBoost(p, 2)
+            this.events.push(['burst', p.id])
+          }
+        }
       }
       return
     }
@@ -813,7 +850,7 @@ export class Race {
       // Avoid applying the full bonus to a photo finish or a starting grid.
       for (const p of active) p.pace = 1 + 0.1 * (lead - p.d) / Math.max(18, lead - last)
     }
-    for (const [id, until] of this.hidden) if (until <= this.time) this.hidden.delete(id)
+    for (const [id, until] of this.hidden) if (until <= this.time + 1e-8) this.hidden.delete(id)
     while (this.slicks.length && this.slicks[0].until <= this.time) this.slicks.shift()
     for (const p of this.racers) {
       if (p.finish) continue
@@ -853,7 +890,7 @@ export class Race {
       const mini = p.mini
       if (p.jumpTap) this.events.push(['jump', p.id])
       drive(p, this.track, STEP)
-      if (p.mini > mini) this.events.push(['drift', p.id])
+      if (p.mini > mini) this.events.push([p.miniStage === 2 ? 'burst' : 'drift', p.id])
       if (p.fall) this.events.push(['fall', p.id])
       else {
         this.collect(p, from)
@@ -884,7 +921,7 @@ export class Race {
         round(p.drift) * p.driftSide, round(p.mini), Math.round(p.pace * 1000) / 1000, round(p.hop),
         round(p.pad), round(p.incoming), p.lipids, p.startPower, round(p.startTime),
         p.inventory.map(o => [o.kind, o.uses]), round(p.fireHold), round(p.megaIncoming), round(p.stun),
-        round(p.iptg), round(p.auto), round(p.barrier), p.blocks, p.weak]),
+        round(p.iptg), round(p.auto), round(p.barrier), p.blocks, p.weak, p.miniStage, round(p.sulfur)]),
       shots: this.shots.map(s => [s.id, round(s.d), round(s.x), s.kind, s.target, s.lock, s.dodged]),
       slicks: this.slicks.map(s => [round(s.d), round(s.x)]),
       hidden: [...this.hidden.keys()], events: this.events.splice(0),
@@ -895,12 +932,12 @@ export class Race {
 export function unpack(row) {
   const [id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, ms, shield, keys,
     jump, recovery, shove, yaw, turn, drift, mini, pace, hop, pad, incoming, lipids, startPower, startTime,
-    inventory, fireHold, megaIncoming, stun, iptg, auto, barrier, blocks, weak] = row
+    inventory, fireHold, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur] = row
   return { id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
     drift: Math.abs(drift), driftSide: Math.sign(drift), mini, pace, hop, pad, incoming,
     finish: ms / 1000, shield, keys, cooldown: 0, lipids, startPower, startTime,
     inventory: inventory.map(([kind, uses]) => ({ kind, uses })), fireHold, megaIncoming,
-    stun, iptg, auto, barrier, blocks, weak }
+    stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur }
 }
 
 export function rank(a, b) {

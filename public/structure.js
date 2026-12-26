@@ -4,7 +4,7 @@ import { checkedCourse, MIN_RESIDUES } from './course.js'
 
 const traitsByResidue = new Map(Object.entries({
   PRO: 'P', GLY: 'G', VAL: 'V', LEU: 'L', ILE: 'I', GLU: 'E', GLN: 'Q',
-  ASP: 'D', ASN: 'N', SER: 'S', THR: 'T', TYR: 'Y',
+  ASP: 'D', ASN: 'N', SER: 'S', THR: 'T', TYR: 'Y', CYS: 'C',
 }))
 
 function readPdb(text, record) {

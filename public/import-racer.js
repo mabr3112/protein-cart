@@ -1,5 +1,6 @@
-import { cars, jets } from './race.js'
-import { MAX_RACER_RESIDUES, proteinFromChains } from './protein.js'
+import { Euler, Quaternion } from 'three'
+import { cars, colors, jets } from './race.js'
+import { defaultAppearance, MAX_RACER_RESIDUES, proteinFromChains } from './protein.js'
 
 const $ = id => document.getElementById(id)
 const percent = value => Math.round(100 * value) + '%'
@@ -10,19 +11,53 @@ export class RacerImporter {
   constructor(menu, submit, solo) {
     this.menu = menu
     $('racerPrivacy').textContent = solo ? 'Your file and racer stay in this tab.' :
-      'Your file stays local. The room sees the label, simplified Cα shape and helix/sheet pattern.'
+      'Files stay local. The room sees your label, Cα shape, helix/sheet pattern, pose and colors.'
+    $('racerLookup').onsubmit = e => {
+      e.preventDefault()
+      const id = $('racerPdbId').value.trim().toUpperCase()
+      if (!id) return this.status('Enter a PDB ID such as 1LYZ.')
+      this.load(id)
+    }
     $('racerFile').onchange = e => {
       const file = e.target.files[0]
       if (file) this.load(file)
       e.target.value = ''
     }
     $('racerChain').onchange = () => this.select()
+    $('racerShape').onkeydown = e => {
+      const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+      if (!arrow) return
+      e.preventDefault()
+      this.drag(arrow[0] * 10, arrow[1] * 10)
+    }
+    $('rollLeft').onclick = () => this.rotate(0, 0, Math.PI / 12)
+    $('rollRight').onclick = () => this.rotate(0, 0, -Math.PI / 12)
+    $('resetPose').onclick = () => {
+      this.inspect(false)
+      this.appearance = { ...this.appearance, rotation: this.defaults.rotation }
+      this.draw()
+    }
+    $('inspectKart').onclick = () => this.inspect(!this.inspecting)
+    for (const button of $('racerModes').querySelectorAll('[data-mode]')) {
+      button.onclick = () => this.paint({ mode: button.dataset.mode })
+    }
+    for (const input of $('racerColors').querySelectorAll('input')) {
+      input.oninput = () => this.paint({ [input.dataset.part]: input.value })
+    }
+    for (const [i, color] of colors.entries()) {
+      const swatch = document.createElement('button')
+      swatch.style.backgroundColor = color
+      swatch.title = ['Cyan', 'Coral', 'Violet', 'Lime', 'Amber', 'Pink'][i]
+      swatch.onclick = () => this.paint({ shell: color })
+      $('solidColors').append(swatch)
+    }
+    $('resetColors').onclick = () => this.paint({ ...this.defaults, rotation: this.appearance.rotation })
     $('useRacer').onclick = () => {
       if (!this.draft || this.sharing) return
       this.sharing = true
       this.status('Fitting jets…')
       this.controls()
-      submit({ label: $('racerLabel').value, chains: this.draft.chains })
+      submit({ label: $('racerLabel').value, chains: this.draft.chains, appearance: this.appearance })
     }
   }
 
@@ -30,8 +65,9 @@ export class RacerImporter {
     this.active = true
     this.picked = picked
     this.previousSpin = this.menu.spin
-    this.menu.spin = 0
     this.draft = picked.protein || this.last
+    this.defaults = defaultAppearance(cars[picked.car].color)
+    this.appearance = this.draft?.appearance || this.defaults
     $('racerLabel').value = this.draft?.id || ''
     this.preview()
   }
@@ -41,7 +77,9 @@ export class RacerImporter {
     this.worker?.terminate()
     this.worker = this.data = this.picked = this.draft = null
     $('racerChain').replaceChildren()
+    $('racerPdbId').value = ''
     this.menu.spin = this.previousSpin
+    this.menu.fitting = false
   }
 
   shared(error) {
@@ -53,10 +91,11 @@ export class RacerImporter {
   }
 
   controls() {
-    $('racerFile').disabled = $('racerLabel').disabled = $('racerChain').disabled = !!this.sharing
+    for (const control of $('importRacer').querySelectorAll('button, input, select')) control.disabled = !!this.sharing
     $('racerFields').hidden = !this.data && !this.draft
     $('chainChoice').hidden = !this.data
-    $('racerFacts').hidden = !this.draft
+    $('racerHint').hidden = !!this.draft
+    $('racerFacts').hidden = $('racerPose').hidden = $('racerPaint').hidden = !this.draft
     $('useRacer').disabled = !this.draft || !!this.sharing
   }
 
@@ -68,7 +107,10 @@ export class RacerImporter {
   load(file) {
     this.worker?.terminate()
     this.draft = this.data = null
-    this.preview('Reading the structure…')
+    this.appearance = this.defaults
+    const lookup = typeof file === 'string'
+    $('racerPdbId').value = lookup ? file : ''
+    this.preview(lookup ? 'Loading ' + file + ' from RCSB…' : 'Reading the structure…')
     const worker = this.worker = new Worker('./structure-worker.js', { type: 'module' })
     worker.onerror = () => {
       worker.terminate()
@@ -109,20 +151,70 @@ export class RacerImporter {
     }
   }
 
+  inspect(enabled) {
+    this.inspecting = enabled
+    this.menu.spin = 0
+    $('inspectKart').setAttribute('aria-pressed', enabled)
+    const p = this.draft
+    const action = enabled || !p ? 'Drag to turn kart' : 'Drag to rotate protein'
+    $('racerCaption').textContent = (p ? p.residues + ' residues' : 'Current racer') + ' · ' + action
+  }
+
+  drag(dx, dy) {
+    if (this.sharing) return
+    if (this.inspecting || !this.draft) this.menu.spin += dx * 0.017
+    else this.rotate(dy * Math.PI / 180, dx * Math.PI / 180, 0)
+  }
+
+  rotate(x, y, z) {
+    if (this.inspecting) this.inspect(false)
+    // Apply each gesture in kart coordinates, even after turning upside down.
+    const turn = new Quaternion().setFromEuler(new Euler(x, y, z))
+    const pose = new Quaternion().fromArray(this.appearance.rotation)
+    this.appearance = { ...this.appearance, rotation: turn.multiply(pose).normalize().toArray() }
+    this.draw()
+  }
+
+  paint(changes) {
+    this.appearance = { ...this.appearance, ...changes }
+    const { mode, helix, sheet, loop } = this.appearance
+    for (const button of $('racerModes').querySelectorAll('[data-mode]')) {
+      button.setAttribute('aria-pressed', button.dataset.mode === mode)
+    }
+    for (const input of $('racerColors').querySelectorAll('input')) {
+      const part = input.dataset.part
+      input.parentElement.hidden = part !== 'shell' && mode !== 'structure'
+      input.value = this.appearance[part]
+    }
+    $('shellLabel').textContent = mode === 'solid' ? 'Protein' : 'Shell'
+    $('solidColors').hidden = mode !== 'solid'
+    $('racerSpectrum').hidden = mode !== 'spectrum'
+    for (const [i, color] of [helix, sheet, loop].entries()) {
+      $('racerMix').children[i].style.setProperty('--accent', color)
+    }
+    this.draw()
+  }
+
+  draw() {
+    const { car, jet, buffer, protein } = this.picked
+    const appearance = this.appearance
+    const model = this.draft ? { ...this.draft, color: appearance.shell, appearance } : protein
+    this.menu.show(car, jet, buffer, undefined, model).catch(() => this.status('Could not draw this fold.'))
+  }
+
   preview(message = '') {
     this.status(message)
     this.controls()
-    const { car, jet, buffer, protein } = this.picked
+    this.inspect(false)
     const p = this.draft
-    const model = p ? { ...p, color: cars[car].color } : protein
-    this.menu.show(car, jet, buffer, undefined, model).catch(() => this.status('Could not draw this fold.'))
-    $('racerCaption').textContent = (p ? p.residues + ' residues' : 'Current racer') + ' · Drag to turn'
-    if (!p) return
+    this.menu.fitting = !!p
+    if (!p) return this.draw()
+    this.paint()
     const loop = p.residues - p.helix - p.sheet
     $('racerCounts').textContent = 'α-Helix ' + p.helix + '  ·  β-Sheet ' + p.sheet + '  ·  Loop ' + loop
     const parts = $('racerMix').children
     for (const [i, n] of [p.helix, p.sheet, loop].entries()) parts[i].style.flex = n
-    const engine = jets[jet]
+    const engine = jets[this.picked.jet]
     $('racerSpeed').textContent = (p.top * engine.speed * 3.6).toFixed(1) + ' km/h'
     $('racerAccel').textContent = (p.launch * engine.acceleration).toFixed(1) + ' m/s²'
     $('racerHandling').textContent = percent(p.handling * engine.handling)

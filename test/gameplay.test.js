@@ -6,7 +6,7 @@ import { courses } from '../public/assets/molecules.js'
 import { Track } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
 import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, difficulties, DRIFT_LENGTH, drive, FLYOVER, jets, jumpHeight,
-  KEY, launchPower, MAX_LIPIDS, moveKart, newDriver, Race, setKeys, STEP, topSpeed, turbo, unpack } from '../public/race.js'
+  KEY, launchPower, LONG_DRIFT, MAX_LIPIDS, moveKart, newDriver, Race, setKeys, STEP, topSpeed, turbo, unpack } from '../public/race.js'
 
 const lyz = new Track(0)
 const straight = new Track(2, { name: 'Straight', pdb: 'Test',
@@ -53,10 +53,13 @@ test('Launch timing scales the first second of acceleration and keeps the starti
     if (power === null) assert.equal(state.startPower, null)
     else assert.ok(Math.abs(state.startPower - power) < 1e-8)
     for (let n = 0; n < 60; n++) race.step()
-    assert.ok(Math.abs(p.v - cars[0].launch * (1 + 0.8 * power)) < 1e-6)
+    const burst = tap === 90 ? 38 * STEP * 32 : 0
+    const speed = cars[0].launch * (1 + 0.8 * power) + burst
+    assert.ok(Math.abs(p.v - speed) < 1e-6)
     assert.ok(!turbo(p) && p.charge === BOOST_UNIT + 60)
     race.step()
-    assert.ok(Math.abs(p.v - cars[0].launch * (1 + 0.8 * power + STEP)) < 1e-6)
+    const change = speed > topSpeed(p) ? -24 : cars[0].launch
+    assert.ok(Math.abs(p.v - (speed + change * STEP)) < 1e-6)
   }
 })
 
@@ -92,6 +95,22 @@ test('Only the center tick earns the strongest launch, and the ramp is symmetric
   for (let n = 1; n <= 30; n++) {
     assert.ok(launchPower(1.5 + n * STEP) < launchPower(1.5 + (n - 1) * STEP))
     assert.ok(Math.abs(launchPower(1.5 + n * STEP) - launchPower(1.5 - n * STEP)) < 1e-8)
+  }
+})
+
+test('A launch uses the stage II burst only on the inclusive 1.4–1.6 second window', () => {
+  for (const ticks of [83, 84, 90, 96, 97]) {
+    const race = new Race(straight, [player])
+    race.time = -ticks * STEP
+    const [p] = race.racers
+    setKeys(p, KEY.BOOST)
+    for (let i = 0; i < ticks; i++) race.step()
+    const perfect = ticks >= 84 && ticks <= 96
+    assert.equal(race.time, 0)
+    assert.equal(p.miniStage, perfect ? 2 : 0)
+    assert.equal(p.mini, perfect ? 0.64 : 0)
+    assert.equal(race.events.some(e => e[0] === 'burst'), perfect)
+    assert.equal(p.charge, BOOST_UNIT)
   }
 })
 
@@ -196,7 +215,9 @@ test('Both blind edges stop outward slides, including boosts, jumps and player i
       moveKart(predicted, track, STEP)
       assert.equal(predicted.x, p.x)
       assert.ok((curb(p.d) - p.x) * side > 1 && !p.fall && !p.edge)
-      assert.ok(p.v >= 70 && p.yaw * side <= 0 && p.shove === 0)
+      assert.ok(p.v >= 70 && p.shove === 0)
+      // The kart may lose contact when the road curves away from it.
+      if (!n || !p.vx) assert.ok(p.yaw * side <= 0)
     }
     assert.ok(p.d > d + 28)
     Object.assign(q, { d: p.d, x: p.x - side * 1.7 })
@@ -204,7 +225,7 @@ test('Both blind edges stop outward slides, including boosts, jumps and player i
     assert.ok((curb(p.d) - p.x) * side > 1 && p.shove === 0)
     const x = p.x
     setKeys(p, KEY.GAS | (side > 0 ? KEY.LEFT : KEY.RIGHT))
-    advance(p, 14, track)
+    advance(p, 18, track)
     assert.ok((x - p.x) * side > 0.35 && p.yaw * side < 0)
   }
 })
@@ -217,7 +238,7 @@ test('A released turn retains its heading and throttle alone runs off a bend', (
   setKeys(p, KEY.GAS)
   advance(p, 22)
   const { x, yaw } = p
-  advance(p, 16)
+  advance(p, 21)
   assert.ok(p.x < x - 0.48 && Math.abs(p.yaw - yaw) < 0.001)
   const race = new Race(lyz, [player])
   race.time = 0
@@ -257,9 +278,9 @@ test('A small overshoot can be countersteered back onto the road even at full HE
     p.yaw = sign * 0.12
     p.vx = p.v * Math.sin(p.yaw)
     setKeys(p, KEY.GAS)
-    advance(p, 11)
+    advance(p, 10)
     let worst = 0
-    for (let i = 0; i < 31; i++) {
+    for (let i = 0; i < 38; i++) {
       const correct = p.yaw * sign > -0.07
       setKeys(p, KEY.GAS | (correct ? sign > 0 ? KEY.LEFT : KEY.RIGHT : 0))
       advance(p, 1)
@@ -294,7 +315,7 @@ test('Client prediction never flashes a false fall during a last-moment recovery
     Object.assign(p, { d: 120, x: border, v, yaw: 0.12, vx: v * Math.sin(0.12), boosting: 1 })
     race.time = 1
     client.receive(race.snapshot(), 0)
-    const input = s => KEY.GAS | (s > 0.18 && s < 0.37 ? KEY.LEFT : 0)
+    const input = s => KEY.GAS | (s > 0.18 && s < 0.42 ? KEY.LEFT : 0)
     let tick = 0, maxEdge = 0
     for (let f = 1; f <= fps * 0.65; f++) {
       const now = f / fps
@@ -369,7 +390,7 @@ test('Boost softens steering over the same distance for every jet and tank', () 
       }
     }
     const base = turn(0, false)
-    assert.ok(base.yaw < -0.22 && base.x < -1)
+    assert.ok(base.yaw < -0.176 && base.x < -0.8)
     for (const [buffer] of buffers.entries()) {
       const boosted = turn(buffer, true)
       const ratio = boosted.yaw / base.yaw
@@ -392,7 +413,7 @@ test('A 75 ms steering tap stays gentle after release, including partial predict
       }
       reference ??= p.yaw
       assert.ok(Math.abs(p.yaw - reference) < 1e-8)
-      assert.ok(p.yaw > 0.072 && p.yaw < 0.096 && p.turn < 0.001)
+      assert.ok(p.yaw > 0.0576 && p.yaw < 0.0768 && p.turn < 0.001)
     }
   }
 })
@@ -415,10 +436,10 @@ test('The wheel eases in and cannot turn the kart in place', () => {
 test('Reversals carry through two ticks at any speed and stacked boosts cap the turn rate', () => {
   for (const sign of [-1, 1]) {
     let cruise
-    for (const extra of [{}, { boosting: 1 }, { boosting: 1, pad: 1, mini: 1 }]) {
+    for (const extra of [{}, { boosting: 1 }, { boosting: 1, pad: 1, mini: 0.64, miniStage: 2 }]) {
       const p = newDriver({ ...player, buffer: 1 }, 0, 0)
       Object.assign(p, extra)
-      p.v = topSpeed(p) + p.boosting * buffers[1].strength + p.pad * 20 + p.mini * 12
+      p.v = topSpeed(p) + p.boosting * buffers[1].strength + p.pad * 20 + (p.mini ? 18.2 : 0)
       setKeys(p, KEY.GAS | (sign > 0 ? KEY.RIGHT : KEY.LEFT))
       advance(p, 12)
       cruise ??= Math.abs(p.yaw)
@@ -446,7 +467,7 @@ test('Neutral drift holds an arc and countersteering widens it without changing 
     advance(p, 21)
     assert.equal(p.fall, 0)
     assert.equal(p.driftSide, 1)
-    assert.equal(p.drift, DRIFT_LENGTH)
+    assert.ok(p.drift >= DRIFT_LENGTH && p.drift < LONG_DRIFT)
     assert.ok(p.yaw > before)
     return p.yaw
   }
@@ -485,7 +506,7 @@ test('A drift needs a sustained turn, then pays once on release without spending
   assert.equal(p.mini, 0)
   setKeys(p, KEY.GAS | KEY.DRIFT | KEY.LEFT)
   for (let i = 0; i < 26; i++) race.step()
-  assert.equal(p.drift, DRIFT_LENGTH)
+  assert.ok(p.drift >= DRIFT_LENGTH && p.drift < LONG_DRIFT)
   assert.equal(unpack(race.snapshot().racers[0]).driftSide, -1)
   const before = p.charge
   setKeys(p, KEY.GAS)
@@ -493,9 +514,43 @@ test('A drift needs a sustained turn, then pays once on release without spending
   assert.ok(p.mini > 0 && p.charge > before)
   assert.equal(p.drift, 0)
   assert.equal(race.events.filter(([kind]) => kind === 'drift').length, 1)
+  assert.equal(p.miniStage, 1)
   setKeys(p, KEY.GAS | KEY.DRIFT | KEY.BRAKE)
   advance(p, 45)
   assert.equal(p.mini, 0)
+})
+
+test('Steering rates drop by 20% in normal turns and 5% during a drift', () => {
+  for (const [jet, engine] of jets.entries()) {
+    for (const drift of [false, true]) {
+      const p = newDriver({ ...player, jet }, 0, 0)
+      p.v = 40
+      p.turn = drift ? 1.38 : 1
+      setKeys(p, KEY.RIGHT | (drift ? KEY.DRIFT : 0))
+      const previousRate = 1.64 * (drift ? 1 : 0.8) * engine.handling * cars[0].handling
+      moveKart(p, straight, STEP)
+      assert.ok(Math.abs(p.yaw / (p.turn * STEP * previousRate) - (drift ? 0.95 : 0.8)) < 1e-8)
+    }
+  }
+})
+
+test('Stage II requires four times the slide and pays 30% more thrust on release', () => {
+  assert.equal(LONG_DRIFT, 4 * DRIFT_LENGTH)
+  for (const [meters, stage] of [[21.9, 0], [22, 1], [87.9, 1], [88, 2]]) {
+    const race = new Race(straight, [player])
+    race.time = 1
+    const [p] = race.racers
+    Object.assign(p, { v: topSpeed(p), drift: meters, driftSide: -1 })
+    setKeys(p, KEY.GAS)
+    race.step()
+    const snapshot = race.snapshot()
+    assert.equal(unpack(snapshot.racers[0]).miniStage, stage)
+    if (stage === 2) assert.equal(snapshot.events[0][0], 'burst')
+    advance(p, 26)
+    assert.ok(Math.abs(p.v - topSpeed(p) - [0, 14, 14 * 1.3][stage]) < 1e-6)
+    advance(p, 15)
+    assert.equal(p.miniStage, 0)
+  }
 })
 
 test('Charging, spending, sugar and boost speed use the chosen tank, including while coasting', () => {

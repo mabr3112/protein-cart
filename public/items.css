@@ -22,6 +22,35 @@
 #nextItem.empty{background:#0b152d94;box-shadow:none}
 #nextItem.empty svg{display:none}
 #nextItem.empty:before{content:'';width:.55em;height:.55em;transform:rotate(45deg);border:1px solid #c0b9a2aa}
+/* A single brass reel next to the mirror. Leave the driving line free. */
+#itemRoll{
+  position:absolute;display:flex;align-items:center;gap:.56em;z-index:2;
+  left:calc(50% + var(--glass-width)*.5 + 2.2em);top:calc(var(--glass-top) + var(--glass-height)*.5);
+  transform:translateY(-50%);padding:.26em .68em .26em .3em;width:12.3em;
+  background:linear-gradient(112deg,#20546a,#11233efa 40%,#091326f5);
+  border:1px solid #ffd088;border-radius:.32em;box-shadow:0 .2em .5em #0007,inset 0 0 0 2px #091427;
+  font-size:clamp(11px,min(1.17vw,2.1vh),24px);white-space:nowrap;animation:rollOut .27s 1.99s forwards;
+}
+.rollWindow{
+  position:relative;overflow:hidden;flex:none;width:2.86em;height:2.86em;
+  border:1px solid var(--item);border-radius:.23em;background:#071225;box-shadow:0 0 .45em #4bfff43d;
+}
+.rollWindow:after{content:'';position:absolute;inset:0;background:linear-gradient(#06091cc7,transparent 23% 77%,#06091cc7)}
+#itemReel{height:100%;animation:slot .62s cubic-bezier(.08,.38,.28,1) both}
+#itemReel svg{width:100%;height:100%;padding:.17em}
+#itemRoll:before{content:'Item box';position:absolute;left:3.85em;color:var(--gold);animation:drawItem .49s both}
+.rollResult{display:grid;gap:.26em;animation:revealItem .19s .49s both}
+#rollName{color:var(--item);font:italic 900 1.05em/1 Heavy,sans-serif}
+#rollDetail{font:700 .88em/1 Barlow,sans-serif;color:var(--paper)}
+@keyframes slot{0%{transform:translateY(0)}88%{transform:translateY(-606%)}100%{transform:translateY(-600%)}}
+@keyframes revealItem{from{opacity:0;transform:translateX(-.38em)}to{opacity:1;transform:translateX(0)}}
+@keyframes drawItem{0%,78%{opacity:1}100%{opacity:0}}
+@keyframes rollOut{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  #itemReel{animation:none;transform:translateY(-600%)}
+  #itemRoll:before{display:none}
+  .rollResult{animation:none}
+}
 #race.watching #itemRack kbd,#resources.queued #lipidStock kbd{display:none}
 #effects{position:absolute;left:0;bottom:calc(100% + .26em);display:grid;justify-items:start;gap:.29em}
 #effectStrip{display:flex;align-items:center;gap:.33em}
@@ -35,6 +64,12 @@
 #effectStrip #shieldTime{color:#8ffff0}
 #effectStrip #iptgTime{color:#dbb4ff}
 #effectStrip #autoTime{color:var(--gold)}
+#effectStrip #sulfurTime{color:#fff151}
+/* Only the game canvas goes soft. Readouts and controls stay sharp. */
+body:has(#race.sulfur:not([hidden])) #view{filter:blur(clamp(1.25px,.19vh,2.6px))}
+#drift:before{content:'';position:absolute;bottom:0;left:25%;width:2px;height:7px;z-index:1;background:var(--paper)}
+#drift.burst{color:#ff749d;box-shadow:inset 0 0 0 1px #ff719d,0 0 1.2em #ff335870}
+#drift.burst:after{background:linear-gradient(90deg,#ffb51c 25%,#ff407a 25%,#ffbcda)}
 #megaCharge{position:relative;min-width:12em;color:#ffbb83;gap:.34em;isolation:isolate}
 #megaFill{
   position:absolute;inset:0 auto 0 0;width:var(--charge);z-index:-1;
@@ -64,12 +99,30 @@
   body.touch #race:has(#drift:not([hidden])) #effects{bottom:calc(100% + 28px)}
 }
 @media (max-aspect-ratio:1/1){
-  #itemRack{top:calc(var(--glass-top) + var(--glass-height) + 64px);font-size:clamp(12px,3.35vw,16px)}
+  #itemRoll{left:44%;top:calc(1.5vh + 20px);transform:translate(-50%,-50%);font-size:clamp(9px,2.92vw,12px)}
+  #itemRack,#map{top:calc(var(--glass-top) + var(--glass-height) + max(64px,2.4vh + 47px))}
+  #itemRack{font-size:clamp(12px,3.35vw,16px)}
   #effectStrip>span,#megaCharge{font-size:1em}
   #activeItem{padding:.32em .48em .32em .24em}
   #effects{gap:.24em}
 }
+@media (max-aspect-ratio:1/1) and (max-width:365px) {
+  #time{font-size:.84em}
+  .time-controls{gap:3px}
+  #itemRoll{left:calc(var(--edge) + 68px);transform:translateY(-50%);width:11.5em}
+}
+@media (max-aspect-ratio:1/1) and (max-height:740px) {
+  #notice{top:37%}
+}
+@media (min-aspect-ratio:1/1) and (max-width:880px) {
+  #itemRoll{font-size:clamp(9px,1.35vw,11px);left:calc(50% + var(--glass-width)*.5 + 15px)}
+  #time{font-size:.93em}
+  .time-controls{gap:6px}
+}
 @media (max-width:680px) and (orientation:landscape) {
+  #itemRoll{font-size:9px;left:auto;right:var(--edge);top:calc(3.6vh + 44px);transform:none}
+  #map{top:calc(3.6vh + 79px);width:min(17vw,105px)}
+  #notice{top:32%;font-size:17px}
   #itemRack{font-size:10px;left:calc(var(--edge) + 72px)}
   #activeItem svg{width:1.8em;height:1.8em}
   #activeItem kbd,#itemAction{display:none}

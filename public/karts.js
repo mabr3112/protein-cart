@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Batch, halo, rot, unlit } from './art.js'
 import { buffers, jets } from './race.js'
 import { racerModel } from './rivals.js'
-import { foldMesh } from './fold-mesh.js'
+import { foldMesh, ribbonPainter } from './fold-mesh.js'
 import { TAU, clamp } from './track.js'
 
 const V = T.Vector3
@@ -103,7 +103,8 @@ function decode(buffer) {
 }
 
 // Sweep a flattened ribbon along helical C-alpha arcs and a round tube through turns.
-function cartoon(path, ss, low, index, scheme, thickness) {
+function cartoon(chain, low, index, scheme, thickness) {
+  const { path, ss } = chain
   const geo = new T.BufferGeometry()
   const colors = [], positions = [], faces = []
   const curve = new T.CatmullRomCurve3(path)
@@ -127,7 +128,8 @@ function cartoon(path, ss, low, index, scheme, thickness) {
     const weight = j => ss[clamp(j, 0, ss.length - 1)] ? 1 : 0
     const f = (weight(k - 1) + weight(k) * 2 + weight(k + 1)) / 4
     if (i && ss[k] && !ss[k - 1] && Math.round((i - 1) / count * (path.length - 1)) !== k) stage++
-    const color = new T.Color(thickness ? ['#6bdfff', '#ff445b', '#ffce32'][ss[k]]
+    // Custom ribbons start white so the painter can reuse this shading for every color.
+    const color = new T.Color(thickness ? 0xffffff
       : ss[k] ? palette[stage % palette.length] : '#ffecc0')
     for (let j = 0; j < sides; j++) {
       const t = TAU * j / sides
@@ -145,6 +147,7 @@ function cartoon(path, ss, low, index, scheme, thickness) {
   }
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  if (thickness) geo.userData.paint = ribbonPainter(chain, geo.attributes.color, sides)
   geo.setIndex(faces)
   geo.computeVertexNormals()
   return geo
@@ -152,14 +155,15 @@ function cartoon(path, ss, low, index, scheme, thickness) {
 
 function buildBody(info, index, low, { chains, surface, details, thickness }) {
   const group = new T.Group()
-  for (const [i, { path, ss }] of chains.entries()) {
-    if (path.length < 2) continue
-    const ribbon = cartoon(path, ss, low, index + i, info.ribbon, thickness)
+  for (const [i, chain] of chains.entries()) {
+    if (chain.path.length < 2) continue
+    const ribbon = cartoon(chain, low, index + i, info.ribbon, thickness)
     group.add(new T.Mesh(ribbon, ribbonMaterial))
   }
   if (details) group.add(new T.Mesh(details, unlit))
+  let lining
   if (!low) {
-    const lining = new T.Mesh(surface, new T.MeshBasicMaterial({
+    lining = new T.Mesh(surface, new T.MeshBasicMaterial({
       color: new T.Color(info.color).multiplyScalar(0.26), side: T.BackSide,
       transparent: true, opacity: 0.6, depthWrite: false,
     }))
@@ -170,6 +174,11 @@ function buildBody(info, index, low, { chains, surface, details, thickness }) {
   shell.name = 'envelope'
   shell.renderOrder = 2
   group.add(shell)
+  if (thickness) group.userData.paint = appearance => {
+    shell.material.uniforms.tint.value.set(appearance.shell)
+    lining?.material.color.set(appearance.shell).multiplyScalar(0.26)
+    for (const part of group.children) part.geometry.userData.paint?.(appearance)
+  }
   return group
 }
 
@@ -345,17 +354,20 @@ function makeEngines(type, low) {
   return result
 }
 
+const hoverHeight = 0.1
+
 // Find the nearest point of the actual fold on each side. The two short
 // clips meet the jet housings directly, even on an asymmetric protein.
-function mounts(body, spread) {
-  const points = body.getObjectByName('envelope').geometry.attributes.position
+function mounts(fold, scale, spread) {
+  const points = fold.getObjectByName('envelope').geometry.attributes.position
   const clips = new Batch()
   const v = new V(), anchor = new V()
   for (const sign of [-1, 1]) {
     const socket = new V(sign * 0.94, -0.06, 0)
     let distance = Infinity
     for (let i = 0; i < points.count; i++) {
-      v.fromBufferAttribute(points, i).multiply(body.scale).add(body.position)
+      v.fromBufferAttribute(points, i).applyQuaternion(fold.quaternion).multiply(scale)
+      v.y += hoverHeight
       v.x /= spread
       const d = socket.distanceToSquared(v)
       if (d < distance) {
@@ -367,16 +379,23 @@ function mounts(body, spread) {
     clips.ball(steel, anchor.x, anchor.y, anchor.z, 0.08, 0.128, 0.15)
     clips.ball(ink, socket.x, socket.y, socket.z, 0.126, 0.15, 0.16)
   }
-  return clips.mesh(shellMaterial)
+  return clips.build()
 }
 
 export async function kart(car, jet, low = false, buffer = 0, rival, protein) {
   const entry = { car, rival, protein }
   const info = racerModel(entry)
   const group = new T.Group()
-  const body = await prepareCar(entry, low, info)
+  // The kart's idle animation moves the mount, preserving the driver's pose inside it.
+  const fold = await prepareCar(entry, low, info)
+  const body = new T.Group().add(fold)
+  let appearance = protein?.appearance
+  if (appearance) {
+    fold.quaternion.fromArray(appearance.rotation).normalize()
+    fold.userData.paint(appearance)
+  }
   body.scale.set(1.16, 1.18, 1.19).multiplyScalar(info.scale)
-  body.position.y = 0.1
+  body.position.y = hoverHeight
   group.add(body)
   const kit = makeEngines(jet, low)
   const engines = new T.Group()
@@ -386,9 +405,21 @@ export async function kart(car, jet, low = false, buffer = 0, rival, protein) {
   exhaust.material.uniforms.tint.value.set(tint)
   exhaust.renderOrder = 3
   exhaust.position.z = 0.77
-  engines.scale.x = 1 + (info.scale - 1) * 0.55
-  const clips = mounts(body, engines.scale.x)
+  const spread = 1 + (info.scale - 1) * 0.55
+  engines.scale.x = spread
+  const clips = new T.Mesh(mounts(fold, body.scale, spread), shellMaterial)
   engines.add(clips)
+  if (appearance) group.userData.setAppearance = next => {
+    if (next.rotation.some((v, i) => v !== appearance.rotation[i])) {
+      fold.quaternion.fromArray(next.rotation).normalize()
+      clips.geometry.dispose()
+      clips.geometry = mounts(fold, body.scale, spread)
+    }
+    if (['mode', 'shell', 'helix', 'sheet', 'loop'].some(key => next[key] !== appearance[key])) {
+      fold.userData.paint(next)
+    }
+    appearance = next
+  }
   group.add(engines)
   const nozzle = unlit.clone()
   nozzle.color.set(tint)
@@ -402,31 +433,41 @@ export async function kart(car, jet, low = false, buffer = 0, rival, protein) {
       engines.add(sprite)
     }
   }
-  let surge = 0, last = 0
-  group.userData.update = (t, thrust, boost, slide = 0) => {
+  const normal = new T.Color(tint), hot = new T.Color('#ff467b')
+  let surge = 0, last = 0, heat = 0
+  group.userData.update = (t, thrust, boost, slide = 0, charged = false, burst = 0) => {
     const dt = Math.max(0, t - last)
     last = t
     surge += (Number(boost) - surge) * (1 - Math.exp(-dt * (boost ? 22 : 11)))
     body.rotation.y = Math.sin(t * 0.96) * 0.077
-    body.position.y = 0.1 + 0.032 * Math.sin(t * 2.85)
-    engines.rotation.x = surge * 0.13
+    body.position.y = hoverHeight + 0.032 * Math.sin(t * 2.85)
+    // Keep the fold steady. Only the two attached jets vibrate at stage II.
+    heat += ((charged ? 1 : burst) - heat) * (1 - Math.exp(-dt * 19))
+    const shake = heat * (Math.sin(t * 85) + 0.52 * Math.cos(t * 119))
+    const punch = burst * burst
+    engines.scale.set(spread * (1 + 0.15 * heat), 1 + 0.34 * heat, 1 + 0.26 * heat)
+    engines.rotation.x = surge * 0.13 + shake * 0.025
     engines.rotation.y = body.rotation.y + slide * 0.09
-    engines.position.y = body.position.y - 0.1 + surge * 0.05
-    exhaust.material.uniforms.surge.value = surge
+    engines.rotation.z = shake * 0.034
+    engines.position.y = body.position.y - hoverHeight + surge * 0.05 + shake * 0.03
+    nozzle.color.copy(normal).lerp(hot, heat)
+    exhaust.material.uniforms.tint.value.copy(nozzle.color)
+    exhaust.material.uniforms.surge.value = surge + 0.48 * heat + 0.8 * punch
     exhaust.material.uniforms.time.value = t
     const pulse = jet === 4 ? 1.13 + 0.15 * Math.sin(t * 24) : jet === 3 ? 0.78 : 1 + 0.061 * Math.sin(t * 43)
-    exhaust.scale.z = (0.2 + 0.86 * thrust + 3.2 * surge + 0.78 * Math.abs(slide)) * pulse
+    exhaust.scale.z = (0.2 + 0.86 * thrust + 3.2 * surge + 0.78 * Math.abs(slide) + heat + 1.8 * punch) * pulse
     for (const { sprite, r } of flares) {
-      sprite.scale.setScalar(r * (4.3 + 4 * surge))
-      sprite.material.opacity = Math.min(1, 0.34 + 0.36 * thrust + 0.33 * surge)
+      sprite.material.color.copy(nozzle.color)
+      sprite.scale.setScalar(r * (4.3 + 4 * surge + 3.3 * heat + 4 * punch))
+      sprite.material.opacity = Math.min(1, 0.34 + 0.36 * thrust + 0.33 * surge + 0.23 * heat)
     }
   }
   group.userData.dispose = () => {
     clips.geometry.dispose()
     if (protein) {
       // The translucent shell and its lining share a surface.
-      for (const geo of new Set(body.children.map(part => part.geometry))) geo.dispose()
-      for (const part of body.children) {
+      for (const geo of new Set(fold.children.map(part => part.geometry))) geo.dispose()
+      for (const part of fold.children) {
         if (part.material !== ribbonMaterial) part.material.dispose()
       }
     }

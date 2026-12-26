@@ -480,7 +480,9 @@ function placeItems(track) {
   // course must preserve both pickup lanes and network item IDs.
   const traits = course.traits ?? ''
   let seed = residues.length
-  for (const trait of traits) seed = (Math.imul(31, seed) + trait.charCodeAt(0)) | 0
+  // Cysteines used to be unmarked. Keep the existing lanes on those
+  // courses when revealing the new vents.
+  for (const trait of traits) seed = (Math.imul(31, seed) + (trait === 'C' ? '-' : trait).charCodeAt(0)) | 0
   const random = rng(seed)
   let nextATP = 180 + random() * 240
   for (let i = 0; i < residues.length; i++) {
@@ -491,6 +493,16 @@ function placeItems(track) {
     if (trait === 'P') {
       if (pad) pad.hurdle = true
       items.push({ d, ca, kind: 'proline', x: offset, halfWidth: span })
+    } else if (trait === 'C') {
+      // Span is half the playable width, including any glycine pinch.
+      // Keep vents off the Cα pad spiral and leave a continuous escape lane.
+      const halfWidth = Math.min(3.7, span * (0.25 + 0.1 * Math.abs(roll)))
+      const reach = Math.min(6.7, span - halfWidth)
+      let x = offset + roll * reach
+      if (pad && Math.abs(x - pad.x) < halfWidth + pad.halfWidth + 0.4) {
+        x = offset + (pad.x > offset ? -1 : 1) * (halfWidth + pad.halfWidth + 0.4)
+      }
+      items.push({ d, ca, kind: 'sulfur', x, halfWidth })
     } else if (trait === 'V' || trait === 'L') {
       // Leave a clear lane around the slick, including on the pad spiral.
       const side = roll < 0 ? -1 : 1

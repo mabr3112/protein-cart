@@ -7,7 +7,7 @@ import { Pickups, Sparks } from './pickups.js'
 import { CombatFX, shieldBubble } from './combat-fx.js'
 import { BLAST_STUN } from './items.js'
 import { makeFrame, clamp } from './track.js'
-import { AIR_TIME, COUNTDOWN, DRIFT_LENGTH, KART_SCALE, boostLevel, jumpHeight } from './race.js'
+import { AIR_TIME, COUNTDOWN, DRIFT_TIME, KART_SCALE, boostLevel, driftStage, jumpHeight } from './race.js'
 import { Flyover } from './flyover.js'
 import { Mirror } from './mirror.js'
 
@@ -189,7 +189,7 @@ export class World {
     this.lines.visible = !!boost
     this.lines.position.z = (t * 5 % 1) * 0.2
     this.lines.material.opacity = (0.3 + Math.sin(t * 24) * 0.14) * boost
-    this.pickups.update(d, t, hidden, shots, slicks)
+    this.pickups.update(d, t, hidden, shots, slicks, time)
     this.combat.update(d, t, shots, racers)
     for (const [id, view] of this.models) {
       const { model, label, shadow, bubble } = view
@@ -212,7 +212,8 @@ export class World {
       // This pose follows the original drift side even while countersteering.
       const side = p.drift ? p.driftSide : 0
       view.slide += (side - view.slide) * (1 - Math.exp(-dt * (side ? 14 : 19)))
-      view.charged = p.drift >= DRIFT_LENGTH || (!side && p.mini > 0.45)
+      view.stage = driftStage(p.drift) || (!side && p.mini > 0.45 ? p.miniStage : 0)
+      view.burst = p.miniStage === 2 ? p.mini / DRIFT_TIME : 0
       const slide = view.slide
       const pop = p.drift < 11 ? Math.sin(Math.PI * p.drift / 11) : 0
       const tumble = p.stun ? Math.max(0, 1 - (BLAST_STUN - p.stun) / 1.18) : 0
@@ -236,7 +237,7 @@ export class World {
         model.rotateY(-Math.PI * 4 * tumble ** 1.6)
         model.rotateZ(Math.PI * 2 * tumble)
       }
-      model.userData.update(t, p.v / 58, boostLevel(p), slide)
+      model.userData.update(t, p.v / 58, boostLevel(p), slide, view.stage === 2, view.burst)
       shadow.position.copy(frame.pos).addScaledVector(frame.up, 0.24)
       shadow.scale.setScalar(KART_SCALE * (1 - 0.1 * height))
       shadow.quaternion.copy(frame.rotation)

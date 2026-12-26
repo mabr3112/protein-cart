@@ -9,17 +9,20 @@ const fx = {
   select: [690, 810], click: [553], go: [932], count: [466],
   bump: [94, 58], jump: [137, 183, 274], proline: [81, 49], drift: [291, 436, 582],
   box: [575, 862, 1150], shield: [699, 1048, 1398], block: [1250, 840, 1250],
+  heme: [312, 624, 936], sulfur: [514, 277, 153, 94], burst: [283, 566, 849],
   mega: [204, 132, 84], charged: [785, 1570], megaWarn: [760, 1160, 760],
   tele: [1440, 960, 640], teleLock: [1060, 530], plunge: [1680, 560, 140],
   blast: [114, 68, 46], teleBlast: [158, 94, 47], dodge: [530, 1060, 1590],
   insulin: [1350, 674, 337], drain: [510, 371, 244, 133], iptg: [460, 690, 920, 1380],
-  tank: [440, 660, 880], super: [220, 330, 440, 660], noTarget: [172, 132], tankFull: [172, 132],
+  super: [220, 330, 440, 660], noTarget: [172, 132],
 }
 export const channels = {
   music: 'Music', boost: 'Rocket boost', engine: 'Engines', pickups: 'Power-ups',
   action: 'Shots & impacts', interface: 'Menus & signals',
 }
-const pickups = new Set(['oxygen', 'sugar', 'atp', 'pad', 'lipid', 'lipidPickup', 'box', 'shield', 'tank', 'iptg', 'super'])
+export const DEFAULT_VOLUME = 80
+const busGain = (name, value) => (name === 'boost' ? 0.5 : 1) * value / 100
+const pickups = new Set(['oxygen', 'sugar', 'atp', 'pad', 'lipid', 'lipidPickup', 'box', 'shield', 'heme', 'iptg', 'super'])
 const signals = new Set(['select', 'click', 'go', 'count', 'finish'])
 
 // Low combustion rumble and turbulent exhaust with a little stereo spread.
@@ -32,17 +35,22 @@ function rocketLoop(ctx) {
   let low = 0, mid = 0, flutter = 0
   const noise = () => Math.random() * 2 - 1
   const cutoff = hz => 1 - Math.exp(-2 * Math.PI * hz / rate)
-  const rumble = cutoff(140), hiss = cutoff(820), pulse = cutoff(26)
+  const rumble = cutoff(104), hiss = cutoff(600), pulse = cutoff(26)
+  let phase = 0
   for (let i = 0; i < length + fade; i++) {
     const raw = noise()
     low += (raw - low) * rumble
     mid += (raw - mid) * hiss
     flutter += (noise() - flutter) * pulse
-    const grit = Math.tanh((low * 6 + mid * 1.65 + raw * 0.21) * (1 + flutter * 8))
+    // Let the turbine wobble just below 60 Hz at cruising playback rate.
+    // The second harmonic carries the throb through smaller speakers.
+    phase += 2 * Math.PI * (49 + 8 * Math.sin(17 * i / rate) + 71 * flutter) / rate
+    const bass = 0.42 * Math.sin(phase) + 0.18 * Math.sin(2 * phase)
+    const grit = Math.tanh((low * 7.1 + mid * 1.1 + raw * 0.09) * (1 + flutter * 7) + bass) * 0.89
     const sample = i % length
     const mix = i >= length ? 1 - sample / fade : 1
-    left[sample] += mix * (grit * 0.82 + noise() * 0.18 - left[sample])
-    right[sample] += mix * (grit * 0.82 + noise() * 0.18 - right[sample])
+    left[sample] += mix * (grit * 0.91 + noise() * 0.09 - left[sample])
+    right[sample] += mix * (grit * 0.91 + noise() * 0.09 - right[sample])
   }
   return buffer
 }
@@ -52,7 +60,7 @@ export class Sound {
     this.enabled = enabled
     this.nextPing = 0
     this.nextAlarm = 0
-    this.levels = Object.fromEntries(Object.keys(channels).map(name => [name, 100]))
+    this.levels = Object.fromEntries(Object.keys(channels).map(name => [name, DEFAULT_VOLUME]))
     this.buses = {}
     this.scene = 'lobby'
     this.raceMix = DEFAULT_RACE_MIX
@@ -74,7 +82,7 @@ export class Sound {
     this.effects.connect(this.master)
     for (const [name, volume] of Object.entries(this.levels)) {
       const bus = this.buses[name] = ctx.createGain()
-      bus.gain.value = volume / 100
+      bus.gain.value = busGain(name, volume)
       bus.connect(['music', 'engine', 'boost'].includes(name) ? this.master : this.effects)
     }
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
@@ -101,7 +109,7 @@ export class Sound {
   setLevel(name, volume) {
     if (!Number.isFinite(volume) || volume < 0 || volume > 100) return
     this.levels[name] = volume
-    if (this.ctx) this.buses[name].gain.setTargetAtTime(volume / 100, this.ctx.currentTime, 0.02)
+    if (this.ctx) this.buses[name].gain.setTargetAtTime(busGain(name, volume), this.ctx.currentTime, 0.02)
   }
 
   setRaceMix(mix) {
@@ -170,8 +178,8 @@ export class Sound {
     // launch audible even on small speakers. Use the rocket mixer bus.
     const thump = this.ctx.createOscillator()
     const envelope = this.ctx.createGain()
-    thump.frequency.setValueAtTime(145 + 95 * power, t)
-    thump.frequency.exponentialRampToValueAtTime(52, t + 0.16)
+    thump.frequency.setValueAtTime(116 + 64 * power, t)
+    thump.frequency.exponentialRampToValueAtTime(46, t + 0.12)
     envelope.gain.setValueAtTime(0, t)
     envelope.gain.linearRampToValueAtTime(0.52 * power, t + 0.008)
     envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.17 + 0.37 * power)
@@ -212,15 +220,19 @@ export class Sound {
   play(event) {
     if (!this.ctx || !this.enabled || !fx[event]) return
     const t = this.ctx.currentTime
-    const bus = pickups.has(event) ? this.buses.pickups : signals.has(event) ? this.buses.interface : this.buses.action
+    const bus = event === 'burst' || event === 'drift' ? this.buses.boost :
+      pickups.has(event) ? this.buses.pickups : signals.has(event) ? this.buses.interface : this.buses.action
     if (event === 'blast' || event === 'teleBlast' || event === 'mega') {
-      const duration = event === 'mega' ? 0.39 : 0.94
-      this.tone(t, duration, 0, 0.72, bus)
+      const mega = event === 'mega'
+      const duration = mega ? 0.5 : 0.94
+      this.tone(t, duration, 0, mega ? 0.49 : 0.72, bus)
       const bass = this.ctx.createOscillator()
       const amp = this.ctx.createGain()
-      bass.frequency.setValueAtTime(event === 'teleBlast' ? 260 : 175, t)
+      bass.frequency.setValueAtTime(event === 'teleBlast' ? 260 : mega ? 145 : 175, t)
+      if (mega) bass.frequency.exponentialRampToValueAtTime(61, t + 0.065)
       bass.frequency.exponentialRampToValueAtTime(38, t + duration * 0.66)
-      amp.gain.setValueAtTime(0.84, t)
+      amp.gain.setValueAtTime(mega ? 0.87 : 0.84, t)
+      if (mega) amp.gain.exponentialRampToValueAtTime(0.32, t + 0.083)
       amp.gain.exponentialRampToValueAtTime(0.0001, t + duration)
       bass.connect(amp).connect(bus)
       bass.start(t)
@@ -228,7 +240,7 @@ export class Sound {
     }
     if (['hit', 'fire', 'bump', 'proline'].includes(event)) this.tone(t, 0.37, 0, 0.33, bus)
     const step = event === 'finish' ? 0.115 : event === 'fall' ? 0.098 : 0.055
-    const volume = event === 'click' ? 0.065 : event === 'count' || event === 'go' ? 0.2 : 0.14
+    const volume = event === 'click' ? 0.065 : event === 'megaWarn' ? 0.22 : event === 'count' || event === 'go' ? 0.2 : 0.14
     fx[event].forEach((freq, i) => this.tone(t + i * step, step * 3.2, freq, volume, bus))
   }
 
@@ -249,8 +261,8 @@ export class Sound {
       ping.frequency.exponentialRampToValueAtTime(1670 - seconds * 390, t + 0.06)
     } else ping.frequency.value = 1630 - seconds * 610
     level.gain.setValueAtTime(0, t)
-    level.gain.linearRampToValueAtTime(0.16, t + 0.006)
-    level.gain.setValueAtTime(0.16, t + 0.03)
+    level.gain.linearRampToValueAtTime(mega ? 0.24 : 0.16, t + 0.006)
+    level.gain.setValueAtTime(mega ? 0.24 : 0.16, t + 0.03)
     level.gain.exponentialRampToValueAtTime(0.0001, t + 0.078)
     ping.connect(level).connect(this.buses.action)
     ping.start(t)

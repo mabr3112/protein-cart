@@ -98,7 +98,7 @@ function locatePreview() {
     const stretch = Math.hypot(1, (x - innerWidth / 2) / innerHeight)
     const width = rect.width * (racer.active ? 0.78 : 0.89) / stretch
     anchor = { x: x / innerWidth, y: (rect.top + rect.height * 0.5) / innerHeight,
-      width: Math.min(width, rect.height * 1.28) / innerWidth }
+      width: Math.min(width, rect.height * (menu.fitting ? 1.45 : 1.28)) / innerWidth }
   } else {
     const rect = $('hero').getBoundingClientRect()
     anchor = { x: rect.x / innerWidth, y: rect.y / innerHeight, width: rect.width / innerWidth }
@@ -428,13 +428,16 @@ function setupLobby() {
   for (const surface of [$('turntable'), $('rivalShape'), $('racerShape')]) {
     let drag = null
     surface.onpointerdown = e => {
-      drag = e.clientX
+      if (!e.isPrimary) return
+      drag = e
       surface.setPointerCapture(e.pointerId)
     }
     surface.onpointermove = e => {
-      if (drag === null) return
-      menu.spin += (e.clientX - drag) * 0.017
-      drag = e.clientX
+      if (drag?.pointerId !== e.pointerId) return
+      const dx = e.clientX - drag.clientX
+      if (racer.active) racer.drag(dx, e.clientY - drag.clientY)
+      else menu.spin += dx * 0.017
+      drag = e
     }
     surface.onlostpointercapture = () => { drag = null }
   }

@@ -272,7 +272,10 @@ export class Menu {
   async show(car, jet, buffer = 0, rival, protein) {
     const key = [car, jet, buffer, rival].join('-')
     const shape = protein?.chains
-    if (this.key === key && this.shape === shape) return
+    if (this.key === key && this.shape === shape) {
+      if (protein) this.model?.userData.setAppearance?.(protein.appearance)
+      return
+    }
     this.key = key
     this.shape = shape
     const model = await kart(car, jet, false, buffer, rival, protein)
@@ -296,19 +299,22 @@ export class Menu {
     const h = Math.tan(Math.PI / 8) * 2 * depth
     const x = (anchor.x - 0.5) * h * aspect
     const y = (0.5 - anchor.y) * h
-    this.preview.position.set(x, y + Math.sin(t * 1.75) * 0.053, -depth)
+    // Hold a steady rear view while the driver fits a protein to the jets.
+    const poseTime = this.fitting ? 0 : t
+    this.preview.position.set(x, y + Math.sin(poseTime * 1.75) * 0.053, -depth)
     // Adjust the viewing angle independently of the position on the title screen.
     this.preview.lookAt(camera.position)
-    this.preview.rotateZ((lobby ? 0 : -0.39) + Math.sin(t * 0.98) * 0.046)
+    this.preview.rotateZ((lobby ? 0 : -0.39) + Math.sin(poseTime * 0.98) * 0.046)
     this.preview.rotateX(lobby ? 0.17 : 0.33)
-    this.preview.rotateY((lobby ? 0.42 + Math.sin(t * 0.42) * 0.33 + this.spin : 0.82 + Math.sin(t * 0.54) * 0.11))
+    const yaw = this.fitting ? 0 : 0.42 + Math.sin(t * 0.42) * 0.33
+    this.preview.rotateY(lobby ? yaw + this.spin : 0.82 + Math.sin(t * 0.54) * 0.11)
     const size = anchor.width * h * aspect / 3.85
     this.preview.scale.setScalar(size)
     this.shadow.visible = !lobby
     this.shadow.position.set(x - size * 0.11, y - size * 1.29, -depth)
     this.shadow.scale.set(size * 3.6, size * 0.52, 1)
     this.shadow.rotation.z = -0.14
-    this.model?.userData.update(t, lobby ? 0.61 : 1.07, false)
+    this.model?.userData.update(poseTime, lobby ? 0.61 : 1.07, false)
     renderer.render(this.scene, camera)
   }
 }

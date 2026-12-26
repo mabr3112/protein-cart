@@ -88,6 +88,7 @@ try {
   assert.equal(await host.textContent('#capacityStat'), '3 bars')
   await host.click('#prevBuffer')
   await host.click('#audio')
+  assert.deepEqual(await host.locator('#mixer input').evaluateAll(sliders => sliders.map(s => s.valueAsNumber)), Array(6).fill(80))
   assert.ok(await host.isChecked('#startHelper'))
   await host.uncheck('#startHelper')
   assert.equal(await host.evaluate(() => localStorage.getItem('pc-startHelper')), 'off')
@@ -384,6 +385,7 @@ try {
   // Give both drivers a different box from the same row. Keep the shot
   // on the grid so no CPU or pickup can influence the resulting shield.
   const row = room.race.track.items.filter(o => o.kind === 'box' && !o.hurdle)
+  room.race.time = 12
   for (const [i, p] of [shooter, racer].entries()) {
     room.race.random = () => i ? 0.7 : 0.95
     Object.assign(p, { d: row[i].d, x: row[i].x, hit: 0, shield: 0, ammo: 7 })
@@ -392,15 +394,18 @@ try {
   room.race.random = Math.random
   Object.assign(shooter, { d: 8, x: 0 })
   Object.assign(racer, { d: 128, x: 0 })
-  await Promise.all([host, guest].map(page => page.waitForSelector('#itemRack:visible')))
-  assert.equal(await guest.textContent('#itemName'), 'Mega shot')
-  assert.equal(await host.textContent('#itemName'), 'Shield')
-  await Promise.all([host.keyboard.press('2'), guest.tap('#dropLipid')])
-  await wait(() => shooter.ammo === 10 && racer.blocks === 3, 'keyboard shield and touch mega load')
+  await Promise.all([host, guest].map(page => page.waitForSelector('#itemRoll:visible')))
+  assert.equal(await guest.textContent('#itemName'), 'Heme')
+  assert.equal(await guest.textContent('#rollName'), 'Heme')
+  assert.equal(await host.textContent('#rollName'), 'Shield')
+  assert.equal(await host.isVisible('#itemRack'), false)
+  assert.equal(racer.blocks, 3)
+  await guest.tap('#dropLipid')
+  await wait(() => shooter.ammo === 10 && racer.blocks === 3, 'automatic shield and touch heme load')
   await host.waitForSelector('#shieldTime:visible')
   await guest.keyboard.down('1')
   await guest.waitForSelector('#megaCharge.ready:visible')
-  await wait(() => shooter.fireHold >= 2.5, 'charged on the host')
+  await wait(() => shooter.fireHold >= 1, 'charged on the host')
   await guest.keyboard.up('1')
   await wait(() => racer.blocks === 2, 'mega shot hitting shield')
   assert.ok(shooter.ammo === 7 && !racer.stun)

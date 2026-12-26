@@ -8,6 +8,7 @@ import { buffers } from '../public/race.js'
 const game = await serve({ port: 0, local: true })
 const { room } = game
 const errors = [], sent = []
+const lookup = 'https://files.rcsb.org/download/1xyz.cif'
 let browser
 
 const pdb = courses[0].ca.map((xyz, i) => 'ATOM  ' + String(i + 1).padStart(5) + '  CA  ALA A' +
@@ -26,7 +27,7 @@ async function player(phone) {
   })
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  page.on('request', r => { if (!r.url().startsWith(game.urls[0] + '/')) errors.push(r.url()) })
+  page.on('request', r => { if (!r.url().startsWith(game.urls[0] + '/') && r.url() !== lookup) errors.push(r.url()) })
   page.on('websocket', ws => ws.on('framesent', ({ payload }) => {
     const msg = JSON.parse(payload)
     if (msg.type === 'protein') sent.push(msg)
@@ -34,7 +35,25 @@ async function player(phone) {
   await page.goto(game.urls[0])
   await page.click('#join:enabled')
   await page.waitForSelector('#lobby:visible')
+  await page.evaluate(async () => {
+    const { Menu } = await import('./scenery.js')
+    const show = Menu.prototype.show
+    Menu.prototype.show = async function (...args) {
+      await show.apply(this, args)
+      window.preview = this.model
+    }
+  })
   return page
+}
+
+const pose = page => page.evaluate(() => window.preview.getObjectByName('envelope').parent.quaternion.toArray())
+
+async function drag(page) {
+  const { x, y, width, height } = await page.locator('#racerShape').boundingBox()
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2 + 60, y + height / 2 - 35, { steps: 4 })
+  await page.mouse.up()
 }
 
 async function choose(page, name, lines) {
@@ -90,7 +109,32 @@ try {
   assert.equal(room.proteins.size, 0)
   await host.click('#uploadRacer')
   await choose(host, 'private.pdb', pdb)
+  await host.click('[data-mode=solid]')
+  await host.click('#solidColors button:last-child')
+  assert.equal(await host.inputValue('#shellColor'), '#ff65b6')
+  await host.click('#resetColors')
+  for (const [part, color] of Object.entries({ shell: '#e040ff', helix: '#ff00aa', sheet: '#ff8822', loop: '#00ff88' })) {
+    await host.fill('#' + part + 'Color', color)
+  }
+  await drag(host)
+  const rotated = await pose(host)
+  assert.ok(Math.abs(rotated[0]) > 0.1 && Math.abs(rotated[1]) > 0.1)
+  await host.click('#inspectKart')
+  await drag(host)
+  assert.deepEqual(await pose(host), rotated)
+  await host.click('#resetPose')
+  assert.deepEqual(await pose(host), [0, 0, 0, 1])
+  await host.press('#racerShape', 'ArrowUp')
+  await host.click('#rollLeft')
+  const fitted = await pose(host)
+  assert.ok(fitted[0] < 0 && fitted[2] > 0)
   await equip(host, 'Moon')
+  await host.click('#uploadRacer')
+  await host.click('#resetPose')
+  await host.click('#resetColors')
+  await host.click('#close')
+  await host.waitForFunction(() => window.preview.getObjectByName('envelope').material.uniforms.tint.value.getHexString() === 'e040ff')
+  assert.deepEqual(await pose(host), fitted)
   await host.click('#prevJet')
   await host.click('#prevJet')
   await host.click('#prevBuffer')
@@ -102,10 +146,22 @@ try {
   await host.waitForSelector('#uploadRacer:not(.equipped)')
   assert.equal(await host.textContent('#model'), 'RAD29')
   await host.click('#uploadRacer')
+  assert.deepEqual(await pose(host), fitted)
+  assert.equal(await host.inputValue('#helixColor'), '#ff00aa')
   await equip(host, 'Moon')
   await guest.tap('#uploadRacer')
   await choose(guest, 'private.mmcif', cif)
   assert.equal(await guest.inputValue('#racerLabel'), '1XYZ')
+  await guest.fill('#racerPdbId', 'bad')
+  await guest.tap('#fetchRacer')
+  await guest.waitForSelector('#racerStatus:text("Enter a PDB ID")')
+  assert.ok(await guest.isDisabled('#useRacer'))
+  await guest.context().route(lookup, route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' }, body: cif.join('\n'),
+  }))
+  await guest.fill('#racerPdbId', '1xyz')
+  await guest.press('#racerPdbId', 'Enter')
+  await guest.waitForSelector('#useRacer:enabled')
   assert.equal(await guest.inputValue('#racerChain'), 'all')
   assert.match(await guest.textContent('#racerCaption'), /^179 residues/)
   for (const [width, height] of [[320, 568], [500, 720], [568, 320], [635, 381], [640, 360], [390, 844]]) {
@@ -113,7 +169,10 @@ try {
     const box = await guest.locator('#useRacer').boundingBox()
     assert.ok(box.y + box.height <= height && box.x >= 0 && box.x + box.width <= width)
   }
+  await guest.tap('[data-mode=spectrum]')
   await guest.selectOption('#racerChain', '1')
+  assert.ok(await guest.isVisible('#racerSpectrum'))
+  await guest.tap('#rollRight')
   assert.match(await guest.textContent('#racerCaption'), /^50 residues/)
   assert.equal(await guest.textContent('#racerCounts'), 'α-Helix 0  ·  β-Sheet 25  ·  Loop 25')
   assert.match(await guest.textContent('#racerSource'), /annotations/)
@@ -126,8 +185,12 @@ try {
   await guest.tap('#prevBuffer')
   await host.waitForFunction(() => document.querySelector('#seats').textContent.includes('Star'))
   assert.equal(sent.length, 3)
+  assert.deepEqual(sent[0].appearance, sent[1].appearance)
+  assert.equal(sent[2].appearance.mode, 'spectrum')
+  assert.ok(sent[2].appearance.rotation[2] < 0)
   for (const msg of sent) {
-    assert.deepEqual(Object.keys(msg).sort(), ['chains', 'label', 'type'])
+    assert.deepEqual(Object.keys(msg).sort(), ['appearance', 'chains', 'label', 'type'])
+    assert.deepEqual(Object.keys(msg.appearance).sort(), ['helix', 'loop', 'mode', 'rotation', 'sheet', 'shell'])
     for (const chain of msg.chains) assert.deepEqual(Object.keys(chain).sort(), ['ss', 'xyz'])
   }
   await guest.reload()
@@ -135,17 +198,33 @@ try {
   assert.equal(await guest.textContent('#model'), 'Star')
   assert.equal(await guest.textContent('#jetName'), 'Pulse Trio')
   assert.equal(await guest.textContent('#bufferName'), 'Citrate')
+  await guest.tap('#uploadRacer')
+  assert.ok(await guest.isVisible('#racerSpectrum'))
+  await guest.tap('#close')
   assert.equal(room.seats.length, 2)
   assert.deepEqual(room.seats.map(p => p.protein.residues), [129, 50])
   console.log('Local preview, cancellation, PDB, mmCIF, chain selection, mobile, gear, tooltips and reconnect passed.')
 
   const players = [host, guest]
   for (const page of players) await page.evaluate(async () => {
+    const { World } = await import('./world.js')
     const { Podium } = await import('./podium.js')
+    const matches = (model, driver) => {
+      const { rotation, shell } = driver.protein.appearance
+      const surface = model.getObjectByName('envelope')
+      return surface.parent.quaternion.toArray().every((v, i) => Math.abs(v - rotation[i]) < 1e-8) &&
+        '#' + surface.material.uniforms.tint.value.getHexString() === shell
+    }
+    const lineup = World.prototype.lineup
+    World.prototype.lineup = async function (...args) {
+      await lineup.apply(this, args)
+      window.raceFits = this.entries.filter(e => e.protein).map(e => matches(this.models.get(e.id).model, e))
+    }
     const load = Podium.prototype.load
     Podium.prototype.load = async function () {
       await load.call(this)
       window.podiumFolds = this.places.filter(p => p.model?.getObjectByName('envelope')).map(p => p.driver.protein?.id)
+      window.podiumFits = this.places.filter(p => p.driver.protein).map(p => matches(p.model, p.driver))
     }
   })
   await host.selectOption('#bots', '1')
@@ -157,6 +236,7 @@ try {
       document.getElementById('heat').textContent === 'Race ' + n + ' / 2', heat)))
     const drivers = room.race.racers.slice(0, 2)
     assert.deepEqual(drivers.map(p => p.protein.id), ['Moon', 'Star'])
+    for (const page of players) assert.deepEqual(await page.evaluate(() => window.raceFits), [true, true])
     room.race.time = 1
     // The flyover hides the previous heat's speed until the first driving frame.
     await Promise.all(players.map(async page => {
@@ -174,6 +254,7 @@ try {
       if (heat === 2) {
         await page.waitForFunction(() => window.podiumFolds?.length === 3)
         assert.deepEqual(await page.evaluate(() => window.podiumFolds.slice(0, 2)), ['Moon', 'Star'])
+        assert.deepEqual(await page.evaluate(() => window.podiumFits), [true, true])
       }
     }
     await host.click('#again')
