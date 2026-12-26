@@ -226,9 +226,25 @@ try {
     guest.tap('[aria-label="Jump"]'),
   ])
   const guestId = active.racers[1].id
-  await guest.reload()
-  await guest.waitForSelector('#race:visible')
-  assert.equal(room.seats[1].id, guestId)
+  // Two moving views can saturate SwiftShader while Chrome recreates
+  // the guest's WebGL context. A pause still enforces the real seat expiry.
+  const pauseOnReload = !flags.has('--gpu') && !flags.has('--full')
+  async function reloadGuest() {
+    if (pauseOnReload) {
+      await host.keyboard.press('Escape')
+      await guest.waitForSelector('#race.paused:visible')
+    }
+    await guest.reload()
+    await guest.waitForSelector(pauseOnReload ? '#race.paused:visible' : '#race:visible')
+    assert.equal(room.seats[1].id, guestId)
+    if (pauseOnReload) {
+      await host.click('#resume')
+      await Promise.all([host, guest].map(p => p.waitForSelector('#race:not(.paused):visible')))
+    }
+  }
+  if (pauseOnReload) await host.keyboard.up('w')
+  await reloadGuest()
+  if (pauseOnReload) await host.keyboard.down('w')
   assert.equal(room.seats.length, 2)
   assert.equal(room.series, 1)
   await guest.keyboard.down('ArrowUp')
@@ -340,8 +356,7 @@ try {
     assert.ok(room.race.racers.every(p => p.charge >= BOOST_UNIT && !p.boosting))
     console.log('Keyboard and touch launches kept both starting cells.', room.race.racers.map(p => p.startPower))
   }
-  await guest.reload()
-  await guest.waitForSelector('#race:visible')
+  await reloadGuest()
   await guest.waitForFunction(() => document.querySelector('#residue').textContent.endsWith('/ 72'))
   for (const p of room.race.racers) {
     p.d = room.race.track.length - 1
