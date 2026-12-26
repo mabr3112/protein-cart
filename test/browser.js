@@ -226,25 +226,27 @@ try {
     guest.tap('[aria-label="Jump"]'),
   ])
   const guestId = active.racers[1].id
-  // Two moving views can saturate SwiftShader while Chrome recreates
-  // the guest's WebGL context. A pause still enforces the real seat expiry.
-  const pauseOnReload = !flags.has('--gpu') && !flags.has('--full')
-  async function reloadGuest() {
-    if (pauseOnReload) {
-      await host.keyboard.press('Escape')
-      await guest.waitForSelector('#race.paused:visible')
-    }
-    await guest.reload()
-    await guest.waitForSelector(pauseOnReload ? '#race.paused:visible' : '#race:visible')
-    assert.equal(room.seats[1].id, guestId)
-    if (pauseOnReload) {
-      await host.click('#resume')
-      await Promise.all([host, guest].map(p => p.waitForSelector('#race:not(.paused):visible')))
-    }
+  // Two moving views can saturate SwiftShader while Chrome creates
+  // another WebGL context. A pause still enforces the real seat expiry.
+  const pauseWhileLoading = !flags.has('--gpu') && !flags.has('--full')
+  async function pauseRace() {
+    await host.keyboard.press('Escape')
+    await guest.waitForSelector('#race.paused:visible')
   }
-  if (pauseOnReload) await host.keyboard.up('w')
+  async function resumeRace() {
+    await host.click('#resume')
+    await Promise.all([host, guest].map(p => p.waitForSelector('#race:not(.paused):visible')))
+  }
+  async function reloadGuest() {
+    if (pauseWhileLoading) await pauseRace()
+    await guest.reload()
+    await guest.waitForSelector(pauseWhileLoading ? '#race.paused:visible' : '#race:visible')
+    assert.equal(room.seats[1].id, guestId)
+    if (pauseWhileLoading) await resumeRace()
+  }
+  if (pauseWhileLoading) await host.keyboard.up('w')
   await reloadGuest()
-  if (pauseOnReload) await host.keyboard.down('w')
+  if (pauseWhileLoading) await host.keyboard.down('w')
   assert.equal(room.seats.length, 2)
   assert.equal(room.series, 1)
   await guest.keyboard.down('ArrowUp')
@@ -369,10 +371,19 @@ try {
   await host.click('#start')
   await guest.waitForSelector('#race:visible')
   assert.equal(room.race.track.course.pdb, '168L')
+  if (pauseWhileLoading) {
+    // The flyover hides spectator controls, so pause only after it ends.
+    await wait(() => room.race.time >= 0, 'start of the spectator race', 15000)
+    await pauseRace()
+  }
   const viewer = await newPlayer(browser, urls[0], true)
   await viewer.waitForFunction(() => document.getElementById('joinLabel').textContent === 'Watch')
   await viewer.tap('#join')
   await viewer.waitForSelector('#watch:visible')
+  if (pauseWhileLoading) {
+    await resumeRace()
+    await viewer.waitForSelector('#watch:enabled')
+  }
   assert.equal(room.race.racers.length, 2)
   assert.ok(await viewer.isHidden('#touch'))
   const focus = await viewer.innerText('#watchName')
