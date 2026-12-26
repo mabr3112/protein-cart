@@ -53,10 +53,10 @@ function drawSlot(id, i) {
   return card
 }
 
-function raceCard(course, i, { trackDifficulty, trackWidth }) {
+function raceCard(course, i, { trackDifficulty, trackWidth, trackBend }) {
   const theme = getTheme(course.theme)
   const index = courses.indexOf(course)
-  const track = new Track(index < 0 ? customSlot : index, course, trackDifficulty, trackWidth)
+  const track = new Track(index < 0 ? customSlot : index, course, trackDifficulty, trackWidth, trackBend)
   const card = backdrop(theme, i)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 195
@@ -133,12 +133,13 @@ export class CupPicker {
   update(room, host, tracks) {
     const changedHost = this.host !== host
     this.host = host
-    const { trackDifficulty, trackWidth } = room
-    if (this.road?.trackDifficulty !== trackDifficulty || this.road?.trackWidth !== trackWidth) {
-      this.road = { trackDifficulty, trackWidth }
+    const { trackDifficulty, trackWidth, trackBend } = room
+    if (this.road?.trackDifficulty !== trackDifficulty || this.road.trackWidth !== trackWidth ||
+        this.road.trackBend !== trackBend) {
+      this.road = { trackDifficulty, trackWidth, trackBend }
       for (const preview of this.previews) {
         const { index, course } = preview.model.track
-        preview.model = new Overview(new Track(index, course, trackDifficulty, trackWidth))
+        preview.model = new Overview(new Track(index, course, trackDifficulty, trackWidth, trackBend))
       }
     }
     $('cupActions').hidden = !host

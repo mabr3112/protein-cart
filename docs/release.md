@@ -6,11 +6,21 @@ Build from the current source. Use `npm start` during development. Generated dow
 
 1. Confirm the GitHub owner, repository name and Pages URL in the README. The project is [mabr3112/protein-cart](https://github.com/mabr3112/protein-cart) and the [solo site](https://mabr3112.github.io/protein-cart/) uses that name. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
 2. In **Settings → Pages**, choose **GitHub Actions** as the source. GitHub serves only the solo site. No public game server or multiplayer account is needed.
-3. In **Actions → Protein Cart release**, select the intended branch and **Run workflow**. The default run builds and checks downloads and the solo site. Inspect the artifacts on the run page.
-4. To publish, use the same workflow with **Publish a new GitHub release** enabled. Pick an unused version in `package.json` and `package-lock.json` before pushing the release commit. The workflow creates the matching tag at the selected commit. Enable **Deploy the solo edition** to update Pages too. For a separate site update use **Actions → Solo browser edition**.
+3. Before pushing a release commit, pick an unused version in `package.json` and `package-lock.json`. In **Actions → Protein Cart release**, select the intended branch. Leave the options off for a build check, or enable **Publish a new GitHub release** to create the matching tag and release after the checks pass. Enable **Deploy the solo edition** to update Pages too. For a separate site update use **Actions → Solo browser edition**.
+4. Choose **Run workflow** once. Start collecting the downloads as soon as the run appears. The workflow runs the solo site, multiplayer browser test and five native builds in parallel. Publication waits for all of them. A desktop failure does not block the solo deployment.
 5. Check the published links. Verify a download against its adjacent SHA-256 file, start a host and join with a second device on the same Wi-Fi. On Pages check that the title says **Solo** and that a race works after an offline reload.
 
 The desktop jobs build natively for Linux x64 and arm64, Windows x64, and both Intel and Apple silicon Macs. The arm64 Linux runner requires an eligible repository. Each build starts the finished executable in an empty folder and tests a host and a guest over loopback. Windows builds are unsigned. The macOS job uses an ad hoc signature and does not notarize the app. A successful test on the build runner cannot guarantee that another computer will allow the downloaded application to run.
+
+## Collect downloads
+
+Use the pinned Node version and an authenticated GitHub CLI in the repository at the exact commit being built. For a publishing run, replace `RUN_ID` with the number from the Actions URL.
+
+```sh
+node tools/fetch-release.js --run RUN_ID --published
+```
+
+The command only reads from GitHub. It downloads each desktop artifact as soon as it appears, checks the five filenames and SHA-256 files, and waits for the workflow to succeed. With `--published` it also verifies the tag's commit and all ten published file digests before saving to `dist/releases/v<version>/`. Omit `--published` for a build check, which saves to `dist/checks/<run-id>/`. Use `--overwrite` to replace the entire local result after verification. If a download fails, retry the same run ID.
 
 ## Local checks
 
@@ -25,6 +35,8 @@ npm run test:pages
 npm run build:desktop -- --overwrite
 ```
 
+- On a trusted LAN, replace `npm run test:browser` with `npm run test:browser -- --lan`. This runs the same suite with the host on loopback and the guest on the private IP. Both browsers run on this computer.
+- The workflows fetch root files, `public/`, `tools/` and `test/`. The Pages job also needs the reference MP3s in `theme_preview/overdrive/effects/sounds/` for the unit tests. Include any new build or test inputs in the appropriate checkout.
 - `dist/pages/` contains the complete static site. Serve it over HTTPS or local HTTP. The worker runs the shared room simulation for one player. The offline cache contains only published game files. A new cache takes over after the old tabs close.
 - `dist/desktop/` contains the native download and its SHA-256 file for the build computer. Each build stages and checks its output before replacing its own folder. The executable embeds the game files, dependencies and notices. Use `--no-open` to run a foreground host for testing.
 - To update Node, refresh `.node-version` and the six corresponding official archive hashes in `tools/node-checksums.txt` together. Check both setup scripts in the release workflow.

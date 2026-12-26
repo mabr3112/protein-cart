@@ -1,6 +1,6 @@
-import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, driftStage, FLYOVER, jumpTime, lateral, launchPower,
+import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER, jumpTime, lateral, launchPower,
   LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, rank, setKeys, STEP, unpack } from './race.js'
-import { AUTO_TIME, GRAVITY_FACTOR, GRAVITY_TIME, MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
+import { AUTO_TIME, GRAVITY_FACTOR, GRAVITY_TIME, MEGA_COST, MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
 import { racerModel } from './rivals.js'
 import { clamp, smooth } from './track.js'
 import { describeProtein } from './protein-info.js'
@@ -72,7 +72,10 @@ export class ClientRace {
         { error: continuous ? error : 0, dx: continuous ? dx : 0 })
     })
     const target = this.racers.find(p => p.id === this.focus)
-    if (!target || (target.id !== this.id && target.finish && this.racers.some(p => !p.finish))) this.watchNext()
+    // See the whole departure before following the next driver, including
+    // when the spectator joined while this racer was still on the road.
+    if (!target || (target.finish && this.time - target.finish >= FINISH_FLIGHT &&
+        this.racers.some(p => !p.finish))) this.watchNext()
   }
 
   get watching() {
@@ -82,9 +85,14 @@ export class ClientRace {
 
   watchNext(direction = 1) {
     const active = this.racers.filter(p => !p.finish)
-    const group = active.length ? active : this.racers
-    const i = group.findIndex(p => p.id === this.focus)
-    this.focus = i < 0 ? [...group].sort(rank)[0]?.id : group[(i + direction + group.length) % group.length]?.id
+    // A spectator can join in the brief gap between the last crossing and
+    // the standings. Earlier finishers have already flown out of view.
+    if (!active.length) {
+      this.focus = [...this.racers].sort(rank).at(-1)?.id
+      return
+    }
+    const i = active.findIndex(p => p.id === this.focus)
+    this.focus = i < 0 ? active.sort(rank)[0].id : active[(i + direction + active.length) % active.length].id
   }
 
   animate(now, dt, keys) {
@@ -183,6 +191,7 @@ const feedback = {
   lipidPickup: '+1 Lipid', drop: 'Lipid dropped', slickHit: 'Lipid hit!',
   lipid: 'Lipid slip!', hit: 'O₂ hit!', return: 'Back on track', fire: 'O₂ away', bump: 'Bumped!',
   drift: 'Drift boost!', proline: 'Proline bump!', shield: 'Shield · 1 hit', block: 'Blocked!',
+  shatter: 'Shield shattered!',
   drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'Already in first', dodge: 'Dodged!',
   burst: 'Stage II burst!', sulfur: 'Sulfur burst!',
 }
@@ -268,25 +277,29 @@ export class Hud {
     // The server sends an ETA every 50 ms. Trigger audio when it arrives
     // so a slow WebGL frame cannot swallow most of the warning.
     const me = this.race.racers.find(p => p.id === this.race.id)
-    if (me?.megaIncoming) this.sound.incoming(me.megaIncoming, true)
-    else if (me?.incoming && this.race.time > 0 && !document.hidden) this.sound.incoming(me.incoming)
+    // At point blank the alarm and impact can arrive in the same snapshot.
+    const instant = events.some(([kind, id]) => kind === 'megaWarn' && id === me?.id)
+    const mega = me?.megaIncoming || (instant ? 0.07 : 0)
+    const incoming = me?.incoming && this.race.time > 0 && !document.hidden ? me.incoming : 0
+    this.sound.incoming(mega || incoming, !!mega)
+    let heardBlast = false
     for (const [kind, id, owner] of events) {
-      if (kind === 'megaWarn') {
-        if (id === this.race.id) this.sound.play('megaWarn')
+      if (kind === 'megaWarn') continue
+      if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
+        if (id === this.race.focus || owner === this.race.id) this.sound.play(kind)
         continue
       }
       if (id !== owner && ['hit', 'bump', 'drain', 'blast', 'teleBlast'].includes(kind) && owner === this.race.id) {
         this.notice = kind === 'bump' ? 'Boost bump!' : 'Direct hit!'
         this.stamp = this.race.time + 0.8
-        this.sound.play('select')
+        if (kind !== 'blast' && kind !== 'teleBlast') {
+          this.sound.play('select')
+          continue
+        }
       } else if (id === this.race.focus) {
         if (kind === 'box') {
           this.roll(owner)
-          this.sound.play(['heme', 'iptg', 'super'].includes(owner) ? owner : 'box')
-          continue
-        }
-        if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
-          this.sound.play(kind)
+          this.sound.play('box')
           continue
         }
         this.notice = feedback[kind] || ''
@@ -297,8 +310,11 @@ export class Hud {
           if (this.chain > 1) this.notice = 'Turbo ×' + this.chain
         }
         this.stamp = this.race.time + 0.64
-        this.sound.play(kind === 'use' ? owner : kind)
-      }
+      } else continue
+      // One close explosion can hit both the shooter and the target.
+      if (kind === 'blast' && heardBlast) continue
+      if (kind === 'blast') heardBlast = true
+      this.sound.play(kind === 'use' ? owner : kind)
     }
   }
 
@@ -334,6 +350,13 @@ export class Hud {
     button.disabled = !active && !p.lipids
     $('resources').classList.toggle('extra', p.ammo > MAX_AMMO)
     showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ')
+    const wind = $('wind')
+    wind.hidden = !p.draft && !(p.followTime > 0.15)
+    if (!wind.hidden) {
+      wind.classList.toggle('active', !!p.draft)
+      update('windLabel', p.draft ? 'Windschatten +10%' : 'Windschatten')
+      wind.style.setProperty('--fill', p.draft ? p.draft / DRAFT_TAIL : p.followTime / DRAFT_DELAY)
+    }
     showEffect('iptgTime', p.iptg, 'IPTG ')
     showEffect('autoTime', p.auto, 'Auto ')
     showEffect('sulfurTime', p.sulfur, 'Sulfur ')
@@ -343,14 +366,14 @@ export class Hud {
     $('race').classList.toggle('heavy', heavy)
     showEffect('gravityTime', heavy ? p.gravity : 0, 'High gravity ')
     const meter = $('megaCharge')
-    meter.hidden = p.ammo < 3 || !!p.stun || !!p.fall
+    meter.hidden = p.ammo < MEGA_COST || !!p.stun || !!p.fall || !!p.finish
     const full = p.fireHold >= MEGA_TIME - 1e-8
     document.querySelector('#touch [data-key="64"]').classList.toggle('ready', full)
     if (!meter.hidden) {
       meter.classList.toggle('charging', p.fireHold > 0)
       meter.classList.toggle('ready', full)
       meter.style.setProperty('--charge', Math.floor(100 * p.fireHold / MEGA_TIME) + '%')
-      update('megaText', full ? 'Release to fire!' : p.fireHold ? 'Charging mega' : 'Hold for mega')
+      update('megaText', full ? 'Release to fire!' : p.fireHold ? 'Charging mega' : 'Hold · Mega ' + MEGA_COST + ' O₂')
       if (full && !this.charged && p.id === this.race.id) this.sound.play('charged')
     }
     this.charged = full
@@ -407,6 +430,7 @@ export class Hud {
     if (time < 1 || this.lastLaunch !== '') this.launchHint(p, time)
     const countdown = time < 0 ? Math.ceil(-time) : time < 0.8 ? 'GO!' : ''
     if (this.lastCount !== countdown) {
+      $('race').classList.toggle('grid', time < 0 && racers.length > 1)
       update('countdown', countdown)
       $('countdown').classList.remove('pop')
       if (countdown) {
@@ -431,7 +455,8 @@ export class Hud {
       update('gap', Math.round(p.d - tail.d) + ' m')
       $('rearDot').style.background = racerModel(tail).color
     }
-    update('speed', track.residuesPerSecond(p.v * Math.cos(p.yaw), p.d).toFixed(1))
+    const speed = p.finish ? finishSpeed(p, time - p.finish) : p.v * Math.cos(p.yaw)
+    update('speed', track.residuesPerSecond(speed, p.d).toFixed(1))
     update('ammoCount', p.ammo)
     update('lipidCount', p.lipids)
     if (p.id !== this.rolledFor || time >= this.rollUntil) $('itemRoll').hidden = true
@@ -508,12 +533,13 @@ export class Hud {
     }
     if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= jumpLead ? 'Mega · Jump!' : 'Mega shot!'
     $('notice').classList.toggle('danger', !!(p.megaIncoming || p.stun))
-    const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Knocked out!' :
+    const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Tumbling!' :
       warning || (p.hit ? 'O₂ hit!' : p.slip ? (p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!') : this.stamp > time ? this.notice :
       until < 15 ? Math.ceil(until) + 's left' : p.boosting ? 'Boost!' : seg.pinch > 0.35 ? 'Glycine' : '')
     update('notice', message)
-    $('watch').hidden = !this.race.watching
-    if (me?.finish && !this.finished) {
+    const flyingAway = p.finish && time - p.finish < FINISH_FLIGHT
+    $('watch').hidden = !this.race.watching || !!flyingAway
+    if (me?.finish && time - me.finish >= FINISH_FLIGHT && !this.finished) {
       this.finished = true
       describeProtein($('waitProtein'), track.course)
     }
@@ -528,6 +554,7 @@ export class Hud {
       if (driver) dot.style.left = Math.max(0, driver.d / track.length * 100) + '%'
     }
     this.map.draw(racers, p)
-    this.sound.engine(p.v, boostLevel(p), p.jet)
+    const power = boostLevel(p, time)
+    this.sound.engine(p.finish ? speed * power : p.v, power, p.jet)
   }
 }

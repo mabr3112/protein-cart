@@ -130,10 +130,12 @@ test('The host chooses road difficulty independently of CPU level for the whole 
   assert.equal(room.cup, 'wild-prism')
 })
 
-test('Seven rivals use seven real models and distinct gear without changing a human kart', () => {
-  const expected = [[230], [141, 146, 141, 146], [21, 30], [76], [144], [129], [153]]
-  const landmarks = [[21, 22], [172, 200], [18, 15], [0, 0], [4, 0], [0, 0], [43, 50]]
-  assert.equal(rivals.length, MAX_PLAYERS - 1)
+test('Sixteen playable protein racers use distinct meshes and gear', () => {
+  const expected = [[230], [141, 146, 141, 146], [21, 30], [76], [144], [129], [153],
+    [82], [366, 366], [249], [173], [123], [340, 68], [172], [348], [495]]
+  const landmarks = [[21, 22], [172, 200], [18, 15], [0, 0], [4, 0], [0, 0], [43, 50],
+    [48, 40], [0, 0], [0, 0], [0, 0], [16, 17], [0, 0], [2, 0], [20, 20], [1, 0]]
+  assert.equal(rivals.length, 16)
   for (const field of ['name', 'id', 'color']) assert.equal(new Set(rivals.map(r => r[field])).size, rivals.length)
   assert.equal(new Set(rivals.map(r => r.jet + '/' + r.buffer)).size, rivals.length)
   for (const [index, r] of rivals.entries()) {
@@ -164,21 +166,47 @@ test('Seven rivals use seven real models and distinct gear without changing a hu
     }
     assert.equal(offset, blob.length, r.id)
   }
-  const room = new Room('test')
-  const host = join(room, 'GFP')
-  host.press('custom', { car: 3, rival: 0 })
-  host.press('setup', { bots: 7 })
-  host.press('start')
-  const [human, ...bots] = room.state().lineup
-  assert.equal(racerModel(human), cars[3])
-  assert.deepEqual(bots.map(racerModel), rivals)
-  assert.deepEqual(bots.map(r => r.name), rivals.map(r => r.name))
 })
 
-test('Every standard course runs to completion at 60 Hz with the player and all seven rivals', () => {
+test('Humans select any fold and keep their gear. The CPU grid rotates without duplicates between events', () => {
+  const room = new Room('test'), host = join(room, 'Pilot')
+  host.press('custom', { jet: 3, buffer: 1 })
+  for (const [i, rival] of rivals.entries()) {
+    host.press('custom', { rival: i })
+    const [driver] = room.state().seats
+    assert.equal(racerModel(driver), rival)
+    assert.equal(driver.car, rival.car)
+    assert.equal(driver.jet, 3)
+    assert.equal(driver.buffer, 1)
+    assert.ok(!room.state().botGrid.includes(i))
+  }
+  host.press('custom', { rival: rivals.length })
+  assert.equal(host.player.rival, 15)
+  host.press('custom', { rival: 0 })
+  host.press('setup', { bots: 7 })
+  const seen = new Set()
+  for (let i = 0; i < 3; i++) {
+    const expected = room.state().botGrid
+    host.press('start')
+    const [human, ...bots] = room.state().lineup
+    assert.equal(racerModel(human), rivals[0])
+    assert.equal(bots.length, MAX_PLAYERS - 1)
+    assert.deepEqual(bots.map(p => p.rival), expected)
+    assert.equal(new Set([human, ...bots].map(racerModel)).size, MAX_PLAYERS)
+    for (const bot of bots) seen.add(bot.rival)
+    finish(room, [0, 1, 2, 3, 4, 5, 6, 7], 2000 * (i + 1))
+    host.press('again')
+  }
+  assert.equal(seen.size, rivals.length - 1)
+  host.press('custom', { car: 3 })
+  assert.equal(racerModel(host.player), cars[3])
+})
+
+test('All 16 CPU racers finish standard courses at 60 Hz in full grids', () => {
+  const room = new Room('test')
+  const host = join(room, 'Pilot')
+  const seen = new Set()
   for (const course of standard) {
-    const room = new Room('test')
-    const host = join(room, 'Pilot')
     host.press('setup', { bots: 7, course: courses.indexOf(course) })
     host.press('start')
     const { track, race } = room
@@ -189,7 +217,10 @@ test('Every standard course runs to completion at 60 Hz with the player and all 
     }
     assert.equal(race.racers.length, 8)
     assert.deepEqual(race.racers.filter(p => !p.finish).map(p => p.name), [], course.name)
+    for (const p of race.racers) if (p.bot) seen.add(p.rival)
+    room.lobby()
   }
+  assert.equal(seen.size, rivals.length)
 })
 
 test('Standings use all four heats. A guest reconnect or new viewer cannot reset a heat or score twice', () => {
@@ -203,10 +234,15 @@ test('Standings use all four heats. A guest reconnect or new viewer cannot reset
   const initial = room.state().lineup
   const tracks = room.queue.slice()
   const orders = [[0, 1, 2], [2, 0, 3, 1], [0, 3, 1, 2], [2, 1, 0, 3]]
+  const grids = [[0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2], [2, 1, 3, 0]]
   for (const [i, order] of orders.entries()) {
     assert.equal(room.leg, i)
     assert.equal(room.track.course, tracks[i])
     assert.deepEqual(room.state().lineup, initial)
+    const grid = [...room.race.racers].sort((a, b) => b.d - a.d)
+    assert.deepEqual(grid.map(p => p.id), grids[i].map(index => initial[index].id))
+    assert.deepEqual(grid.map(p => p.x), [-2.6, 2.6, -2.6, 2.6])
+    assert.deepEqual(grid.map(p => Math.abs(p.d)), [0, 3.25, 6.5, 9.75])
     assert.equal(room.state().standings, undefined)
     host.press('cup', { id: 'prism' })
     assert.equal(room.cup, 'helix')

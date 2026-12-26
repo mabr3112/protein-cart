@@ -1,5 +1,6 @@
 import { Euler, Quaternion } from 'three'
-import { cars, colors, jets } from './race.js'
+import { cars, colors, jets, refillSeconds } from './race.js'
+import { rivals } from './rivals.js'
 import { defaultAppearance, MAX_RACER_RESIDUES, proteinFromChains } from './protein.js'
 
 const $ = id => document.getElementById(id)
@@ -67,7 +68,7 @@ export class RacerImporter {
     this.picked = picked
     this.previousSpin = this.menu.spin
     this.draft = picked.protein || this.last
-    this.defaults = defaultAppearance(cars[picked.car].color)
+    this.defaults = defaultAppearance((rivals[picked.rival] ?? cars[picked.car]).color)
     this.appearance = this.draft?.appearance || this.defaults
     $('racerLabel').value = this.draft?.id || ''
     this.preview()
@@ -197,10 +198,10 @@ export class RacerImporter {
   }
 
   draw() {
-    const { car, jet, buffer, protein } = this.picked
+    const { car, jet, buffer, protein, rival } = this.picked
     const appearance = this.appearance
     const model = this.draft ? { ...this.draft, color: appearance.shell, appearance } : protein
-    this.menu.show(car, jet, buffer, undefined, model).catch(() => this.status('Could not draw this fold.'))
+    this.menu.show(car, jet, buffer, model ? undefined : rival, model).catch(() => this.status('Could not draw this fold.'))
   }
 
   preview(message = '') {
@@ -220,7 +221,7 @@ export class RacerImporter {
     $('racerHandling').textContent = percent(p.handling * engine.handling)
     $('racerMass').textContent = percent(p.mass)
     const source = p.inferred ? 'Sections estimated from shape' : 'File annotations'
-    $('racerSource').textContent = engine.name + ' jets' + (this.data ? ' · ' + source : '')
+    $('racerSource').textContent = engine.name + ' jets · ' + Math.round(refillSeconds(p)) + 's refill' + (this.data ? ' · ' + source : '')
   }
 
   updateSpeed(track = this.track, factor = this.speedFactor) {

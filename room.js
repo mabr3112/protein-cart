@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Track, trackLevels, TRACK_WIDTH } from './public/track.js'
+import { Track, trackLevels, TRACK_BEND, TRACK_WIDTH } from './public/track.js'
 import { buffers, cars, DEFAULT_RACE_SPEED, defaultTuning, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
   rank, releaseControls, setKeys, STEP } from './public/race.js'
 import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } from './public/circuits.js'
@@ -25,6 +25,7 @@ export class Room {
     this.seats = []
     this.nextId = 1
     this.series = 0
+    this.nextRival = 0
     this.revision = 0
     this.proteinVersion = 0
     this.proteins = new Map()
@@ -42,6 +43,7 @@ export class Room {
     this.bots = 3
     this.difficulty = 1
     this.trackDifficulty = 0
+    this.trackBend = trackLevels[this.trackDifficulty].bend
     this.trackWidth = TRACK_WIDTH.normal
     this.raceSpeed = DEFAULT_RACE_SPEED
     this.tuning = defaultTuning
@@ -73,13 +75,13 @@ export class Room {
       this.revision++
     }
     if (course !== this.track?.course || this.track.trackDifficulty !== this.trackDifficulty ||
-        this.track.trackWidth !== this.trackWidth) {
+        this.track.trackWidth !== this.trackWidth || this.track.trackBend !== this.trackBend) {
       this.track = prepared || this.buildTrack(course, this.course)
     }
   }
 
   buildTrack(course, index = customSlot) {
-    return new Track(index, course, this.trackDifficulty, this.trackWidth)
+    return new Track(index, course, this.trackDifficulty, this.trackWidth, this.trackBend)
   }
 
   edited(prepared, cup) {
@@ -102,10 +104,25 @@ export class Room {
   advance() {
     if (this.leg + 1 < this.queue.length) {
       this.leg++
-      this.start(this.race.racers.map(describe))
+      // Keep seat and snapshot order stable. Only the starting positions
+      // reverse, using this heat's classification including remaining DNFs.
+      const grid = [...this.race.racers].sort(rank).reverse()
+      this.start(this.race.racers.map(p => ({ ...describe(p), gridSlot: grid.indexOf(p) })))
     } else this.lobby()
     this.announce()
     if (this.race) this.tickClients()
+  }
+
+  // Rotate between events, keeping the opponents fixed across a cup.
+  // A human can take any character without drawing its CPU double.
+  botGrid() {
+    const count = Math.min(this.bots, MAX_PLAYERS - this.seats.length)
+    const grid = []
+    for (let i = 0; i < rivals.length && grid.length < count; i++) {
+      const index = (this.nextRival + i) % rivals.length
+      if (!this.seats.some(p => p.rival === index)) grid.push(index)
+    }
+    return grid
   }
 
   state() {
@@ -113,8 +130,10 @@ export class Room {
     return {
       type: 'room', phase: this.phase, paused: this.paused, series: this.series, course: this.course,
       custom: custom && { name: custom.name, pdb: custom.pdb, revision: this.revision },
-      bots: this.bots, difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
-      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, development: this.development, tuning: this.tuning,
+      bots: this.bots, botGrid: this.phase === 'lobby' ? this.botGrid() : undefined,
+      difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
+      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, trackBend: this.trackBend,
+      development: this.development, tuning: this.tuning,
       leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
       remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
       points: this.phase === 'results' ? this.points : undefined,
@@ -232,9 +251,10 @@ export class Room {
         return
       }
       const id = this.nextId++
+      const rival = validIndex(msg.rival, rivals) ? msg.rival : undefined
       const seat = {
         id, key: randomUUID(), name: cleanName(msg.name) || 'Racer ' + id,
-        car: validIndex(msg.car, cars) ? msg.car : this.seats.length % cars.length,
+        rival, car: rivals[rival]?.car ?? (validIndex(msg.car, cars) ? msg.car : this.seats.length % cars.length),
         jet: validIndex(msg.jet, jets) ? msg.jet : 0,
         buffer: validIndex(msg.buffer, buffers) ? msg.buffer : 0, ready: false,
       }
@@ -292,6 +312,7 @@ export class Room {
         if (p.nextChat > now + 1500) return client.send({ type: 'chatError' })
         p.nextChat = Math.max(now, p.nextChat || 0) + 500
         const message = { id: p.id, name: p.name, car: p.car, text }
+        if (p.rival !== undefined) message.rival = p.rival
         this.messages.push(message)
         if (this.messages.length > 50) this.messages.shift()
         for (const seat of this.seats) seat.client?.send({ type: 'chat', message })
@@ -301,9 +322,10 @@ export class Room {
         if (p.nextProtein > now + 1000) return client.send({ type: 'proteinError', message: 'Please wait a moment before changing racers.' })
         try {
           const { chains, ...stats } = checkedProtein(msg.chains)
-          const appearance = checkedAppearance(msg.appearance, cars[p.car].color)
+          const appearance = checkedAppearance(msg.appearance, (rivals[p.rival] ?? cars[p.car]).color)
           const version = ++this.proteinVersion
           this.proteins.set(version, chains)
+          p.rival = undefined
           p.protein = { id: cleanName(msg.label) || 'Custom', color: appearance.shell, appearance, version, ...stats }
           p.nextProtein = Math.max(now, p.nextProtein || 0) + 500
           p.ready = false
@@ -313,8 +335,13 @@ export class Room {
         break
       }
       case 'custom':
-        if (validIndex(msg.car, cars)) {
+        if (validIndex(msg.rival, rivals)) {
+          p.rival = msg.rival
+          p.car = rivals[p.rival].car
+          p.protein = undefined
+        } else if (validIndex(msg.car, cars)) {
           p.car = msg.car
+          p.rival = undefined
           p.protein = undefined
         }
         if (validIndex(msg.jet, jets)) p.jet = msg.jet
@@ -331,14 +358,19 @@ export class Room {
         const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
         const changeLevel = validIndex(msg.trackDifficulty, trackLevels) && this.trackDifficulty !== msg.trackDifficulty
         const changeSpeed = validIndex(msg.raceSpeed, raceSpeeds) && this.raceSpeed !== msg.raceSpeed
-        const changeWidth = Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
+        const changeWidth = this.development && Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
           msg.trackWidth >= TRACK_WIDTH.min && msg.trackWidth <= TRACK_WIDTH.max
+        let bend = changeLevel ? trackLevels[msg.trackDifficulty].bend : this.trackBend
+        if (this.development && Number.isInteger(msg.trackBend) &&
+            msg.trackBend >= TRACK_BEND.min && msg.trackBend <= TRACK_BEND.max) bend = msg.trackBend
+        const changeBend = bend !== this.trackBend
         if (changeCourse) this.queue[0] = this.tracks[msg.course]
         if (changeLevel) this.trackDifficulty = msg.trackDifficulty
+        this.trackBend = bend
         if (changeSpeed) this.raceSpeed = msg.raceSpeed
         if (changeWidth) this.trackWidth = msg.trackWidth
         if (changeCourse) this.edited()
-        else if (changeLevel || changeSpeed || changeWidth) this.resetGrid()
+        else if (changeLevel || changeSpeed || changeWidth || changeBend) this.resetGrid()
         if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.bots = msg.bots
         if (validIndex(msg.difficulty, difficulties)) this.difficulty = msg.difficulty
         break
@@ -405,9 +437,10 @@ export class Room {
       case 'start': {
         if (!host || this.seats.slice(1).some(s => !s.ready || !s.client)) return
         const entries = this.seats.map(describe)
-        for (let i = 1; i <= this.bots && entries.length < MAX_PLAYERS; i++) {
-          const { name, car, jet, buffer } = rivals[i - 1]
-          entries.push({ id: -i, bot: true, rival: i - 1, name, car, jet, buffer, difficulty: this.difficulty })
+        for (const [i, rival] of this.botGrid().entries()) {
+          const { name, car, jet, buffer } = rivals[rival]
+          entries.push({ id: -i - 1, bot: true, rival, name, car, jet, buffer, difficulty: this.difficulty })
+          this.nextRival = (rival + 1) % rivals.length
         }
         this.start(entries)
         break

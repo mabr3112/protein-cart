@@ -1,6 +1,32 @@
 import { Music } from './music.js'
-import { loadRocket, rockets } from './rocket.js'
+import { prepareRocket, rockets } from './rocket.js'
+import { TELE_DIVE, TELE_HOVER } from './items.js'
 import { DEFAULT_RACE_MIX } from './scores/index.js'
+
+// These are the selected takes from the offline Race effects gallery.
+export const raceEffects = {
+  blast: '01b-implosion', megaWarn: '02a-bulkhead', hit: '03a-hull-strike',
+  box: '04c-flux-key', fire: '05b-ion-lance', mega: '06a-mass-driver', tele: '07b-event-horizon',
+}
+
+// The audition compresses travel to 170 ms. Play each phase on its actual
+// race event, so the launch can travel any distance and a dodge skips impact.
+const lock = 0.17
+const dive = lock + TELE_HOVER
+// The bass transient starts 30 ms before the end of the recorded dive.
+const impact = dive + TELE_DIVE - 0.03
+const teleParts = {
+  tele: [0, 0.53, 0.28], // Let the launch ring out while the shot travels.
+  teleLock: [lock, dive],
+  plunge: [dive, impact],
+  teleBlast: [impact],
+}
+
+async function decode(ctx, path) {
+  const response = await fetch(new URL('./assets/' + path + '.mp3', import.meta.url))
+  if (!response.ok) throw new Error(path + ' returned HTTP ' + response.status)
+  return ctx.decodeAudioData(await response.arrayBuffer())
+}
 
 const fx = {
   oxygen: [680, 1010], sugar: [880, 1318, 1568], atp: [350, 520, 700, 1040],
@@ -10,12 +36,12 @@ const fx = {
   select: [690, 810], click: [553], go: [932], count: [466],
   bump: [94, 58], jump: [137, 183, 274], proline: [81, 49], drift: [291, 436, 582],
   box: [575, 862, 1150], shield: [699, 1048, 1398], block: [1250, 840, 1250],
-  heme: [312, 624, 936], sulfur: [514, 277, 153, 94], burst: [283, 566, 849],
+  sulfur: [514, 277, 153, 94], burst: [283, 566, 849],
   mega: [204, 132, 84], charged: [785, 1570], megaWarn: [760, 1160, 760],
   tele: [1440, 960, 640], teleLock: [1060, 530], plunge: [1680, 560, 140],
   blast: [114, 68, 46], teleBlast: [158, 94, 47], dodge: [530, 1060, 1590],
-  insulin: [1350, 674, 337], drain: [510, 371, 244, 133], iptg: [460, 690, 920, 1380],
-  super: [220, 330, 440, 660], noTarget: [172, 132], gravity: [523, 293, 152, 86],
+  insulin: [1350, 674, 337], drain: [510, 371, 244, 133],
+  noTarget: [172, 132], gravity: [523, 293, 152, 86],
 }
 export const channels = {
   music: 'Music', boost: 'Rocket boost', engine: 'Engines', pickups: 'Power-ups',
@@ -23,7 +49,7 @@ export const channels = {
 }
 export const DEFAULT_VOLUME = 80
 const busGain = (name, value) => (name === 'boost' ? 0.5 : 1) * value / 100
-const pickups = new Set(['oxygen', 'sugar', 'atp', 'pad', 'lipid', 'lipidPickup', 'box', 'shield', 'heme', 'iptg', 'super'])
+const pickups = new Set(['oxygen', 'sugar', 'atp', 'pad', 'lipid', 'lipidPickup', 'box', 'shield'])
 const signals = new Set(['select', 'click', 'go', 'count', 'finish'])
 
 export class Sound {
@@ -33,6 +59,9 @@ export class Sound {
     this.nextAlarm = 0
     this.levels = Object.fromEntries(Object.keys(channels).map(name => [name, DEFAULT_VOLUME]))
     this.buses = {}
+    this.tones = {}
+    this.samples = {}
+    this.playing = new Set()
     this.scene = 'lobby'
     this.launch = 0
     this.pausedAt = null
@@ -50,14 +79,17 @@ export class Sound {
     this.master = ctx.createGain()
     this.master.gain.value = 0.34
     this.master.connect(ctx.destination)
-    this.effects = ctx.createBiquadFilter()
-    this.effects.frequency.value = 2800
-    this.effects.Q.value = 0.2
-    this.effects.connect(this.master)
     for (const [name, volume] of Object.entries(this.levels)) {
       const bus = this.buses[name] = ctx.createGain()
       bus.gain.value = busGain(name, volume)
-      bus.connect(['music', 'engine', 'boost'].includes(name) ? this.master : this.effects)
+      bus.connect(this.master)
+      // Only soften synthesized tones. The stereo effects are already mixed.
+      if (['pickups', 'action', 'interface'].includes(name)) {
+        const filter = this.tones[name] = ctx.createBiquadFilter()
+        filter.frequency.value = 2800
+        filter.Q.value = 0.2
+        filter.connect(bus)
+      }
     }
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const raw = this.noise.getChannelData(0)
@@ -65,8 +97,12 @@ export class Sound {
     // Decode once in the lobby. The render loop never waits for audio.
     this.rockets = []
     for (const [jet, { file }] of rockets.entries()) {
-      loadRocket(ctx, file).then(clip => { this.rockets[jet] = clip })
+      decode(ctx, 'rockets/' + file).then(buffer => { this.rockets[jet] = prepareRocket(buffer) })
         .catch(error => console.warn('Cannot load rocket ' + file, error))
+    }
+    for (const [event, file] of Object.entries(raceEffects)) {
+      decode(ctx, 'effects/' + file).then(buffer => { this.samples[event] = buffer })
+        .catch(error => console.warn('Cannot load race effect ' + file, error))
     }
     this.turbine = ctx.createOscillator()
     this.turbine.type = 'triangle'
@@ -82,6 +118,7 @@ export class Sound {
   set(on) {
     this.enabled = on
     if (on) this.unlock()
+    else this.stopEffects()
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.34 : 0, this.ctx.currentTime, 0.02)
   }
 
@@ -175,7 +212,48 @@ export class Sound {
     this.theme = theme
     this.launch = (this.pausedAt ?? performance.now() / 1000) - elapsed
     this.startMusic(elapsed)
-    if (scene !== 'race') this.engine(0, 0)
+    if (scene !== 'race') {
+      this.engine(0, 0)
+      this.stopEffects()
+    }
+  }
+
+  sample(event, from = 0, until, fade = 0.01) {
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const source = ctx.createBufferSource()
+    source.buffer = this.samples[event]
+    const level = ctx.createGain()
+    // Both dodge cues must cut through the music and a running boost.
+    const volume = event === 'megaWarn' || event === 'tele' ? 1.55 : 1.15
+    level.gain.setValueAtTime(from ? 0 : volume, t)
+    if (from) level.gain.linearRampToValueAtTime(volume, t + 0.004)
+    if (until) {
+      level.gain.setValueAtTime(volume, t + until - from - fade)
+      level.gain.linearRampToValueAtTime(0, t + until - from)
+    }
+    source.connect(level).connect(event === 'box' ? this.buses.pickups : this.buses.action)
+    const voice = { source, level }
+    this.playing.add(voice)
+    source.onended = () => {
+      this.playing.delete(voice)
+      if (this.alarm === voice) this.alarm = null
+    }
+    source.start(t, from, (until ?? source.buffer.duration) - from)
+    return voice
+  }
+
+  silence(voice) {
+    const t = this.ctx.currentTime
+    voice.level.gain.cancelScheduledValues(t)
+    voice.level.gain.setTargetAtTime(0, t, 0.004)
+    voice.source.stop(t + 0.02)
+    if (this.alarm === voice) this.alarm = null
+  }
+
+  stopEffects() {
+    for (const voice of this.playing) this.silence(voice)
+    this.nextAlarm = this.nextPing = 0
   }
 
   tone(time, duration, freq, level, bus) {
@@ -198,11 +276,39 @@ export class Sound {
     node.stop(time + duration + 0.01)
   }
 
+  shatter() {
+    // A pressure drop underneath the crack, then staggered glass fragments.
+    const ctx = this.ctx, t = ctx.currentTime, bus = this.buses.action
+    this.tone(t, 0.19, 0, 0.55, bus)
+    for (const [delay, hz, end, seconds, level] of [
+      [0, 204, 42, 0.36, 0.83], [0, 945, 660, 0.21, 0.24],
+      [0.009, 2370, 1980, 0.27, 0.14], [0.026, 3690, 2930, 0.31, 0.09],
+      [0.043, 1710, 1280, 0.34, 0.17], [0.082, 3210, 2500, 0.33, 0.1],
+      [0.119, 1370, 980, 0.45, 0.12], [0.176, 4260, 3170, 0.38, 0.06],
+    ]) {
+      const start = t + delay
+      const tone = ctx.createOscillator(), amp = ctx.createGain()
+      tone.frequency.setValueAtTime(hz, start)
+      tone.frequency.exponentialRampToValueAtTime(end, start + seconds * 0.48)
+      amp.gain.setValueAtTime(0, start)
+      amp.gain.linearRampToValueAtTime(level, start + 0.002)
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + seconds)
+      tone.connect(amp).connect(bus)
+      tone.start(start)
+      tone.stop(start + seconds)
+    }
+  }
+
   play(event) {
-    if (!this.ctx || !this.enabled || this.pausedAt !== null || !fx[event]) return
+    if (!this.ctx || !this.enabled || this.pausedAt !== null) return
+    if (event === 'shatter') return this.shatter()
+    if (teleParts[event] && this.samples.tele) return this.sample('tele', ...teleParts[event])
+    if (this.samples[event]) return this.sample(event)
+    // Keep the original cues available while loading or if decoding fails.
+    if (!fx[event]) return
     const t = this.ctx.currentTime
     const bus = event === 'burst' || event === 'drift' ? this.buses.boost :
-      pickups.has(event) ? this.buses.pickups : signals.has(event) ? this.buses.interface : this.buses.action
+      pickups.has(event) ? this.tones.pickups : signals.has(event) ? this.tones.interface : this.tones.action
     if (event === 'blast' || event === 'teleBlast' || event === 'mega') {
       const mega = event === 'mega'
       const duration = mega ? 0.5 : 0.94
@@ -225,12 +331,26 @@ export class Sound {
     fx[event].forEach((freq, i) => this.tone(t + i * step, step * 3.2, freq, volume, bus))
   }
 
-  // Schedule just one short pip. Once the driver jumps or the shot passes
-  // there is no queued alarm to play out.
+  // Follow the target's ETA without restarting the 1.35 s alarm every tick.
+  // A late acquisition enters the faster part. Jumping clears it immediately.
   incoming(seconds, mega = false) {
+    if (!seconds && !this.alarm) return
     const ctx = this.ctx
-    if (!this.enabled || !ctx || !this.levels.action || ctx.state !== 'running') return
+    if (!this.enabled || !ctx || this.pausedAt !== null || ctx.state !== 'running') return
     const t = ctx.currentTime
+    if (this.alarm) {
+      if (seconds && mega && this.levels.action && this.nextAlarm > t && Math.abs(t + seconds - this.nextAlarm) < 0.12) return
+      this.silence(this.alarm)
+    }
+    if (!seconds || !this.levels.action) return
+    if (mega && this.samples.megaWarn) {
+      const duration = this.samples.megaWarn.duration
+      const remaining = Math.min(duration, Math.max(0.07, seconds))
+      this.alarm = this.sample('megaWarn', duration - remaining)
+      this.nextAlarm = t + remaining
+      return
+    }
+    // Regular oxygen keeps its original single, rising pips.
     const timer = mega ? 'nextAlarm' : 'nextPing'
     if (t < this[timer]) return
     this[timer] = t + 0.085 + seconds * (mega ? 0.15 : 0.22)
@@ -245,7 +365,7 @@ export class Sound {
     level.gain.linearRampToValueAtTime(mega ? 0.24 : 0.16, t + 0.006)
     level.gain.setValueAtTime(mega ? 0.24 : 0.16, t + 0.03)
     level.gain.exponentialRampToValueAtTime(0.0001, t + 0.078)
-    ping.connect(level).connect(this.buses.action)
+    ping.connect(level).connect(this.tones.action)
     ping.start(t)
     ping.stop(t + 0.08)
   }

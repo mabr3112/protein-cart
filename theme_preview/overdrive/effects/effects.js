@@ -4,12 +4,14 @@ const $ = id => document.getElementById(id)
 const audio = $('clip'), bed = $('bed')
 const icon = (id, style = '') => '<svg aria-hidden="true" class="' + style + '"><use href="#' + id + '"/></svg>'
 const families = [
-  ['0', 'In game', 'Current cues', '#b3c9dc'],
+  ['0', 'Original', 'First version', '#b3c9dc'],
   ['A', 'Foundry', 'Steel impacts', '#ffca76'],
   ['B', 'Gravity', 'Wide sweeps', '#c3a9ff'],
   ['C', 'Pulse', 'Short attacks', '#74ebda'],
 ]
 const art = ['blast', 'alarm', 'hit', 'box', 'oxygen', 'mega', 'tele']
+const gamePicks = ['1B', '2A', '3A', '4C', '5B', '6A', '7B']
+const raceOrder = [3, 4, 2, 5, 1, 0, 6]
 const clips = [], rows = []
 const picksKey = 'protein-cart-race-effects-v1'
 let picks = new Set()
@@ -62,11 +64,13 @@ for (const [i, cue] of cues.entries()) {
     const button = document.createElement('button')
     const cell = v ? document.createElement('div') : button
     const take = { ...clip, button, cell, color, i, v, code: (i + 1) + letter }
+    take.inGame = gamePicks[i] === take.code
     cell.style.setProperty('--accent', color)
     if (v) {
       cell.className = 'sample'
       cell.dataset.letter = letter
       button.className = 'audition'
+      cell.classList.toggle('in-game', take.inGame)
       button.innerHTML = icon('play', 'sign') + '<span>' + clip.name + '</span>' + miniature(clip.wave)
       take.star = favorite(take)
       cell.append(button, take.star)
@@ -74,8 +78,8 @@ for (const [i, cue] of cues.entries()) {
       button.className = 'source'
       button.innerHTML = icon('ic-' + art[i], 'art') + '<span>' + cue.name + '</span>' + icon('play', 'sign')
     }
-    button.title = v ? take.code + ' · ' + clip.note : 'Hear the current ' + cue.label.toLowerCase()
-    button.setAttribute('aria-label', cue.label + ', ' + (v ? letter + ', ' : '') + clip.name)
+    button.title = v ? take.code + (take.inGame ? ' · In game' : '') + ' · ' + clip.note : 'Hear the original ' + cue.label.toLowerCase()
+    button.setAttribute('aria-label', cue.label + ', ' + (v ? letter + ', ' : '') + clip.name + (take.inGame ? ', in game' : ''))
     button.onclick = () => toggle(take)
     row.append(cell)
     clips.push(take)
@@ -91,7 +95,7 @@ for (let v = 1; v < families.length; v++) {
   link.innerHTML = '<b>' + letter + ' · ' + name + '</b><span>' + note + '</span>' + icon('play')
   link.title = 'Play all seven ' + name + ' cues in race order'
   link.setAttribute('aria-label', link.title)
-  link.onclick = () => sequence([3, 4, 2, 5, 1, 0, 6].map(i => rows[i][v]), link, name)
+  link.onclick = () => sequence(raceOrder.map(i => rows[i][v]), link, name)
   $('families').append(link)
 }
 updatePicks()
@@ -107,7 +111,7 @@ function choose(take) {
   current.button.setAttribute('aria-current', 'true')
   $('deck').style.setProperty('--accent', take.color)
   const cue = cues[take.i]
-  $('cue').textContent = take.v ? take.code + ' · ' + cue.label : '0 · In game'
+  $('cue').textContent = take.v ? take.code + ' · ' + cue.label : '0 · Original'
   $('name').textContent = take.v ? take.name : cue.name
   $('note').textContent = take.note
   for (const format of ['wav','mp3']) {
@@ -126,9 +130,11 @@ function refresh() {
   sign($('listen'), active)
   $('listen').setAttribute('aria-label', active ? 'Stop playback' : 'Play selected effect')
   for (const take of clips) take.button.querySelector('.sign use').setAttribute('href', active && take === current ? '#stop' : '#play')
-  const playingAll = control === $('all')
-  sign($('all'), playingAll)
-  $('all').querySelector('span').textContent = playingAll ? 'Stop all' : 'Play all 21'
+  for (const id of ['all', 'gameSet']) {
+    const active = control === $(id)
+    sign($(id), active)
+    $(id).querySelector('span').textContent = active ? 'Stop' : id === 'all' ? 'Play all 21' : 'In game · 7'
+  }
   $('compare').setAttribute('aria-pressed', control === $('compare'))
   for (const button of document.querySelectorAll('button.family')) sign(button, control === button)
   cancelAnimationFrame(animation)
@@ -211,6 +217,7 @@ audio.onended = () => {
   refresh()
 }
 $('listen').onclick = () => toggle(current)
+$('gameSet').onclick = () => sequence(raceOrder.map(i => rows[i].find(t => t.inGame)), $('gameSet'), 'In game')
 $('all').onclick = () => sequence(clips.filter(t => t.v), $('all'), 'All effects')
 $('compare').onclick = () => sequence(rows[current.i].slice(1), $('compare'), 'Compare')
 function setLoop(on) {
@@ -300,5 +307,5 @@ document.addEventListener('keydown', e => {
   play(rows[i][v])
 })
 window.addEventListener('pagehide', () => { halt(); muteBed() })
-choose(rows[0][1])
+choose(rows[0].find(t => t.inGame))
 volume()

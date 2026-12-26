@@ -7,6 +7,7 @@
   --wing:calc(23.1 * var(--unit));
   --rise:calc(3.82 * var(--unit));
   --ledge:calc(var(--base) + var(--rise) + .55 * var(--unit));
+  --rack-left:calc(50% + var(--dock) + 2.2 * var(--unit));
 }
 #resources,.charge,#velocity{
   bottom:var(--base);height:var(--rise);
@@ -34,7 +35,10 @@
 #velocity small{font:700 calc(.83 * var(--unit))/1 Barlow,sans-serif;letter-spacing:.18em;color:var(--gold)}
 
 /* Line up the item queue and the oxygen charge prompt on the two wings. */
-#itemRack{bottom:var(--ledge);left:calc(50% + var(--dock) + 2.2 * var(--unit))}
+#itemRack{bottom:var(--ledge);left:var(--rack-left)}
+/* Reserve the active item's width even when an instant reward leaves the
+   rack empty. The reel stays over Next as the contents of the rack change. */
+#itemRoll{--next-slot:calc(var(--rack-left) + 11.7 * var(--unit))}
 #effects{left:.55em;bottom:calc(100% + .55 * var(--unit) + 2px);justify-items:start}
 #effectStrip{max-width:calc(var(--wing) - 2em);flex-wrap:wrap}
 #drift{bottom:calc(var(--ledge) + .9 * var(--unit));font-size:calc(1.12 * var(--unit))}
@@ -83,6 +87,7 @@
   body.touch #boostCount{font-size:11px}
   body.touch #ammo{gap:.14em}
   body.touch #ammo span{width:.5em}
+  body.touch #drift{min-width:0;white-space:normal;width:calc(12 * var(--unit))}
 }
 @media (max-height:540px) and (orientation:landscape){
   body.touch #race:not(.watching){--steer-key:min(18vh,14vw,80px)}
@@ -96,7 +101,7 @@
   body.touch #itemRack{left:calc(50% + 10vw)}
   body.touch #resources{filter:none;gap:.22em;padding-inline:.15em .65em}
   body.touch #effects{left:0}
-  body.touch #effectStrip{position:fixed;left:var(--edge);top:20vh;flex-direction:column;align-items:start}
+  body.touch #effectStrip,#race.watching #effectStrip{position:fixed;left:var(--edge);top:20vh;flex-direction:column;align-items:start}
   body.touch #megaText{font-size:0}
   body.touch #megaText:after{font-size:9px;content:"Mega"}
   body.touch .ready #megaText:after{content:"Fire!"}

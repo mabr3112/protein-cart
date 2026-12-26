@@ -30,8 +30,9 @@ function rowFor(p, index, room, localId) {
   const name = label('div', '', 'result-name')
   const dot = label('i', '')
   dot.style.color = car.color
-  name.title = p.name + ' · ' + car.id
-  name.append(dot, label('span', p.name), label('small', car.id))
+  const model = !p.bot && car.name ? car.name : car.id
+  name.title = p.name + ' · ' + model
+  name.append(dot, label('span', p.name), label('small', model))
   const time = p.finish ? formatTime(p.finish, 3) : 'DNF'
   const heat = label('div', '', 'heat-place')
   if (multi && p.place) heat.append(label('b', ordinal[p.place - 1]))

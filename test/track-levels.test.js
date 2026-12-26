@@ -7,20 +7,29 @@ import { AIR_TIME, drive, JUMP_HEIGHT, KEY, Race, STEP } from '../public/race.js
 const roads = trackLevels.map((_, level) => new Track(0, undefined, level))
 const player = { id: 1, car: 0, jet: 0, buffer: 0 }
 
-test('All levels use the former Hard banking, with Medium and Hard 5% narrower than Easy', () => {
-  const [easy] = roads
+test('Loop bend increases from 80% to 90% to 100% without changing the backbone', () => {
+  const [easy, , hard] = roads
+  const natural = new Track(0, undefined, 0, 100, 0)
   assert.equal(easy.level.width, 1.05 * 1.1)
-  assert.ok(easy.frames.some(f => Math.abs(f.bank) > 0.65))
+  assert.ok(hard.frames.some((f, i) => Math.abs(f.bank - natural.frames[i].bank) > 0.4))
   for (const [level, track] of roads.entries()) {
+    const bend = [80, 90, 100][level]
+    assert.equal(track.trackBend, bend)
     assert.equal(track.length, easy.length)
+    assert.deepEqual(track.residues, hard.residues)
     for (const [i, f] of track.frames.entries()) {
       const base = easy.frames[i]
       if (!f.tube) assert.ok(Math.abs(f.span - (level ? 0.95 : 1) * base.span) < 1e-8)
       if (f.tube === 1) assert.ok(Math.abs(f.span - base.span) < 1e-8)
-      assert.equal(f.bank, base.bank)
-      assert.equal(f.heading, base.heading)
+      const bank = natural.frames[i].bank
+      const turn = hard.frames[i].bank - bank
+      assert.ok(Math.abs(f.bank - bank - turn * bend / 100) < 1e-8)
+      if (f.loop <= 0) assert.equal(turn, 0)
+      assert.ok(f.pos.equals(hard.frames[i].pos))
     }
   }
+  const override = new Track(0, undefined, 0, 100, 100)
+  assert.deepEqual(override.frames.map(f => f.heading), hard.frames.map(f => f.heading))
 })
 
 test('Lobby track width scales each surface once without changing the route or pad angles', () => {
@@ -62,9 +71,23 @@ test('A far-side warning never resets a kart still on either kind of cylinder', 
   }
 })
 
-test('Helix approaches and exits are unguarded even on crests', () => {
+test('An open helix lip leads onto three guarded residues, stopping at the next approach', () => {
   for (const track of roads) for (const h of track.helices) {
-    for (let d = h.start - h.enter - 8; d <= h.end + h.exit + 20; d++) assert.equal(track.sample(d, 'guard'), 0)
+    const start = h.end + h.exit
+    const next = track.helices[track.helices.indexOf(h) + 1]
+    const end = Math.min(track.residues[track.residue(start) + 2], next ? next.start - next.enter : Infinity)
+    for (let d = h.start; d < start - track.step; d++) assert.equal(track.sample(d, 'guard'), 0)
+    for (let d = start + 3; d < end - 11; d++) assert.equal(track.sample(d, 'guard'), 1)
+    if (next) assert.equal(track.sample(next.start, 'guard'), 0)
+    for (const side of [-1, 1]) {
+      const [p] = new Race(track, [player]).racers
+      Object.assign(p, { d: start + 3, x: track.sample(start + 3, 'offset') + side * track.sample(start + 3, 'span'),
+        v: 71, boosting: 1, vx: side * 21, shove: side * 11, keys: KEY.GAS | (side > 0 ? KEY.RIGHT : KEY.LEFT) })
+      while (p.d < end - 13) {
+        drive(p, track, STEP)
+        assert.ok(!p.fall && Math.abs(p.x - track.sample(p.d, 'offset')) < track.sample(p.d, 'span'))
+      }
+    }
   }
 })
 
@@ -78,9 +101,11 @@ test('Drive past the exit curb before falling or steer back during the opening',
           const outward = side > 0 ? KEY.RIGHT : KEY.LEFT
           // Easy feeds the whole cylinder into the road. Steering out still
           // takes you off it. On Medium and Hard, coasting is enough.
-          const steer = recover ? inward : track.trackDifficulty ? 0 : outward
-          Object.assign(p, { d: helix.end - 0.25, v: 50, keys: KEY.GAS | steer,
-            x: side * 0.85 * Math.PI * helix.radius })
+          // With the wider cylinder, start the recovery drift just before
+          // the double stripe. On Easy deliberately drive out over the edge.
+          const steer = recover ? inward | KEY.DRIFT : track.trackDifficulty ? 0 : outward
+          Object.assign(p, { d: helix.end - (recover ? 5 : 0.25), v: 50, keys: KEY.GAS | steer,
+            yaw: !track.trackDifficulty && !recover ? side * 0.12 : 0, x: side * 0.85 * Math.PI * helix.radius })
           let crossed = false
           for (let i = 0; i < 60 && !p.fall && p.d < helix.end + helix.exit + 3; i++) {
             drive(p, track, STEP)

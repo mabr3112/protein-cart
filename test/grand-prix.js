@@ -75,6 +75,13 @@ try {
   }
   await a.click('#close')
   assert.equal(await a.textContent('#model'), 'RAD29')
+  // Race a protein from the second half of the grid through all four
+  // heats, the podium and a reconnect on the touch client.
+  const pick = rivals.findIndex(r => r.id === '2POL')
+  await b.click('#chooseProtein')
+  await b.locator('#rivalList button').nth(pick).click()
+  await b.click('#useRival')
+  await a.waitForFunction(name => document.getElementById('seats').textContent.includes(name), rivals[pick].name)
   await b.click('#grandPrix')
   assert.equal(await b.isVisible('#chooseCup'), false)
   await b.click('[data-cup="prism"]')
@@ -109,6 +116,7 @@ try {
     await Promise.all(clients.map(p => p.waitForFunction(n => document.querySelectorAll('#tags .tag').length === 4 &&
       document.getElementById('heat').textContent === 'Race ' + n + ' / 4', leg + 1)))
     assert.equal(room.leg, leg)
+    assert.equal(room.race.racers[1].rival, pick)
     assert.equal(room.track.course, cup.tracks[leg])
     assert.equal(room.track.trackDifficulty, 1)
     const info = proteinInfo(cup.tracks[leg])
@@ -141,6 +149,7 @@ try {
     assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
     assert.equal(await b.isDisabled('#again'), true)
     assert.deepEqual(await a.locator('.result-name span').allTextContents(), room.standings.map(r => r.name))
+    assert.ok((await a.locator('.result-name small').allTextContents()).includes(rivals[pick].name))
     assert.deepEqual(await a.locator('.result .total').allTextContents(), room.standings.map(r => String(room.points[r.id])))
     if (!leg) assert.ok((await a.textContent('#standings')).includes('DNF'))
     if (leg < 3) {
@@ -172,6 +181,7 @@ try {
   assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
   await a.click('#again')
   await Promise.all(clients.map(p => p.waitForSelector('#lobby:visible')))
+  assert.equal(await b.textContent('#model'), rivals[pick].name)
   assert.equal(await a.evaluate(() => window.cue), lobby.title)
   assert.equal(room.cup, cup.id)
   assert.deepEqual(room.points, {})
@@ -181,7 +191,7 @@ try {
   await a.waitForFunction(() => document.getElementById('trackOrder').childElementCount === 0)
   assert.equal(room.queue[0], cup.tracks[0])
   assert.deepEqual(errors, [])
-  console.log('Grand Prix previews, seven rival models, four shared score sheets, crowning, music, reconnection and replay passed.')
+  console.log('Grand Prix previews, sixteen protein models, four shared score sheets, crowning, music, reconnection and replay passed.')
 } finally {
   await browser?.close()
   game.close()

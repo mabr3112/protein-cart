@@ -1,4 +1,4 @@
-"""Bake the CPU racers' drawing meshes from the seven public RCSB files."""
+"""Bake the selectable protein racers from public RCSB coordinate files."""
 
 import argparse
 from pathlib import Path
@@ -19,6 +19,15 @@ ROSTER = {
     '1CLL': {'A': 144},
     '2VB1': {'A': 129},
     '1MBN': {'A': 153},
+    '1EZG': {'A': 82},
+    '2POL': {'A': 366, 'B': 366},
+    '1J4N': {'A': 249},
+    '1HK0': {'X': 173},
+    '1AVD': {'A': 123},
+    '1TBG': {'A': 340, 'E': 68},
+    '1FHA': {'A': 172},
+    '1U19': {'A': 348},
+    '1SMD': {'A': 495},
 }
 
 
@@ -66,7 +75,7 @@ def drawing(data, pdb, chains):
     for chain, resi, resn, atom, group, element, occ, x, y, z in rows(data, '_atom_site', fields):
         if chain not in chains or element == 'H':
             continue
-        if group != 'ATOM' and resn not in ('HEM', 'CA'):
+        if group != 'ATOM' and resn not in ('HEM', 'CA', 'RET', 'BTN'):
             continue
         key = (chain, int(resi), resn, atom)
         if key not in atoms or float(occ) > atoms[key][0]:
@@ -97,11 +106,11 @@ def drawing(data, pdb, chains):
     details, keys = [], []
     for i, (key, (_, element, _)) in enumerate(atoms.items()):
         chain, n, resn, atom = key
-        if resn in ('HEM', 'CA'):
-            kind = ['C', 'N', 'O', 'FE', 'CA'].index(element)
+        if resn in ('HEM', 'CA', 'RET', 'BTN'):
+            kind = {'C': 0, 'N': 1, 'O': 2, 'FE': 3, 'CA': 4, 'S': 6}[element]
         elif pdb == '1GFL' and 65 <= n <= 67:
             kind = 5
-        elif pdb == '4INS' and resn == 'CYS' and atom in ('CA', 'CB', 'SG'):
+        elif pdb in ('4INS', '1EZG') and resn == 'CYS' and atom in ('CA', 'CB', 'SG'):
             kind = 6
         else:
             continue
@@ -113,7 +122,7 @@ def drawing(data, pdb, chains):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', required=True, type=Path, help='Directory with the seven .cif files')
+    parser.add_argument('--source', required=True, type=Path, help='Directory with the sixteen .cif files')
     parser.add_argument('--output', required=True, type=Path, help='Directory for the rival meshes')
     parser.add_argument('--overwrite', action='store_true')
     args = parser.parse_args()

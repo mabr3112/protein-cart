@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   # A platform-specific build failure should not keep the solo game offline.
-  browser:
+  pages:
     uses: ./.github/workflows/pages.yml
     with:
       deploy: ${{ inputs.pages }}
@@ -24,20 +24,33 @@ jobs:
       contents: read
       pages: write
       id-token: write
+  # Chrome gets its own runner so Linux packaging can start immediately.
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            public
+            test
+            tools
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: npm ci
+      - run: npm run test:browser
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-15, macos-15-intel]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
+      - *checkout
+      - *node
       - run: npm ci
-      - if: matrix.os == 'ubuntu-24.04'
-        run: npm run test:browser
       - run: npm run build:desktop
       - name: Test setup on Windows
         if: runner.os == 'Windows'
@@ -51,7 +64,7 @@ jobs:
           path: dist/desktop
           if-no-files-found: error
   publish:
-    needs: [browser, desktop]
+    needs: [pages, browser, desktop]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -59,6 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Keep all tag refs for the duplicate check, but only fetch root files.
+          sparse-checkout: .
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v8
@@ -68,11 +83,15 @@ jobs:
           path: downloads
       - name: Verify all five packages
         working-directory: downloads
+        shell: bash
         run: |
+          files=(*)
+          [[ ${#files[@]} == 10 ]] || { echo "Expected five packages and five checksums" >&2; exit 1; }
           for file in ProteinCart-Linux-{x64,arm64}.tar.gz ProteinCart-macOS-{x64,arm64}.dmg ProteinCart-Windows-x64.exe; do
-            sha256sum --check "$file.sha256"
+            sha256sum "$file" | diff -u "$file.sha256" -
           done
       - name: Publish this commit once
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -85,3 +104,8 @@ jobs:
             exit 1
           fi
           gh release create "$tag" downloads/* --target "$GITHUB_SHA" --title "Protein Cart $version" --generate-notes
+          # Compare all ten files with GitHub's digests without another binary download.
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" \
+            --jq '.assets[] | select(.state == "uploaded") | "\(.digest)  \(.name)"' > published.txt
+          (cd downloads && sha256sum -- *) | sed 's/^/sha256:/' | sort > expected.txt
+          sort published.txt | diff -u expected.txt -

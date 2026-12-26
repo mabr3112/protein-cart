@@ -4,15 +4,32 @@ Open [index.html](index.html) in a browser to explore all 14 environments. The w
 
 Open [Boost & HUD](overdrive/selected/index.html) to compare the 150% and 200% reels on the same overtake. **No reel** shows the compact dashboard. **Portrait** and **Landscape** show touch controls. Click any jet to audition its sound, then **Play overtake** to hear it with the race. These previews work offline and leave your game settings alone.
 
+### Garage and gameplay
+
+Browse the [16 protein racers](gameplay/protein-racers.jpg) and see the [RAD speed readout](gameplay/rad-speed.jpg). The two short clips use the Lysozyme Sprint in Moonlit Valley with the game's effects and no music.
+
+- [Finish](gameplay/finish.mp4) follows two karts through the arch. The clock stops at the line while the jets keep accelerating.
+- [Mega shot](gameplay/mega-tumble.mp4) follows the target from the incoming warning through the 1.82-second tumble and back onto the road.
+
 ### Race effects
 
-Open [Race effects](overdrive/effects/index.html) to audition three versions of each of seven sounds. **A · Foundry** emphasizes steel and low impacts. **B · Gravity** uses wide pitch sweeps and long echoes. **C · Pulse** keeps attacks short. The game still uses the **In game** column.
+Open [Race effects](overdrive/effects/index.html) and choose **In game · 7** to play the seven checked sounds in race order. **A · Foundry** emphasizes steel and low impacts. **B · Gravity** uses wide pitch sweeps and long echoes. **C · Pulse** keeps attacks short.
 
-- Use **↑ ↓** or **1–7** to select a cue. Press **A**, **B**, **C** or **0** for a take or its in-game reference. **Compare three** plays the new versions in order.
+| Cue | Selected take | Sound slider |
+| --- | --- | --- |
+| Mega-shot explosion | [1B · Implosion](overdrive/effects/sounds/01b-implosion.wav) | Shots & impacts |
+| Incoming mega-shot | [2A · Bulkhead](overdrive/effects/sounds/02a-bulkhead.wav) | Shots & impacts |
+| Taking an oxygen hit | [3A · Hull strike](overdrive/effects/sounds/03a-hull-strike.wav) | Shots & impacts |
+| Opening an item box | [4C · Flux key](overdrive/effects/sounds/04c-flux-key.wav) | Power-ups |
+| Firing oxygen | [5B · Ion lance](overdrive/effects/sounds/05b-ion-lance.wav) | Shots & impacts |
+| Firing a mega-shot | [6A · Mass driver](overdrive/effects/sounds/06a-mass-driver.wav) | Shots & impacts |
+| Tele-shot | [7B · Event horizon](overdrive/effects/sounds/07b-event-horizon.wav) | Shots & impacts |
+
+- Use **↑ ↓** or **1–7** to select a cue. Press **A**, **B** or **C** for a take and **0** for the original sound. **Compare three** plays the three auditions in order.
 - Click a column heading to hear a sequence with the warning leading into the explosion. **Race music** adds the Lava Caldera Overdrive score. **Esc** stops both.
 - Star a favorite or press **S**. Use **My picks** to replay or copy your list. Your choices stay in this browser.
 
-The [audio files](overdrive/effects/sounds/) include stereo 48 kHz WAVs and MP3s. The warning lasts 1.35 seconds. The tele-shot demonstration holds for 1.5 seconds before the final dive. See the [request checklist](overdrive/CHECKLIST.md) for what changed in the game and what is available to preview.
+The [audio files](overdrive/effects/sounds/) include stereo 48 kHz WAVs and MP3s. The game uses the selected MP3s. It starts Bulkhead partway through the 1.35-second warning for a close shot, and stops it when the threat passes. The tele-shot demo uses a short flight followed by a 1.5-second hover. In a race the flight time depends on the distance to the leader. Each stage of Event horizon follows the shot, including a separate impact for a successful hit. See the [request checklist](overdrive/CHECKLIST.md) for verification.
 
 ### Rocket sound preferences
 

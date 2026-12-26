@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { courses } from '../public/assets/molecules.js'
 import { rng } from '../public/random.js'
 import { Track, EDGE_LIMIT, INNER_RADIUS, makeFrame, RADIUS, wrap } from '../public/track.js'
-import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, jumpHeight, KEY, lateral, MAX_AMMO, buffers,
+import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, jumpHeight, KART_SCALE, KEY, lateral, MAX_AMMO, buffers,
   Race, STEP, drive, rank, setKeys, topSpeed, unpack } from '../public/race.js'
 
 const tracks = courses.map((c, i) => new Track(i))
@@ -52,7 +52,7 @@ for (const track of tracks) {
       assert.equal(pad.d, residues[pad.ca - 1])
       assert.equal(track.section(pad.d).tube, 1)
       const { inside, radius } = track.section(pad.d)
-      assert.equal(radius, inside ? INNER_RADIUS : RADIUS)
+      assert.equal(radius, (inside ? INNER_RADIUS : RADIUS) * track.widthScale)
       const a = track.frame(pad.d, pad.x), b = track.frame(pad.d, pad.x + 2 * radius * Math.PI)
       assert.ok(a.pos.distanceTo(b.pos) < 0.0001)
       assert.ok(a.up.distanceTo(b.up) < 0.0001)
@@ -62,7 +62,7 @@ for (const track of tracks) {
     }
     assert.equal(track.helices.filter(h => h.inside).length, track.helices.length / 2)
     assert.ok(track.helices.every((h, i) => h.inside === !!(i % 2)))
-    assert.ok(frames.some(f => !f.tube && !f.arrow && !f.pinch && Math.abs(f.width - 6.35 * 1.3 * 1.05 * 1.1) < 1e-6))
+    assert.ok(frames.some(f => !f.tube && !f.arrow && !f.pinch && Math.abs(f.width - 6.35 * 1.3 * 1.05 * 1.1 * 1.3) < 1e-6))
     for (let i = 1; i < frames.length; i++) {
       assert.ok(frames[i].pos.distanceTo(frames[i - 1].pos) < 2.2)
       assert.ok(frames[i].up.dot(frames[i - 1].up) > 0.97)
@@ -338,8 +338,8 @@ test('Wrapping a cylinder is safe, missing a flat edge respawns behind', () => {
   p.d = first.pads[3].d
   p.v = 50
   p.keys = KEY.RIGHT
-  p.x = Math.PI * RADIUS - 0.2
-  for (let n = 0; n < 12; n++) race.step()
+  p.x = Math.PI * first.section(p.d).radius - 0.2
+  for (let n = 0; n < 15; n++) race.step()
   assert.ok(p.x < 0 && !p.fall)
   assert.ok(Math.abs(wrap(p.x) - p.x) < 0.001)
   p.d = 700
@@ -448,7 +448,10 @@ test('A pad boosts along the chosen line without steering or cancelling the slid
     assert.ok(sign * p.vx > 30)
     setKeys(p, KEY.GAS | (sign === 1 ? KEY.LEFT : KEY.RIGHT))
     for (let i = 0; i < 48; i++) drive(p, first, STEP)
-    assert.ok(p.pad > 0 && sign * p.yaw < 0 && sign * p.vx < 0)
+    assert.ok(p.pad > 0 && sign * p.yaw < HELIX_YAW && sign * p.vx < 30)
+    // At full lock the new steering can take just over a pad to reverse.
+    for (let i = 0; i < 6; i++) drive(p, first, STEP)
+    assert.ok(sign * p.yaw < 0 && sign * p.vx < 0)
   }
 })
 
@@ -566,7 +569,7 @@ test('Only ordinary oxygen has the narrower lock and gentler homing turn', () =>
 })
 
 test('An oxygen shot must hit the smaller hull', () => {
-  for (const [x, hit] of [[1.33, true], [1.4, false]]) {
+  for (const [x, hit] of [[1.15, true], [1.16, false]]) {
     const race = new Race(first, [entry, { ...entry, id: 2 }])
     const [a, b] = race.racers
     Object.assign(a, { ammo: 1, x: 0, d: 10 })
@@ -577,14 +580,16 @@ test('An oxygen shot must hit the smaller hull', () => {
   }
 })
 
-test('Smaller karts can pass 2.1 metres apart and still bump at close range', () => {
+test('The 15% smaller karts pass 1.75 metres apart and still bump at 1.74', () => {
+  assert.equal(KART_SCALE, 0.578 * 0.85)
   const race = new Race(first, [entry, { ...entry, id: 2 }])
   const [a, b] = race.racers
+  b.d = a.d
   a.x = 0
-  b.x = 2.1
+  b.x = 1.75
   race.bump()
   assert.equal(a.shove, 0)
-  b.x = 2
+  b.x = 1.74
   race.bump()
   assert.ok(a.shove < 0 && b.shove > 0)
 })
@@ -594,11 +599,11 @@ test('A boost bump transfers a strong sideways impulse only once, including acro
     const race = new Race(first, [entry, { ...entry, id: 2 }])
     race.time = 1
     const [a, b] = race.racers
-    const edge = tunnel ? Math.PI * INNER_RADIUS : 0
+    const edge = tunnel ? Math.PI * first.helices[1].radius : 0
     a.d = tunnel ? first.helices[1].start + 30 : 10
-    b.d = a.d + 1.2
-    a.x = edge - 0.6
-    b.x = -edge + 0.6
+    b.d = a.d + 1
+    a.x = edge - 0.55
+    b.x = -edge + 0.55
     a.boosting = boost
     race.bump()
     const speed = unpack(race.snapshot().racers[1]).shove

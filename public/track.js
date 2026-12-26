@@ -6,8 +6,9 @@ import { rng } from './random.js'
 import { placeBoxes } from './items.js'
 
 export const TAU = Math.PI * 2
-// The lobby slider scales each cross-section once.
-export const TRACK_WIDTH = { min: 75, max: 125, normal: 100 }
+// The previous 130% width is now the centre of the developer slider.
+export const TRACK_WIDTH = { min: 75, max: 125, normal: 100, scale: 1.3 }
+export const TRACK_BEND = { min: 0, max: 150 }
 const ROAD_SCALE = 1.1
 export const RADIUS = 7.6 * ROAD_SCALE
 export const INNER_RADIUS = 10.8 * ROAD_SCALE
@@ -19,6 +20,7 @@ export const ORBIT_HEIGHT = 9.8
 const ORBIT_SECTOR = TAU * 5.5 / 48
 export const EXIT_LANE = 3
 export const EXIT_APPROACH = 120
+export const EXIT_GUARD_RESIDUES = 3
 // span measures one half of the circumference. The road side extends
 // one quarter-turn in either direction from the centre of the exit.
 export const exitLimit = span => span / 2
@@ -26,12 +28,12 @@ export const exitLimit = span => span / 2
 const EASY_WIDTH = 1.05 * ROAD_SCALE
 const LOOP_TILT = 0.65
 export const trackLevels = [
-  { name: 'Easy', width: EASY_WIDTH, proline: 1.85 },
-  { name: 'Medium', width: EASY_WIDTH * 0.95, proline: 2.2 },
-  { name: 'Hard', width: EASY_WIDTH * 0.95, proline: 2.55 },
+  { name: 'Easy', bend: 80, width: EASY_WIDTH, proline: 1.85 },
+  { name: 'Medium', bend: 90, width: EASY_WIDTH * 0.95, proline: 2.2 },
+  { name: 'Hard', bend: 100, width: EASY_WIDTH * 0.95, proline: 2.55 },
 ]
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
-export const wrap = (x, radius = RADIUS) => x - Math.round(x / (TAU * radius)) * TAU * radius
+export const wrap = (x, radius = RADIUS * TRACK_WIDTH.scale) => x - Math.round(x / (TAU * radius)) * TAU * radius
 export function smooth(a, b, x) {
   const t = clamp((x - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
@@ -180,13 +182,15 @@ const offset = new V()
 const normal = new V()
 
 export class Track {
-  constructor(index = 0, course = courses[index], trackDifficulty = 0, trackWidth = TRACK_WIDTH.normal) {
+  constructor(index = 0, course = courses[index], trackDifficulty = 0, trackWidth = TRACK_WIDTH.normal,
+    trackBend = trackLevels[trackDifficulty].bend) {
     this.index = index
     this.course = course
     this.trackDifficulty = trackDifficulty
     this.level = trackLevels[trackDifficulty]
     this.trackWidth = trackWidth
-    this.widthScale = trackWidth / TRACK_WIDTH.normal
+    this.widthScale = TRACK_WIDTH.scale * (trackWidth / TRACK_WIDTH.normal)
+    this.trackBend = trackBend
     this.theme = courseTheme(course, index)
     const line = centerLine(this.course)
     this.residues = line.residues
@@ -434,7 +438,8 @@ function shapeRoad(track) {
 // Turn some of a climb or dip into a corner, without changing the trace.
 // Smooth the lean along each loop and level out where it meets a sheet or
 // barrel. Both steering and the mesh then follow the same rotated frame.
-function tiltLoops({ frames, step }, roll) {
+function tiltLoops({ frames, step, trackBend }, roll) {
+  const strength = trackBend / 100
   const lean = new Float64Array(frames.length)
   const blend = 1 - Math.exp(-step / 12)
   let tilt = 0
@@ -451,7 +456,7 @@ function tiltLoops({ frames, step }, roll) {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i]
     tilt = f.loop > 0 ? tilt + (lean[i] - tilt) * blend : 0
-    if (f.loop > 0) f.bank += tilt * smooth(0, 32, f.loop)
+    if (f.loop > 0) f.bank += tilt * smooth(0, 32, f.loop) * strength
   }
 }
 
@@ -485,15 +490,32 @@ function markCrests(track) {
     if (f.blind) nextCrest = d
     f.guard = Math.max(f.guard, smooth(28, 14, nextCrest - d))
   }
-  // Keep the approaches and the entire unrolling road open. A rail just
-  // beyond an exit would pull an overhanging kart back onto the ribbon.
-  // The curb mesh and collision check both use this same tapered mask.
+  // Keep the approaches and the entire unrolling road open. The curb
+  // mesh and collision check both use this same tapered mask.
   for (const h of track.helices) {
     const from = h.start - h.enter - 12, to = h.end + h.exit + 24
     const first = Math.max(0, Math.ceil((from - 12) / step))
     for (let i = first; i < frames.length && i * step < to + 12; i++) {
       const d = i * step
       frames[i].guard *= smooth(0, 12, Math.max(from - d, d - to))
+    }
+  }
+  // Once the ribbon is flat, protect both sides through the next three
+  // Cα sites. Stop early at the next cylinder, even on a very short loop.
+  for (const [index, h] of track.helices.entries()) {
+    const start = h.end + h.exit
+    const next = track.helices[index + 1]
+    const end = Math.min(track.residues[track.residue(start) + EXIT_GUARD_RESIDUES - 1] ?? track.length,
+      next ? next.start - next.enter : track.length)
+    const fade = Math.min(9, (end - start) / 4)
+    const first = Math.ceil(start / step)
+    // Physics interpolates the beam between frames. Tag the start of
+    // that ramp too, so no partial wall can catch a kart on the lip.
+    frames[first - 1].exitGuard = start
+    for (let i = first; i < frames.length && i * step <= end; i++) {
+      const f = frames[i]
+      f.exitGuard = start
+      f.guard = Math.max(f.guard, i === first ? 1 : smooth(end, end - fade, i * step))
     }
   }
 }

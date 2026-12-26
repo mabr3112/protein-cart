@@ -1,5 +1,5 @@
 import { defaultTuning, KEY, TUNING_LIMITS } from './race.js'
-import { TRACK_WIDTH } from './track.js'
+import { TRACK_BEND, TRACK_WIDTH, trackLevels } from './track.js'
 import { channels, DEFAULT_VOLUME } from './sound.js'
 import { raceScore } from './scores/index.js'
 
@@ -67,13 +67,19 @@ const prompt = 'Select a key to change it. Esc always opens the menu.'
 export class Settings {
   constructor(storage, sound, send) {
     this.storage = storage
-    const width = $('trackWidth')
-    width.min = TRACK_WIDTH.min
-    width.max = TRACK_WIDTH.max
     // Rebuild every client's road only when the host releases the slider.
-    width.oninput = () => { $('widthValue').value = width.value + '%' }
-    width.onchange = () => send('setup', { trackWidth: width.valueAsNumber })
+    this.trackSliders = {}
+    for (const [key, limits] of [['trackWidth', TRACK_WIDTH], ['trackBend', TRACK_BEND]]) {
+      const input = $(key)
+      const output = $(input.getAttribute('aria-describedby'))
+      input.min = limits.min
+      input.max = limits.max
+      input.oninput = () => { output.value = input.value + '%' }
+      input.onchange = () => send('setup', { [key]: input.valueAsNumber })
+      this.trackSliders[key] = input
+    }
     $('resetWidth').onclick = () => send('setup', { trackWidth: TRACK_WIDTH.normal })
+    $('resetBend').onclick = () => send('setup', { trackBend: this.level.bend })
 
     this.sliders = {}
     for (const key of Object.keys(defaultTuning)) {
@@ -168,13 +174,16 @@ export class Settings {
 
   update(room, id) {
     const host = id !== undefined && id === room.host
-    $('widthTuning').hidden = room.phase !== 'lobby' || id === undefined
-    $('resetWidth').hidden = !host
-    $('trackWidth').disabled = !host
-    if (room.trackWidth !== this.width) {
-      this.width = room.trackWidth
-      $('trackWidth').value = room.trackWidth
-      $('widthValue').value = room.trackWidth + '%'
+    const editTrack = room.development && host && room.phase === 'lobby'
+    $('trackTuning').hidden = !editTrack
+    this.level = trackLevels[room.trackDifficulty]
+    $('resetBend').title = 'Reset to ' + this.level.name + ' (' + this.level.bend + '%)'
+    for (const [key, input] of Object.entries(this.trackSliders)) {
+      input.disabled = !editTrack
+      if (this[key] === room[key]) continue
+      this[key] = room[key]
+      input.value = room[key]
+      input.oninput()
     }
     $('drivingTuning').hidden = !(room.development && host && room.paused)
     for (const [key, slider] of Object.entries(this.sliders)) {

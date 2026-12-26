@@ -22,31 +22,43 @@ function fake(room, key, now = 0) {
   return client
 }
 
-test('Only a lobby host can change race speed and width, including outside development mode', () => {
+test('Hosts can set race speed and difficulty, but only development hosts can tune the road', () => {
   for (const development of [false, true]) {
     const room = new Room('test', { development })
     const host = fake(room), guest = fake(room)
     const road = room.track
     guest.action('ready', { ready: true })
-    guest.action('setup', { raceSpeed: 2, trackWidth: 75 })
-    for (const [raceSpeed, trackWidth] of [[-1, 74], [3, 126], [1.5, 85.5], ['0', '120']]) {
-      host.action('setup', { raceSpeed, trackWidth })
+    guest.action('setup', { raceSpeed: 2, trackWidth: 75, trackBend: 120 })
+    for (const [raceSpeed, trackWidth, trackBend] of [[-1, 74, -1], [3, 126, 151], [1.5, 85.5, 0.5], ['0', '120', '80']]) {
+      host.action('setup', { raceSpeed, trackWidth, trackBend })
     }
+    assert.deepEqual(room.tuning, { inertia: 100, speed: 100, handling: 100 })
     assert.equal(room.raceSpeed, 1)
     assert.equal(room.trackWidth, 100)
+    assert.equal(room.trackBend, 80)
     assert.ok(guest.player.ready)
     host.action('setup', { raceSpeed: 0 })
     assert.equal(guest.received.room.raceSpeed, 0)
     assert.equal(room.track, road)
     assert.ok(!guest.player.ready)
     guest.action('ready', { ready: true })
-    host.action('setup', { trackWidth: 75 })
-    assert.ok(!guest.player.ready)
-    assert.equal(guest.received.room.trackWidth, 75)
-    assert.equal(room.track.trackWidth, 75)
+    host.action('setup', { trackWidth: 75, trackBend: 0 })
+    assert.equal(guest.player.ready, !development)
+    assert.equal(guest.received.room.trackWidth, development ? 75 : 100)
+    assert.equal(room.track.trackWidth, development ? 75 : 100)
+    assert.equal(guest.received.room.trackBend, development ? 0 : 80)
+    assert.equal(room.track.trackBend, development ? 0 : 80)
+    host.action('setup', { trackBend: 150 })
+    assert.equal(room.track.trackBend, development ? 150 : 80)
     host.action('setup', { course: 1, trackWidth: 125 })
-    assert.equal(room.track.trackWidth, 125)
+    assert.equal(room.track.trackWidth, development ? 125 : 100)
     assert.equal(room.track.course, courses[1])
+    assert.equal(room.track.trackBend, development ? 150 : 80)
+    for (const level of [1, 2, 0]) {
+      host.action('setup', { trackDifficulty: level })
+      assert.equal(room.track.trackBend, [80, 90, 100][level])
+      assert.equal(guest.received.room.trackBend, room.track.trackBend)
+    }
   }
 })
 
@@ -62,8 +74,9 @@ test('Only a paused development host can tune the field, with the same settings 
     host.action('start')
     host.action('tuning', { tuning })
     host.action('pause', { paused: true })
-    host.action('setup', { trackWidth: 90 })
+    host.action('setup', { trackWidth: 90, trackBend: 107 })
     assert.equal(room.trackWidth, 100)
+    assert.equal(room.trackBend, 80)
     guest.action('tuning', { tuning })
     for (const bad of [null, { speed: 150 }, { ...tuning, mass: 100 }, { ...tuning, inertia: 24 },
       { ...tuning, speed: '110' }, { ...tuning, speed: 62.5 }, { ...tuning, handling: 201 }]) {
@@ -124,7 +137,7 @@ test('Random Cup commits four valid tracks together, and only the host can repla
   assert.deepEqual(guest.received.playlist.tracks, room.queue)
   assert.ok(!JSON.stringify(room.state()).includes('"ca"'))
   delete guest.received.playlist
-  host.action('setup', { trackDifficulty: 2, bots: 0, trackWidth: 115, raceSpeed: 2 })
+  host.action('setup', { trackDifficulty: 2, bots: 0, trackWidth: 115, trackBend: 106, raceSpeed: 2 })
   assert.equal(guest.received.playlist, undefined)
   assert.equal(room.cup, 'random')
   room.disconnect(guest, 500)
@@ -138,6 +151,7 @@ test('Random Cup commits four valid tracks together, and only the host can repla
     assert.equal(room.track.course, track)
     assert.equal(room.track.trackDifficulty, 2)
     assert.equal(room.track.trackWidth, 115)
+    assert.equal(room.track.trackBend, 106)
     assert.ok(room.race.racers.every(p => p.speedFactor === 1.3))
     assert.equal(back.received.course.course.theme, track.theme)
     room.race.time = room.race.endAt = 120

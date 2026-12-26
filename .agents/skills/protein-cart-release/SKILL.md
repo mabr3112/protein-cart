@@ -9,9 +9,9 @@ Read AGENTS.md and MESSAGEBOARD.md. Announce the release scope. Check Git status
 
 ## Verify the current game
 
-Use the official Node distribution pinned in .node-version. In a clean checkout run `npm ci`. When another agent is using node_modules, work in a disposable copy of the current sources, including untracked game assets. Keep generated files out of the sources.
+Use the official Node distribution pinned in .node-version. In a clean checkout run `npm ci`. When another agent is using node_modules, work in a disposable copy of the current sources, including untracked game assets and the reference MP3s under theme_preview/overdrive/effects/sounds. Keep generated files out of the sources.
 
-1. Run `npm test`, then `npm run test:browser` with Chrome available. Run browser checks sequentially so background builds do not cause input timeouts. Set CHROME_PATH when necessary. Use `npm run test:browser -- --lan` on a trusted LAN to check invitations.
+1. Run `npm test`. Run the multiplayer browser suite once. On a trusted LAN use `npm run test:browser -- --lan` to cover both the local host and an invited guest. Elsewhere use `npm run test:browser` and report that the LAN invitation was not tested. Set CHROME_PATH when needed. Run local browser checks sequentially to avoid input timeouts.
 2. Run `npm run build:pages -- --overwrite` and `npm run test:pages`. This checks the static site at a nested URL, offline play and a local import. Publish only dist/pages to Pages.
 3. Run `npm run build:desktop -- --overwrite`. Each native build starts the finished executable in an empty directory and checks two WebSocket clients. Check the SHA-256 files in dist/desktop. Do not edit binaries. Fix source problems and rebuild.
 
@@ -19,12 +19,15 @@ For a local-only request, report the verified local outputs and stop here. For a
 
 ## Produce all platforms
 
-For a release request, follow docs/release.md and run .github/workflows/release.yml on the matching pushed ref using GitHub Actions. Check that the selected commit contains all intended source, lockfile, workflow and game asset changes before dispatch. A messageboard update alone does not affect the build. The default run builds and tests all platforms without publishing. For example, use `gh workflow run release.yml --ref <branch>`. Watch that specific run to completion. Download its desktop artifacts into a fresh directory, verify all checksums and compare filenames with the matrix. Never mix outputs from different builds.
+Follow docs/release.md. Confirm the selected pushed ref matches HEAD and includes all intended source, lockfile, workflow and game asset changes. If the remote is unavailable or current changes have not been pushed, finish the local checks and native package. Identify the exact gap for the other platforms. Do not push unrelated changes or create a repository without authorization.
 
-If the remote is unavailable or current changes have not been pushed, finish the local checks and native package. Identify the exact gap for the other platforms. Do not push unrelated changes or create a repository without authorization.
+Dispatch release.yml once. Choose the flags before starting.
 
-## Publication
+- For checks only use `gh workflow run release.yml --ref <branch>`. This does not publish.
+- Only when publication is requested, verify that the version, package lock and target commit agree, the version tag and release are unused, and the README links match the repository and Pages URL. Add `-f publish=true` to the same command. Add `-f pages=true` for a requested deployment of the same build to an enabled Pages site. No public game server is involved.
 
-Only when publication is requested, verify the release version, package lock and target commit agree, and that the version tag and release are unused. Dispatch release.yml with `-f publish=true`. Add `-f pages=true` to deploy the same build to an enabled Pages site. For a Pages-only update, dispatch pages.yml. Confirm the README links match the actual repository and Pages URL before publishing. No public game server is involved.
+Take the run ID from the dispatch URL. If needed, match the exact dispatch, ref and commit on GitHub. From the checkout at that commit, immediately start `node tools/fetch-release.js --run <id>`. Add `--published` for a publishing run. This watches the run and downloads each native artifact as soon as it appears. It checks all five packages and their checksums, then compares all ten files with GitHub for a published release. Use `--overwrite` to replace an existing local output only after verification. Never mix runs. Inspect job progress while it runs and check the deployed solo page as soon as Pages finishes.
 
-Check the run, release downloads and deployed solo page as applicable. If publication fails, inspect the run, tag and any draft before retrying. Never overwrite an existing release or move a tag. Report the exact source, verified targets, signing limitations, artifact paths or URLs and outstanding failures. Update MESSAGEBOARD.md.
+## Handoff
+
+Confirm workflow success, release download links and the deployed solo page as applicable. If collection fails, inspect the run, tag and any draft before retrying. Retry the collector on the same successful run for download errors. Never overwrite an existing release or move a tag. Report the exact source, verified targets, signing limitations, artifact paths or URLs and outstanding failures. Update MESSAGEBOARD.md.

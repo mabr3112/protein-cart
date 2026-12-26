@@ -1,17 +1,18 @@
-import { buffers, cars, difficulties, jets, raceSpeeds } from './race.js'
+import { buffers, cars, difficulties, jets, raceSpeeds, refillSeconds } from './race.js'
 import { cupInfo, randomCup } from './circuits.js'
 import { trackLevels } from './track.js'
 import { getTheme } from './themes.js'
 import { moleculeIcon } from './chemistry.js'
-import { racerModel } from './rivals.js'
+import { racerModel, rivals } from './rivals.js'
 import { rockets } from './rocket.js'
 
 const $ = id => document.getElementById(id)
 
-const slowest = Math.min(...cars.map(c => c.top)) * Math.min(...jets.map(j => j.speed))
-const fastest = Math.max(...cars.map(c => c.top)) * Math.max(...jets.map(j => j.speed))
-const minLaunch = Math.min(...cars.map(c => c.launch)) * Math.min(...jets.map(j => j.acceleration))
-const maxLaunch = Math.max(...cars.map(c => c.launch)) * Math.max(...jets.map(j => j.acceleration))
+const lineup = [...cars, ...rivals]
+const slowest = Math.min(...lineup.map(c => c.top)) * Math.min(...jets.map(j => j.speed))
+const fastest = Math.max(...lineup.map(c => c.top)) * Math.max(...jets.map(j => j.speed))
+const minLaunch = Math.min(...lineup.map(c => c.launch)) * Math.min(...jets.map(j => j.acceleration))
+const maxLaunch = Math.max(...lineup.map(c => c.launch)) * Math.max(...jets.map(j => j.acceleration))
 
 function meter(name, text, amount) {
   $(name + 'Stat').textContent = text
@@ -20,17 +21,20 @@ function meter(name, text, amount) {
 
 export function showEquipment(picked, track, speedFactor) {
   const car = racerModel(picked), jet = jets[picked.jet], buffer = buffers[picked.buffer]
-  $('model').textContent = car.id
+  const rad = !picked.protein && picked.rival === undefined
+  const name = car.name ?? car.id
+  $('model').textContent = name
   $('model').title = car.id + ' · ' + car.residues + ' residues · ' + Math.round(100 * car.mass) + '% mass'
-  $('model').style.setProperty('--letters', Array.from(car.id).length)
-  $('modelKind').textContent = picked.protein ? car.residues + ' aa' : 'RiffDiff'
+  $('model').style.setProperty('--letters', Array.from(name).length)
+  $('modelKind').textContent = rad ? 'RiffDiff' : picked.protein ? car.residues + ' aa' : car.id
+  $('chooseProtein').classList.toggle('equipped', picked.rival !== undefined)
   $('uploadRacer').classList.toggle('equipped', !!picked.protein)
   const speed = (car.top * jet.speed - slowest) / (fastest - slowest)
   const accel = car.launch * jet.acceleration
   const handling = jet.handling * car.handling
-  meter('speed', picked.protein ? track.residuesPerSecond(car.top * jet.speed * speedFactor).toFixed(1) + ' res/s' :
-    'kcat ' + Number(car.kcat.toPrecision(3)) + ' s⁻¹', 0.4 + 0.6 * speed)
-  meter('accel', picked.protein ? (accel * speedFactor).toFixed(1) + ' m/s²' :
+  $('kcatStat').textContent = rad ? 'kcat ' + Number(car.kcat.toPrecision(3)) + ' s⁻¹' : ''
+  meter('speed', track.residuesPerSecond(car.top * jet.speed * speedFactor).toFixed(rad ? 2 : 1) + ' res/s', 0.4 + 0.6 * speed)
+  meter('accel', !rad ? (accel * speedFactor).toFixed(1) + ' m/s²' :
     'KM ' + Number(car.km.toPrecision(3)) + ' µM', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
   $('jetName').textContent = jet.name
   $('chooseJet').title = jet.name + (jet.acceleration > 1 ? ' · +' + Math.round(100 * (jet.acceleration - 1)) + '% acceleration' : '') +
@@ -47,6 +51,7 @@ export function showEquipment(picked, track, speedFactor) {
   meter('strength', thrust, buffer.strength / Math.max(...buffers.map(b => b.strength)))
   $('bufferEffect').textContent = thrust + ' for ' + buffer.duration + ' s · ' + buffer.bars + ' bars'
   meter('duration', buffer.duration + ' s', buffer.duration / Math.max(...buffers.map(b => b.duration)))
+  $('refillStat').textContent = 'Refill ' + Math.round(refillSeconds(car)) + 's'
   meter('capacity', buffer.bars + ' bars', buffer.bars / Math.max(...buffers.map(b => b.bars)))
   $('bufferIcon').style.color = $('flask').style.color = buffer.color
   if ($('flask').dataset.molecule !== buffer.molecule) {
@@ -129,7 +134,7 @@ export class Lobby {
     const row = document.createElement('div')
     const name = document.createElement('b')
     name.textContent = msg.name
-    name.style.color = cars[msg.car].color
+    name.style.color = racerModel(msg).color
     row.append(name, ' ', msg.text)
     log.append(row)
     if (log.childElementCount > 50) log.firstChild.remove()

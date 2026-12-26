@@ -97,7 +97,8 @@ export class CourseImporter {
   }
 
   buildTrack(course, index = customSlot) {
-    return new Track(index, course, this.current.trackDifficulty, this.current.trackWidth)
+    const { trackDifficulty, trackWidth, trackBend } = this.current
+    return new Track(index, course, trackDifficulty, trackWidth, trackBend)
   }
 
   shared(error) {

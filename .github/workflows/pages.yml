@@ -21,6 +21,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The sound tests compare shipped effects with the gallery MP3s.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/*/
+            /public/
+            /test/
+            /tools/
+            /theme_preview/overdrive/effects/sounds/*.mp3
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version

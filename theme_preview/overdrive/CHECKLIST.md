@@ -38,4 +38,19 @@
 - [x] Check all five rocket sounds, including long boosts and release, and run the game tests.
 - [x] Audition and check the new clips and verify gallery playback and navigation offline.
 
-Checked the HUD at 21 screen sizes in both driver and spectator views. All 21 auditions and seven current cues played offline. Each WAV and MP3 pair decoded to the same length.
+Checked the HUD at 21 screen sizes in both driver and spectator views. All 21 auditions and seven original cues played offline. Each WAV and MP3 pair decoded to the same length.
+
+## Selected race effects and reel position
+
+- [x] 1B · Play **Implosion** on a mega-shot explosion.
+- [x] 2A · Use **Bulkhead** for the incoming mega-shot warning.
+- [x] 3A · Play **Hull strike** when another racer hits you with oxygen.
+- [x] 4C · Play **Flux key** when collecting an item box.
+- [x] 5B · Play **Ion lance** when firing oxygen.
+- [x] 6A · Play **Mass driver** when launching a mega-shot.
+- [x] 7B · Sync **Event horizon** to the tele-shot flight, lock, dive and impact.
+- [x] Move the spin and reward to the right at mid-height, aligned with the left edge of the Next slot.
+- [x] Check the seven clips in the race mixer, including interrupted attacks and the two sound sliders.
+- [x] Check both reel sizes with touch controls, on desktop and while spectating.
+
+All 11 rewards passed 5,500 layout checks across both sizes and driver and spectator views. At 1280 × 720, the [150% reel](selected/reel-150.jpg) lines up with the Next slot and the [200% reel](selected/reel-200.jpg) sits four pixels to its left. Both are centered at mid-height. All seven race effects match the selected MP3s and play offline.

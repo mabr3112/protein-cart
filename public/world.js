@@ -5,9 +5,8 @@ import { kart } from './karts.js'
 import { Road } from './road.js'
 import { Pickups, Sparks } from './pickups.js'
 import { CombatFX, shieldBubble } from './combat-fx.js'
-import { BLAST_STUN } from './items.js'
 import { makeFrame, clamp, smooth } from './track.js'
-import { COUNTDOWN, DRIFT_TIME, KART_SCALE, boostLevel, driftStage, jumpHeight, jumpTime } from './race.js'
+import { COUNTDOWN, DRIFT_TIME, FINISH_FLIGHT, KART_SCALE, boostLevel, driftStage, finishSpeed, jumpHeight, jumpTime } from './race.js'
 import { Flyover } from './flyover.js'
 import { Mirror } from './mirror.js'
 
@@ -18,6 +17,16 @@ const shadeTexture = radialTexture([[0, '#fff'], [0.58, '#fff9'], [1, '#fff0']])
 const shadeGeo = new T.PlaneGeometry(4.5, 3.5).rotateX(-Math.PI / 2)
 const shadeMat = new T.MeshBasicMaterial({ color: 0x0d113f, transparent: true, opacity: 0.67,
   map: shadeTexture, depthWrite: false })
+
+// On some folds an earlier strand crosses the launch path past the arch.
+// Check once per course, starting just beyond the end of the asphalt.
+function clearRunway(track) {
+  for (let d = 24; d <= 320; d += 8) {
+    track.frame(track.length + d, 0, 0, frame)
+    if (!track.hasSpace(frame.pos, 36, track.length, 75)) return d
+  }
+  return Infinity
+}
 
 function speedLines() {
   const rand = rng(33)
@@ -40,6 +49,7 @@ function speedLines() {
 export class World {
   constructor(track) {
     this.track = track
+    this.runway = clearRunway(track)
     this.scene = new T.Scene()
     this.scene.fog = new T.FogExp2(track.theme.fog, 0.0043)
     this.camera = new T.PerspectiveCamera(63, 1, 0.23, 640)
@@ -136,17 +146,20 @@ export class World {
       this.flight = null
     }
     const aspect = innerWidth / innerHeight
-    const boost = boostLevel(focus)
+    const boost = boostLevel(focus, time)
+    const departure = focus.finish ? smooth(0, 0.86, time - focus.finish) : 0
     const fovTarget = 59 + 6 * (focus.v / 55) + 8 * boost + (aspect < 1 ? 12 : 0)
     camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 6)
     camera.aspect = horizon.aspect = aspect
     camera.updateProjectionMatrix()
     horizon.updateProjectionMatrix()
-    const { d, x } = focus
+    // Frame both lanes around the countdown, then settle behind the driver.
+    const grid = racers.length > 1 ? smooth(1, 0, time) : 0
+    const d = focus.d, x = focus.x * (1 - grid)
     const refresh = !flying && this.mirror.due(t, focus)
     const section = track.section(d)
     const tube = track.sample(d, 'tube')
-    const lift = jumpHeight(focus)
+    const lift = jumpHeight(focus) * (1 - departure)
     const distance = 9.8 + (aspect < 1 ? 3.6 : 0)
     track.frame(d - distance, x * 0.89, 5.55, eyes)
     track.frame(d + 9.8, x, 0.94, target)
@@ -158,11 +171,20 @@ export class World {
     camera.position.copy(eyes.pos).lerp(point, strength)
     point.copy(frame.pos).addScaledVector(frame.forward, 9.8).addScaledVector(frame.up, 0.94)
     target.pos.lerp(point, strength)
-    const look = Math.sin(focus.yaw) * (1 - 0.8 * section.tube)
+    if (grid) {
+      camera.position.addScaledVector(frame.up, 2.75 * grid)
+      target.pos.addScaledVector(frame.up, -0.84 * grid)
+    }
+    const look = Math.sin(focus.yaw) * (1 - 0.8 * section.tube) * (1 - departure)
     camera.position.addScaledVector(frame.right, -look * 3.2)
     target.pos.addScaledVector(frame.right, look * 3)
-    camera.position.addScaledVector(frame.up, lift * 0.39)
-    target.pos.addScaledVector(frame.up, lift * 0.27)
+    camera.position.addScaledVector(frame.up, lift * (focus.stun ? 0.64 : 0.39))
+    target.pos.addScaledVector(frame.up, lift * (focus.stun ? 0.63 : 0.27))
+    if (departure) {
+      // Let the camera coast up to the arch and look out along the jets.
+      camera.position.addScaledVector(frame.forward, 4.3 * departure)
+      target.pos.addScaledVector(frame.up, 5.7 * departure)
+    }
     // At a helix lip the straight chase line can cut through the pavement
     // behind the kart. Follow the surface from closer in as it uncurls.
     // Move the aim point in the opposite direction to keep the kart in view.
@@ -208,19 +230,50 @@ export class World {
     for (const [id, view] of this.models) {
       const { model, label, shadow, bubble } = view
       const p = racers.find(r => r.id === id)
-      const visible = !!p && (this.flight?.showRearRows || p.d > d - 3.65) && p.d < d + 205 && (!p.finish || p.id === focus.id)
+      const age = p?.finish ? Math.max(0, time - p.finish) : 0
+      const visible = !!p && (this.flight?.showRearRows || p.d > d - 3.65) && p.d < d + 205 && age < FINISH_FLIGHT
       view.rear = refresh && !!p && p !== focus && !p.finish && !p.fall && p.d <= d && p.d > d - 155
       model.visible = visible
-      shadow.visible = visible && !p.fall
+      shadow.visible = visible && !p.fall && !p.finish
       label.hidden = true
       if (!visible && !view.rear) continue
-      bubble.visible = !!p.barrier
+      bubble.visible = !!p.barrier && !p.finish
       if (p.barrier) {
         bubble.material.uniforms.time.value = t
         bubble.material.uniforms.power.value = p.weak ? 0 : 0.62 + 0.38 * p.blocks / 3
       }
       const drop = p.fall > 0 ? 1.15 - p.fall : 0
       const bob = Math.sin(t * 3.6 + id) * 0.088
+      if (p.finish) {
+        // Keep scoring and map distance at the line. Track.frame extends the
+        // final tangent into open space, so even a curved finish flies clear.
+        const climb = age * age * (2.6 + 4.5 * age)
+        const settle = 1 - smooth(0, 0.42, age)
+        // With constant acceleration, the halfway speed is the mean speed.
+        const distance = age * finishSpeed(p, age / 2)
+        track.frame(p.d + distance, p.x, 1.27 + jumpHeight(p) * settle + climb, frame)
+        model.position.copy(frame.pos)
+        model.quaternion.copy(frame.rotation)
+        model.rotateY(-p.yaw * settle)
+        model.rotateX(0.19 * smooth(0, 0.95, age))
+        model.rotateZ(Math.sin(age * 4) * 0.19)
+        let scale = KART_SCALE * smooth(FINISH_FLIGHT, 1, age)
+        const beyond = distance - this.runway
+        if (beyond > 0) {
+          // Keep the jets in front of the crossing strand. Move along the
+          // sightline and scale equally to preserve the projected flight.
+          const depth = point.subVectors(frame.pos, camera.position).dot(frame.forward)
+          if (depth > beyond) {
+            const pull = (beyond / depth) * (beyond / (beyond + 8))
+            model.position.lerp(camera.position, pull)
+            scale *= 1 - pull
+          }
+        }
+        model.scale.setScalar(scale)
+        model.userData.update(t, 1.3, 1, 0, true, settle)
+        view.slide = view.burst = 0
+        continue
+      }
       track.frame(p.d, p.x, 0, frame)
       // Pop into the slide, swing the tail out and bank the inside jet low.
       // This pose follows the original drift side even while countersteering.
@@ -230,8 +283,8 @@ export class World {
       view.burst = p.miniStage === 2 ? p.mini / DRIFT_TIME : 0
       const slide = view.slide
       const pop = p.drift < 11 ? Math.sin(Math.PI * p.drift / 11) : 0
-      const tumble = p.stun ? Math.max(0, 1 - (BLAST_STUN - p.stun) / 1.18) : 0
-      const height = jumpHeight(p) + 0.38 * pop + 1.86 * Math.sin(Math.PI * tumble)
+      const tumble = p.stun ? 1 - p.stun / p.stunDuration : 0
+      const height = jumpHeight(p) + 0.38 * pop
       point.copy(frame.pos).addScaledVector(frame.up, 1.27 + height + bob - 13 * drop * drop)
       model.position.copy(point).addScaledVector(frame.right, Math.sign(p.x) * drop * 3)
       model.quaternion.copy(frame.rotation)
@@ -247,20 +300,27 @@ export class World {
       model.rotateZ(-clamp(view.lean, -0.52, 0.52) + drop * 5 + (p.hit > 1 ? Math.cos(t * 25) * 0.19 : 0))
       model.rotateX(Math.sin(t * 2.7 + id) * 0.026 - drop - Math.sin(p.jump / jumpTime(p) * Math.PI * 2) * 0.21 + pop * 0.14)
       if (tumble) {
-        model.rotateY(-Math.PI * 4 * tumble ** 1.6)
-        model.rotateZ(Math.PI * 2 * tumble)
+        const spin = tumble * (1.45 - 0.45 * tumble)
+        model.rotateX(Math.PI * 2 * spin)
+        model.rotateZ(Math.PI * 4 * spin)
       }
       model.userData.update(t, p.v / 58, boostLevel(p), slide, view.stage === 2, view.burst)
       shadow.position.copy(frame.pos).addScaledVector(frame.up, 0.24)
-      shadow.scale.setScalar(KART_SCALE * (1 - 0.1 * height))
+      shadow.scale.setScalar(KART_SCALE * Math.max(0.24, 1 - 0.1 * height))
       shadow.quaternion.copy(frame.rotation)
       shadow.rotateY(-view.yaw - slide * 0.52)
       if (p.shield && !p.hit && Math.floor(t * 13) % 4 === 0) model.visible = view.rear = false
       if (!flying && p.id !== focus.id && p.d >= d - 1.8 && p.d < d + 70 && !p.fall) {
-        trail.copy(model.position).addScaledVector(frame.up, 2.05 * KART_SCALE).project(camera)
+        // On the grid, a tag above one kart covers the next kart in its lane.
+        const side = time < 0 ? Math.sign(p.x) : 0
+        trail.copy(model.position)
+        if (side) trail.addScaledVector(frame.right, side * 1.45)
+        else trail.addScaledVector(frame.up, 2.05 * KART_SCALE)
+        trail.project(camera)
         if (trail.z < 1 && trail.z > 0 && Math.abs(trail.x) < 1 && Math.abs(trail.y) < 0.9) {
           label.hidden = false
-          label.style.transform = 'translate(-50%,-100%) translate(' +
+          const anchor = side < 0 ? '-100%,-50%' : side > 0 ? '0,-50%' : '-50%,-100%'
+          label.style.transform = 'translate(' + anchor + ') translate(' +
             Math.round((1 + trail.x) * innerWidth / 2) + 'px,' + Math.round((1 - trail.y) * innerHeight / 2) + 'px)'
         }
       }

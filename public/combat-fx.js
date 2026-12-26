@@ -2,7 +2,7 @@ import * as T from 'three'
 import { glow } from './art.js'
 import { clamp, makeFrame } from './track.js'
 import { jumpHeight } from './race.js'
-import { TELE_DIVE, TELE_HOVER } from './items.js'
+import { MEGA_SCALE, TELE_DIVE, TELE_HOVER } from './items.js'
 
 // Draw the rim most brightly so the ship and the track stay visible
 // through the bubble. A full shield has a second layer of moving cells.
@@ -139,7 +139,7 @@ export class CombatFX {
     const lift = target ? jumpHeight(target) * 0.64 : 0
     const height = locked ? 1.25 + (3.77 + lift + 0.1 * Math.sin(t * 9)) * (1 - dive ** 0.78) : tele ? 6.4 : 1.54
     this.anchor(s.d, s.x, height)
-    const size = locked ? 0.61 + dive * 0.46 : 1
+    const size = locked ? 0.61 + dive * 0.46 : tele ? 1 : MEGA_SCALE
     const spin = t * 7
     part(this.light, tones[0], 0, 0, 0, 9 * size)
     if (locked) {

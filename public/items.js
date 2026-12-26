@@ -1,49 +1,59 @@
 import { rng } from './random.js'
 
 export const MEGA_TIME = 1
+export const MEGA_COST = 5
+// Scale both ends of the swept hitbox and the visible fireball together.
+// The shooter's 12 m safety radius is independent of the projectile.
+export const MEGA_SCALE = 0.8
+export const MEGA_HITBOX = {
+  reach: 2.1 * MEGA_SCALE, tail: 1.2 * MEGA_SCALE,
+  width: 3.75 * MEGA_SCALE, height: 2.25 * MEGA_SCALE,
+}
 export const BOX_START = 10
 export const BOX_RESPAWN = 2
 export const TELE_HOVER = 1.5
 export const TELE_WINDOW = 0.1
 export const TELE_DIVE = 0.3
-export const BLAST_STUN = 2.6
+export const TELE_STUN = 2.6
+export const MEGA_STUN = 1.82
 export const AUTO_TIME = 8
 export const GRAVITY_TIME = 8
 export const GRAVITY_FACTOR = 1.4
 export const SHOT_SPEEDS = { oxygen: 155, mega: 99.2, insulin: 148, tele: 210 }
 
-// Weights interpolate between the front and back of the active field.
-// Only drivers in the last third and at least five seconds adrift can
-// roll a leader strike or autopilot, even in a two-player race.
+// Each column totals 100 before filtering. The front defends, the pack
+// trades shots and the back gets fuel. Interpolate through the middle.
 export const rewards = {
-  single:  { name: 'Lipid', color: '#ffc964', front: 29, back: 1 },
-  triple:  { name: 'Triple lipid', color: '#ffac50', front: 12, back: 3 },
-  sugar:   { name: 'Sugar', color: '#a2f771', front: 24, back: 5 },
-  shield:  { name: 'Shield', color: '#5dffee', front: 24, back: 10 },
-  heme:    { name: 'Heme', color: '#ff746d', front: 11, back: 18 },
-  insulin: { name: 'Insulin', color: '#ff86d3', front: 0, back: 10 },
-  tank:    { name: 'Full tank', color: '#ffd656', front: 0, back: 16 },
-  iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, back: 13 },
-  gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, back: 8 },
-  tele:    { name: 'Telepathic shot', color: '#69bbff', front: 0, back: 12, comeback: true },
-  super:   { name: 'Super boost', color: '#ffeb92', front: 0, back: 12, comeback: true },
+  single:  { name: 'Lipid', color: '#ffc964', front: 28, middle: 6, back: 1 },
+  triple:  { name: 'Triple lipid', color: '#ffac50', front: 17, middle: 6, back: 1 },
+  sugar:   { name: 'Sugar', color: '#a2f771', front: 9, middle: 12, back: 15 },
+  shield:  { name: 'Shield', color: '#5dffee', front: 39, middle: 20, back: 5 },
+  heme:    { name: 'Heme', color: '#ff746d', front: 7, middle: 11, back: 4 },
+  insulin: { name: 'Insulin', color: '#ff86d3', front: 0, middle: 18, back: 3 },
+  tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 28 },
+  iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, middle: 8, back: 21 },
+  gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, middle: 9, back: 3 },
+  tele:    { name: 'Telepathic shot', color: '#69bbff', front: 0, middle: 0, back: 5, comeback: true },
+  super:   { name: 'Super boost', color: '#ffeb92', front: 0, middle: 0, back: 14, comeback: true },
 }
 
 export function rollReward(racers, p, random, tankFull = false) {
-  let ahead = 0, field = 0, gap = 0
+  let ahead = 0, gap = 0, target = false
   for (const q of racers) {
-    if (q.finish || q === p) continue
-    field++
-    if (q.d > p.d) ahead++
+    if (q === p) continue
+    if (q.finish || q.d > p.d) ahead++
+    if (!q.finish && q.d > p.d) target = true
     gap = Math.max(gap, q.d - p.d)
   }
-  const position = ahead / Math.max(1, field)
+  // A finisher still counts ahead of the last driver waiting for a tank.
+  const position = ahead / Math.max(1, racers.length - 1)
   const comeback = position >= 2 / 3 && gap >= 260
   let total = 0
   const pool = []
-  for (const [kind, { front, back, comeback: rare }] of Object.entries(rewards)) {
-    if ((rare && !comeback) || (kind === 'sugar' && tankFull)) continue
-    const weight = front + (back - front) * position
+  for (const [kind, { front, middle, back, comeback: rare }] of Object.entries(rewards)) {
+    if ((rare && !comeback) || (kind === 'sugar' && tankFull) || (kind === 'tele' && !target)) continue
+    const weight = position <= 0.5 ? front + (middle - front) * position * 2
+      : middle + (back - middle) * (position * 2 - 1)
     if (!weight) continue
     total += weight
     pool.push([kind, total])

@@ -266,12 +266,12 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
 .options:has(#soundOptions:not([hidden]) + #controlOptions:not([hidden])){grid-template-columns:1fr 1.18fr}
 .options:has(#controlOptions[hidden]) #soundOptions h3{display:none}
 .options>div{min-width:0}
-#widthTuning{display:flex;align-items:center;gap:.6em;margin-bottom:.9em}
-#widthTuning label{white-space:nowrap}
-#resetWidth{color:var(--gold)}
-#widthTuning input{flex:1;accent-color:var(--gold);margin:0;padding:0;cursor:pointer;height:1.55em;touch-action:none}
-#widthTuning input:disabled{cursor:default}
-#widthTuning output{min-width:2.6em;text-align:right;font-variant-numeric:tabular-nums;color:var(--aqua)}
+#trackTuning{display:grid;gap:.45em;margin-bottom:.85em}
+#trackTuning>div{display:grid;grid-template-columns:5.7em minmax(0,1fr) 2.8em auto;align-items:center;gap:.55em}
+#trackTuning label{white-space:nowrap}
+#trackTuning button{color:var(--gold)}
+#trackTuning input{width:100%;margin:0;padding:0;accent-color:var(--aqua);cursor:pointer;height:1.55em;touch-action:none}
+#trackTuning output{text-align:right;font-variant-numeric:tabular-nums;color:var(--aqua)}
 #drivingTuning{grid-column:1/-1}
 #tuningSliders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5%;margin-top:.55em}
 #tuningSliders label{display:grid;grid-template-columns:1fr auto;gap:.2em;color:var(--mist);text-align:left}
@@ -752,6 +752,9 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
 #countdown.pop{animation:launch .72s cubic-bezier(.08,.84,.12,1) both}
 #launchHint{position:absolute;left:50%;top:calc(38% + clamp(36px,5.4vw,103px));transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:.45em;white-space:nowrap;min-width:12em;padding:.27em 1.4em;background:linear-gradient(90deg,transparent,#081225eb 13%,#081225eb 87%,transparent);color:var(--gold);text-shadow:var(--shade);font-size:clamp(13px,1.48vw,25px)}
 #launchHint svg{width:1em;height:1em}
+#race.grid #launchHint{top:calc(var(--glass-top) + var(--glass-height) + 2.4vh)}
+#race.grid .tag:after{display:none}
+@media (max-aspect-ratio:1/1),(max-height:540px){#race.grid .tag{display:none}}
 #launchHint kbd{font-size:.77em}
 #launchGauge{display:none;position:absolute;left:7%;width:86%;top:100%;height:.5em;border:1px solid #ffe6ad;border-radius:1em;background:linear-gradient(to right,#dd7936,#ffd278 29%,#49e9bf 46%,#eefff9 50%,#49e9bf 54%,#ffd278 71%,#dd7936);box-shadow:0 0 0 2px var(--ink)}
 #launchGauge:before{content:'';position:absolute;left:50%;top:50%;width:20%;height:180%;border-inline:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 0 .4em #48fbfa}

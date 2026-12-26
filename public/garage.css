@@ -1,14 +1,21 @@
 /* Keep the upload action next to the stock lineup at every screen size. */
 #modelTitle{min-width:0;container-type:inline-size}
-.racerHead{display:flex;align-items:center;gap:4%;padding-right:10%;white-space:nowrap}
-#modelTitle small{font-size:clamp(10px,6.1cqw,17px);letter-spacing:.08em}
-#uploadRacer{
-  font:700 clamp(12px,7cqw,19px)/1.2 Barlow,sans-serif;gap:.36em;color:var(--aqua);
+.racerHead{display:flex;align-items:center;gap:3%;white-space:nowrap}
+#modelTitle small{font-size:clamp(10px,5.5cqw,17px);letter-spacing:.05em}
+.racerHead button{
+  font:700 clamp(11px,6cqw,19px)/1.2 Barlow,sans-serif;gap:.28em;color:var(--aqua);
   border:1px solid #65cfbf8c;background:linear-gradient(140deg,#19454c,#102637);
   padding:.25em .5em;border-radius:4px;box-shadow:inset 0 0 0 2px #09142255;position:relative;
 }
-#uploadRacer::after{content:'';position:absolute;inset:-5px 0}
-#uploadRacer.equipped{border-color:var(--gold);color:var(--gold)}
+.racerHead button::after{content:'';position:absolute;inset:-5px 0}
+.racerHead button.equipped{border-color:var(--gold);color:var(--gold)}
+.ratings{container-type:inline-size}
+.ratings #speedStat{color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ratings #kcatStat{font-size:clamp(10px,5.7cqw,16px);white-space:nowrap}
+@container (max-width:178px){
+  .ratings>div:first-child{flex-wrap:wrap}
+  .ratings #kcatStat:not(:empty){width:100%;order:1;text-align:right}
+}
 #modelBox{display:flex;align-items:center;height:1.07em}
 #model{
   max-width:94%;font-size:clamp(13px,calc(148cqw / var(--letters,4)),1em);
@@ -17,10 +24,13 @@
 .seat span{min-width:0;max-width:33%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @container (max-width:179px){
   #modelTitle .racerHead small{display:none}
-  #uploadRacer{padding:.24em .44em;gap:.28em}
+  .racerHead button{padding:.24em .4em}
 }
 @container (max-width:112px){
-  #uploadRacer{font-size:10px;padding:.3em}
+  .racerHead button{font-size:10px;padding:.3em}
+  #uploadRacer{font-size:0;padding:2px 4px}
+  #uploadRacer svg{font-size:13px}
+  #model{font-size:clamp(10px,calc(141cqw / var(--letters,4)),1em)}
 }
 #preview{position:relative}
 #bufferHelp{
@@ -45,7 +55,6 @@
 }
 @media (max-aspect-ratio:1/1) and (max-height:625px),(orientation:landscape) and (max-height:355px){
   #modelTitle{font-size:20px}
-  #uploadRacer{font-size:10px;padding:.22em .4em}
   #bufferHelp{font-size:11px;transform:translateY(-36%)}
 }
 

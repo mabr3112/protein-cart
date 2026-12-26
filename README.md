@@ -8,7 +8,7 @@ Race along a protein backbone alone or with up to seven friends on one local net
 
 ## Play solo
 
-Choose **Play**, pick a course and press **Start race**. Set **CPU racers** to zero for a time trial. Click the **CPU racers** label to inspect the seven [protein karts and their equipment](docs/circuits.md#cpu-racers). Drag a kart to rotate it. Flags show who is on the grid. You need a browser with WebGL 2 and a keyboard or touchscreen.
+Choose **Play**, pick a course and press **Start race**. Set **CPU racers** to zero for a time trial. Use the garage arrows to try six RADs and [16 more protein racers](docs/circuits.md#cpu-racers) with your current equipment. Open **Proteins** to inspect a kart and choose **Use setup** to take its jets and buffer too. Flags show the CPU lineup. You need a browser with WebGL 2 and a keyboard or touchscreen.
 
 The browser edition runs each race in its own tab. Once your browser has cached the site, you can reopen it offline while the cache lasts. Local structure files and library draws work offline. Looking up a PDB ID or drawing from RCSB requires internet access. Reloading ends a solo race. Use **My tracks → Download** to transfer saved tracks between editions.
 
@@ -38,7 +38,7 @@ To refresh an installation, close the game and run `Setup.cmd --overwrite` or `s
 
 ### Racing with friends
 
-- Enter your name in the **You** row and choose a protein with **Upload racer**, the arrows or the swatches. Drag the model to inspect the fold. Choose jets and click the flask to cycle buffers.
+- Enter your name in the **You** row. Pick a racer with **Proteins**, the arrows or the RAD swatches, or choose **Upload** for your own structure. Drag the model to inspect the fold. Choose jets and click the flask to cycle buffers.
 - The multiplayer lobby shows each player's racer and ready status above the chat. Type a message and press **Enter** or **Send**. The expand button next to **Send** gives the list and chat more space. Tap it again to bring back race setup. The room keeps up to 50 messages in memory until everyone leaves.
 - The host selects the course and CPU count. Choose **CPU level**, **Track level** and **Race speed** independently. Choose zero CPUs for a time trial or a race with friends. Human drivers get priority over CPUs at the eight-kart limit.
 - Choose **Single Race**, **Grand Prix** or **Random Cup** above the course. The gold highlight shows the active format. **Single Race** keeps just the first course in the current order.
@@ -46,7 +46,7 @@ To refresh an installation, close the game and run `Setup.cmd --overwrite` or `s
 - Guests press **Ready**. The host presses **Start race**. Each heat opens with a 5.5-second flyover. The protein ribbon unfolds into the course, then the camera settles behind your kart for **3, 2, 1**. Your device’s reduced-motion setting replaces the orbit with a steady view and a fade to the grid.
 - Join mid-race with **Watch**. Tap **Next kart** or use your steering or jump keys to switch views. A free seat is reserved for you when the series returns to the lobby. With eight human racers, spectators can still watch and return to the title when the lobby reopens.
 - Reloading the same tab recovers a seat for eight seconds. If the host leaves, the next player takes over.
-- The classics have a four-minute limit and a 35-second cutoff after the first finish. Longer courses extend those limits. At the end of the series, the host can return everyone to the lobby or wait 20 seconds for the automatic return.
+- The clock stops at the checkered line. Watch your kart [boost through the arch](theme_preview/gameplay/finish.mp4) before following the next driver. The classics have a four-minute limit and a 35-second cutoff after the first finish. Longer courses extend those limits. At the end of the series, the host can return everyone to the lobby or wait 20 seconds for the automatic return.
 
 ![Multiplayer lobby with the racers, ready status, chat and race setup](docs/lobby.jpg)
 
@@ -78,9 +78,11 @@ Only the host contacts RCSB. To keep downloads small, the [Search API](https://s
 
 The host chooses the first course and presses **+ Add race** underneath it for each additional sprint. Select **Tracks** or **PDB ID or file**, choose the theme and press **Add to series**. Use ↑ and ↓ to change the order. The list scrolls and accepts repeat courses, including the same structure in different environments. Editing the list clears guest readiness.
 
-**Start series** locks the grid through the last heat. Custom series and preset cups use the same scoring and awards.
+**Start series** keeps the same racers and equipment through the last heat. Custom series and preset cups use the same scoring and awards.
 
 ### Standings and the crown
+
+The grid has two staggered lanes. The first kart starts front left and the second starts half a row back on the right. Each later race reverses the previous heat's finish order, including CPU racers. The winner starts last. Drivers who didn't finish start ahead of the finishers, with the least distance covered first.
 
 The winner earns one point per kart in that heat. Each following finisher gets one fewer point. A DNF earns zero. The [scoreboard](theme_preview/standings.jpg) shows each driver's latest finish, points earned, total, gap to the leader and places gained or lost. The latest race breaks points ties. The host can press **Next race** or wait 12 seconds.
 
@@ -93,7 +95,7 @@ The last track hosts a [crowning ceremony](theme_preview/ceremony.mp4) for the t
 | W or ↑ | Accelerate |
 | S or ↓ | Brake |
 | A / D or ← / → | Tap to adjust your line or hold to turn. Release to keep your new heading. |
-| 1 | Tap to fire O₂. Hold for 1 s and release to fire a mega shot using three rounds. |
+| 1 | Tap to fire one O₂. Hold for 1 s and release to fire a mega shot using five O₂. |
 | 2 | Use the first queued item. With an empty queue, drop a collected lipid. |
 | Shift | Tap halfway through **2** for the strongest free rocket start. After **GO**, tap to spend one boost unit, even without throttle. |
 | Alt | Hold while turning to drift. Release on gold for stage I or on pink for stage II. |
@@ -109,9 +111,11 @@ Open the speaker on the title or lobby screen, or press **Esc** in a race. **Sou
 
 All six sound sliders start at 80%. Open the **Settings** gear beside the speaker for **Key bindings**, **Show start boost helper**, **Item reel size** and **How to play**. Click a binding and press the desired key. **Esc** cancels an edit. **Backspace** clears an alternate. Assigning a key already in use swaps the bindings. Turning off the start helper hides the guide and touch highlight without changing the launch timing. These preferences stay in your browser.
 
-![Lobby settings with track width and key bindings](docs/settings.jpg)
+**Power-ups** controls the sound of opening an item box. **Shots & impacts** controls shots, hits and incoming alarms. A mega-shot warning speeds up as the shot closes in and stops when the kart escapes. Listen for the dive after a tele-shot locks on. The shooter and the target hear the impact only if it lands.
 
-![Starting grid on the lysozyme track](docs/grid.jpg)
+![Lobby settings with key bindings, start helper and item reel size](docs/settings.jpg)
+
+![The two staggered lanes on Lysozyme Sprint, seen from the back of the grid](docs/grid.jpg)
 
 For a **rocket start**, hold the accelerator and tap Boost as the marker passes between the two white lines during **2**. On a phone, tap the lightning bolt. Your first tap during the countdown sets the acceleration for the first second of the race and costs no charge. Tap with **1.4–1.6 seconds left**, including either edge, to add the same stage II burst you earn on a long drift. The strongest start is at 1.5 seconds. Skip the tap for a normal start. Boost taps during the flyover are ignored.
 
@@ -127,11 +131,13 @@ The mirror at the top shows the track behind you. The name, color and distance i
 
 **Jumping.** A jump normally reaches 3.9 m in about 0.36 seconds and lands after about 0.72 seconds, even on a tunnel ceiling. Press Jump again in the last 0.15 seconds to launch as soon as you touch down. Holding it gives just one jump. Stay low for O₂, sugar and ATP. A jump over a purple slick always reaches the shield badge, even at the top of the arc.
 
-On **blind bends**, gold guardrails catch the kart on either side. You can slide along a rail at speed, even after a bump. The rails stop before helix entrances and stay clear of exits. Steer back toward the track before the rail ends. Lamps and signs are scenery.
+On **blind bends**, gold guardrails catch the kart on either side. You can slide along a rail at speed, even after a bump. Helix entrances and the unfolding exit stay open. Aim for the turquoise lines. Once you reach the flat ribbon, rails protect both sides for three residues or until the next helix approach. Lamps and signs are scenery.
 
 On **open edges**, your kart's center can skim up to 1.2 m beyond the curb. Farther out, you have 0.32 seconds to steer back. If you're already moving back toward the road, you get another 0.12 seconds to finish the recovery. Crossing 3 m beyond the edge while grounded triggers a fall immediately. A fall sets you back 32 m.
 
-**Steering.** To change lanes, tap toward the lane, then tap the other way to straighten up. If the two keys overlap, the most recent press wins. The wheel takes a moment to reverse, so start your correction a little early. Both normal and drift steering turn 20% more slowly. Steer through bends even on the sides of a cylinder. Boosts soften steering per metre, even when you stack a pad, a drift and Shift.
+**Steering.** To change lanes, tap toward the lane, then tap the other way to straighten up. If the two keys overlap, the most recent press wins. The wheel takes a moment to reverse, so start your correction a little early. Steer through bends even on the sides of a cylinder. Boosts soften steering per metre, even when you stack a pad, a drift and Shift.
+
+**[Windschatten](theme_preview/gameplay/windschatten.jpg).** Follow the same moving racer for three seconds. Stay within 36 m behind them and 3 m to either side. A blue meter fills as you follow. When it turns gold you get 30% more acceleration and 10% more top speed, without spending boost. Pull out to pass and the bonus lasts another 1.5 seconds. Falling or tumbling cancels it.
 
 **Incoming oxygen.** Line up before firing. Regular shots acquire rivals within 4.5 m to either side and can steer sideways at up to 6.75 m/s. Only the driver in the line of fire hears the warning. Beeps start up to 0.82 seconds before impact and rise in pitch and speed. Jump as they speed up. A close-range shot gives less warning. Adjust the alert with **Shots & impacts**.
 
@@ -150,10 +156,10 @@ Every five seconds, racers still on the road get a speed adjustment based on the
 
 ### Race your own protein
 
-1. In the lobby, click **Upload racer** above the protein name. Open a local PDB, ENT, CIF or mmCIF file, or enter an ID such as `1AVD` and press **Fetch PDB**. Any driver can look up a structure at RCSB. Both options accept up to 64 MiB.
+1. In the lobby, click **Upload** above the protein name. Open a local PDB, ENT, CIF or mmCIF file, or enter an ID such as `1AVD` and press **Fetch PDB**. Any driver can look up a structure at RCSB. Both options accept up to 64 MiB.
 2. Choose one chain or keep all of them. Drag the protein left, right, up or down to rotate it between the jets. You can also focus the preview and use the arrow keys. **Roll** turns the fold in 15° steps. **Reset** restores the starting angle. Toggle **Inspect kart** to turn the whole kart without changing the fit.
 3. Pick **Structure** to color helices, sheets, loops and the translucent shell separately. **Solid** uses one color for the entire protein. **Spectrum** runs from blue at the N terminus to red at the C terminus of each chain. Gaps leave the gradient intact. Rotation and colors have no effect on driving.
-4. Give your racer a label and press **Use racer**. Closing the preview discards edits. You can change jets and buffers between heats. An arrow or a swatch in the garage returns you to a stock model. Reopen **Upload racer** to edit or reuse your last fold in the same tab while you stay in the room.
+4. Give your racer a label and press **Use racer**. Closing the preview discards edits. You can change jets and buffers in the lobby. An arrow or a swatch in the garage returns you to a stock model. Reopen **Upload** to edit or reuse your last fold in the same tab while you stay in the room.
 
 ![1AVD with the Pulse Trio jets in the racer preview](docs/custom-racer.jpg)
 
@@ -165,11 +171,13 @@ Local files stay on your device. **Fetch PDB** sends the ID to RCSB. In solo pla
 
 **Size.** A 200-residue racer has 100% mass. A 50-residue protein accelerates about 9% faster than a 500-residue one. In an ordinary side bump the lighter one gets about 1.6 times the sideways kick. The larger one keeps about 4.5 percentage points more speed after an oxygen or proline hit. Going beyond 500 residues gives at most another 3.3% mass. Every racer has the same collision width.
 
-**Shape.** More sheet among the structured residues means tighter turns and slightly less top speed. From all helix to all sheet, the full difference is 5% in speed and 12% in steering rate. A fold with only loops gets the midpoint. Uploads start with the same base values regardless of the previous stock choice. The preview and garage show top speed in residues per second (res/s) using your current jets and the average spacing between residues on the selected track.
+**Shape.** More sheet among the structured residues means tighter turns, faster boost regeneration and slightly less top speed. From all helix to all sheet, the full difference is 5% in speed and 12% in steering rate. A fold with only loops gets the midpoint. Uploads start with the same base values regardless of the previous stock choice. The preview and garage show top speed in residues per second (res/s) using your current jets and the average spacing between residues on the selected track.
 
 ### Jets and buffers
 
-Use the arrows or tap the jet and flask symbols to cycle equipment. **Speed**, **Accel** and **Handling** include both your protein and jets. **Jet speed** shows the engine contribution alone. Try the wide green Vortex Ring turbines for a faster start with a heavy protein, or the three narrow Pulse Trio nozzles on each side to gain straight-line speed with a sheet-rich fold.
+The [RAD garage](theme_preview/gameplay/rad-speed.jpg) shows top speed in **res/s** alongside kcat and KM. It uses your jets, the race speed setting, host speed tuning and the track's mean residue spacing. Boosts and catch-up bonuses apply during the race.
+
+Use the arrows or tap the jet and flask symbols to cycle equipment. **Jet speed** shows the engine contribution alone. Try the wide green Vortex Ring turbines for a faster start with a heavy protein, or the three narrow Pulse Trio nozzles on each side to gain straight-line speed with a sheet-rich fold.
 
 Each jet has its own boost sound. [Try the jets with the race HUD](theme_preview/overdrive/selected/index.html) or [listen to all five](theme_preview/rocket-boosts.mp3) in table order, three seconds each. Adjust **Rocket boost** in the sound menu to change their volume independently of the engines.
 
@@ -181,7 +189,7 @@ Each jet has its own boost sound. [Try the jets with the race HUD](theme_preview
 | Vortex Ring | 97% | 108% | 106% | Maglev |
 | Pulse Trio | 103% | 93% | 100% | Bit Rocket |
 
-The bar to the right of your speed starts with one boost. Each press spends a whole cell. Tap again to extend the burst. Holding the key only spends the first cell. All tanks refill from empty in 40 seconds. A sugar restores one whole cell. The flask appears in the garage and its color carries over to the afterburner.
+The bar to the right of your speed starts with one boost. Each press spends a whole cell. Tap again to extend the burst. Holding the key only spends the first cell. The garage shows your full refill time. Every buffer takes 40 seconds on an all-helix racer, 30.8 seconds at an even split and 25 seconds on an all-sheet racer. Each extra 10 percentage points of sheet among the helices and sheets adds 6% of the base refill rate. A sugar restores one whole cell. The flask appears in the garage and its color carries over to the afterburner.
 
 | Buffer | Boost cells | Strength | Duration | Flame |
 | --- | ---: | ---: | ---: | --- |
@@ -194,33 +202,36 @@ The bar to the right of your speed starts with one boost. Each press spends a wh
 
 Hover over either flask or focus it with Tab for the buffer’s useful pH range and a racing tip. The ranges come from the [Merck Biological Buffers Selection Guide](https://www.merckmillipore.com/deepweb/assets/sigmaaldrich/marketing/global/documents/406/052/biological-buffers-selection-guide-ps3138en-mk.pdf) and the [Buffer Reference Center](https://b2b.sigmaaldrich.com/US/en/technical-documents/protocol/protein-biology/protein-concentration-and-buffer-exchange/buffer-reference-center). The boost effects are fictional.
 
-### Race speed and track width
+### Race speed and developer settings
 
 The host sets **Race speed** for everyone, including CPUs, across the whole series. **Medium** keeps the original pace. **Slow** runs at 70% of that speed and **Fast** at 130%. Acceleration, braking and boost thrust scale with the setting. Steering response, jump time, projectile speeds and item timers stay the same.
 
-In the solo or LAN lobby, open the **Settings** gear and adjust **Track width** from 75% to 125% in 1% steps. Only the host can change it. Release the slider to update the whole room. **Reset** returns to 100%. The slider scales the road, helix radii and pad widths together while preserving the protein path and length.
+Only the host running the development game with `npm start` can adjust the track in the lobby’s **Settings** menu. The browser game and regular downloads use the level presets. Release a slider to update the whole room.
 
-When running from source with `npm start`, the host can pause with **Esc** and use **Developer tuning**. Higher **Inertia** slows the steering response and lets the kart slide longer. **Speed** multiplies the lobby speed setting. **Handling** changes how fast the kart turns. Each slider runs from 25% to 200% and affects every kart on resume. The values carry over to later heats until you choose **Reset all** or everyone leaves the room.
+- **Track width** scales the road, helix radii and pad widths together from 75% to 125%. **Reset** restores 100%, which matches the old 130% width on every level.
+- **Track bend** adjusts how much a loop banks to turn a climb or dip into a corner, from 0% to 150%. The protein backbone stays fixed. **Reset** and changing levels both restore the selected level’s bend.
+
+The development host can also pause with **Esc** and use **Developer tuning**. Higher **Inertia** slows the steering response and lets the kart slide longer. **Speed** multiplies the lobby speed setting. **Handling** changes how fast the kart turns. Each slider runs from 25% to 200% and affects every kart on resume. The values carry over to later heats. **Reset all** or an empty room restores **100% on all three sliders**. The new inertia default matches the former 130% setting. Normal and drift steering are 10% gentler at the same handling setting.
 
 ### Track level
 
-The host sets one level for the whole series. It also applies to single races and imported courses. All three levels use the same banking through loops. The default road and helix radii are 10% wider, and the kart and its collision hull are 15% smaller. The table compares each level with Easy. Helix radii are the same across levels.
+The host sets one level for the whole series. It also applies to single races and imported courses. Hard keeps the full loop bend. Medium and Easy soften it in ten percentage point steps. The table compares road widths with Easy. Helix radii are the same across levels. Karts and their collision hulls are 15% smaller than in version 1.2.0.
 
-| Level | Loop and sheet width | Proline clearance | Helix exit |
-| --- | ---: | ---: | --- |
-| Easy | 100% | 1.85 m | The whole cylinder opens into the road. |
-| Medium | 95% | 2.20 m | Aim between the amber guides. |
-| Hard | 95% | 2.55 m | Aim between the amber guides. |
+| Level | Loop bend | Loop and sheet width | Proline clearance | Helix exit |
+| --- | ---: | ---: | ---: | --- |
+| Easy | 80% | 100% | 1.85 m | The whole cylinder opens into the road. |
+| Medium | 90% | 95% | 2.20 m | Aim between the amber guides. |
+| Hard | 100% | 95% | 2.55 m | Aim between the amber guides. |
 
 On Medium and Hard, aim for the turquoise lane. The amber guides spread from the road-facing half to the curbs as the cylinder opens. If you enter the red side, steer back while there’s still pavement under the kart. A fall starts only after you go past the actual edge and exhaust the usual recovery margin. You can jump across a gap if you land back on the road.
 
 | Section | Driving tip |
 | --- | --- |
-| Loop | The ribbon is 19.07 m wide on Easy. Floating gold arrows show the next turn over a crest. Downward arrows mean a straight drop. |
-| Gold β-sheet | The road opens to 34.30 m on Easy and flares near the arrowhead. Choose a pickup lane or pass a rival. |
+| Loop | The ribbon is 24.79 m wide on Easy. Floating gold arrows show the next turn over a crest. Downward arrows mean a straight drop. |
+| Gold β-sheet | The road opens to 44.59 m on Easy and flares near the arrowhead. Choose a pickup lane or pass a rival. |
 | Red α-helix | Choose reachable pads on the outer cylinder or inside wall. The exit sign points toward the outgoing road even when it is hidden. In the last 120 m, follow the turquoise arrows and straighten up between the lines. A double stripe marks where the cylinder starts to open. |
 
-Both kinds of helix limit steering to about 26.6° from the track axis. Even on full lock, you travel at least two metres forward for each metre you steer around the cylinder. Gold pads boost you in the direction you're facing and preserve your slide. Line up the exit before you take the last pad. Shift still works on top of a pad.
+Both kinds of helix limit steering to about 26.6° from the track axis. Even on full lock, you travel at least two metres forward for each metre you steer around the cylinder. Gold pads preserve your heading and slide. At Medium race speed, every jet gets the same 10 m/s kick and 20 m/s extra top speed for 0.85 s. Chaining pads refreshes the timer. Pads and ATP share one pickup boost. Line up the exit before you take the last pad. Shift still works on top of a pad.
 
 ![Following the turquoise guide lines toward the helix exit](docs/tunnel.jpg)
 
@@ -230,8 +241,8 @@ Both kinds of helix limit steering to about 26.6° from the track axis. Even on 
 | Gold β-D-glucose | Each threonine offers one sugar that refills one boost unit. |
 | Green ATP molecule | Appears in gaps between residues and gives an immediate 1.65 s burst. |
 | Floating lipid | Isoleucine gives a lipid with a purple head and two gold tails. Carry up to three in reserve. When the item queue is empty, press **2** to drop one. Allow 0.8 s between drops. Each slick catches the first rival to drive over it or disappears after 10 seconds. Your own drops are harmless to you. |
-| Purple lipid slick | All slicks take 10% of your speed and make you slide for 1.4 s. Jump through the badge over a permanent valine or leucine slick for a one-hit shield lasting 5 s. A stronger shield stays in place. |
-| Yellow [sulfur burst](theme_preview/drift/sulfur.jpg) | On an outer helix, cysteine spills [yellow sulfur from one ring segment](theme_preview/gameplay/sulfur.png) across a quarter of the cylinder. Elsewhere, avoid a twisting column up to 35% of the road width. Even in midair, contact costs 10% speed, makes you slip for 1.4 s and blurs the road for 5 s. A shield blocks all three effects. |
+| Purple lipid slick | Shields neither stop slicks nor lose a charge to them. All slicks take 10% of your speed and make you slide for 1.4 s. Jump through the badge over a permanent valine or leucine slick for a one-hit shield lasting 5 s. A stronger shield stays in place. |
+| Yellow [sulfur burst](theme_preview/drift/sulfur.jpg) | On an outer helix, cysteine spills [yellow sulfur from one ring segment](theme_preview/gameplay/sulfur.png) across a quarter of the cylinder. Elsewhere, avoid a twisting column up to 35% of the road width. Even in midair, contact costs 10% speed, makes you slip for 1.4 s and blurs the road for 5 s. A shield blocks all three effects and shatters, even with charges left. |
 | Gold Cα chevrons | Boost along your chosen line for 0.85 s. |
 | Proline | Jump the striped barrier. An unshielded hit costs a standard kart 66% of its speed on every level, up from 44%. The wall spans the whole road, even inside a helix. Follow the gold section over a Cα pad to earn its boost in midair. |
 | Glycine | Mint diamond tiles mark a short, shifting bottleneck on a loop or β-sheet. Helices keep their radius. |
@@ -242,15 +253,15 @@ The game uses the wwPDB Chemical Component Dictionary models for [β-D-glucopyra
 
 The first ten seconds are clear of item boxes. After that, look for four floating brass cases about every ten seconds at Medium cruising speed. Jump for the rows above proline walls. Gaps without a suitable proline get a row on another residue, clear of glycine. You can collect one case per row. Each case returns after two seconds.
 
-The reel shows your reward. In **Settings** or the **Esc** menu, choose **Item reel size** to switch between 150% (default) and 200%. The [bottom strip](theme_preview/overdrive/selected/dashboard.jpg) shows oxygen and lipids on the left, speed in the middle and boost on the right. Your active and queued items sit just above the boost bar.
+The [item reel](theme_preview/overdrive/selected/reel-150.jpg) spins halfway down the right side, above the **Next** slot. In **Settings** or the **Esc** menu, choose **Item reel size** to switch between 150% (default) and 200%. The [bottom strip](theme_preview/overdrive/selected/dashboard.jpg) shows oxygen and lipids on the left, speed in the middle and boost on the right. Your active and queued items sit just above the boost bar.
 
 **Sugar, full tanks, shields, heme, IPTG and super boost apply immediately** and leave both inventory slots alone. Press **2** to use the oldest carried item. A third carried item replaces the oldest.
 
 | Item | How to use it |
 | --- | --- |
-| Heme | Instantly loads three O₂, even above seven. With at least three rounds, hold **1** for 1 s and release to fire a mega shot. The wide fireball homes in at 99.2 m/s. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
+| Heme | Instantly loads three O₂, even above seven. With at least five rounds, hold **1** for 1 s and release to fire a mega shot. The fireball homes in at 99.2 m/s. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
 | Telepathic shot | Flies over the field and hovers above first place for 1.5 s. Start a fresh boost in the first 0.1 s of the dive to dodge it. A held key, a jump and a shield cannot stop it. |
-| Shield | Blocks three hits or lasts 10 s. Both this shield and the one-hit badge protect against regular shots, mega shots, insulin darts, sulfur and lipid slicks. |
+| Shield | Blocks up to three hits for 10 s. Both shields stop regular shots, mega shots and insulin darts. A sulfur burst consumes the whole shield. Lipids still make you slip. |
 | IPTG | Use Boost freely for 20 s. Hold the button for continuous thrust. |
 | Sugar | Immediately restores one cell up to your normal capacity. A full tank takes sugar out of the draw. |
 | Full tank | Immediately adds a whole tank to your current charge. Blue cells show the surplus. Only this item can overfill the tank. |
@@ -260,9 +271,9 @@ The reel shows your reward. In **Settings** or the **Esc** menu, choose **Item r
 | Super boost | Autopilot immediately takes over for 8 s, accelerates and guides you through bends and over hurdles. |
 | [Centrifuge](theme_preview/gameplay/centrifuge.png) | Press **2** to raise gravity by 40% for every rival for 8 s. Only affected drivers see the violet edges and timer. Their jumps are lower and shorter, so jump closer to a hurdle. |
 
-Both heavy shots stop a kart for 2.6 seconds. You accelerate again from zero. The charge bar stays beside your ammo. Watch the [gameplay preview with sound effects](theme_preview/width/gameplay.mp4) or see the [desktop](theme_preview/width/desktop.jpg), [phone](theme_preview/width/phone.jpg) and [landscape phone](theme_preview/width/landscape.jpg) layouts.
+A [mega shot sends a kart tumbling](theme_preview/gameplay/mega-tumble.mp4) for 1.82 seconds. A telepathic shot lasts 2.6 seconds. Hold the throttle to drive away the instant you land. The charge bar appears beside your ammo when you have five O₂. Watch the [gameplay preview with sound effects](theme_preview/width/gameplay.mp4) or see the [desktop](theme_preview/width/desktop.jpg), [phone](theme_preview/width/phone.jpg) and [landscape phone](theme_preview/width/landscape.jpg) layouts.
 
-The host rolls each reward using the current standings. First place can draw sugar, a shield, Heme or either lipid load. The odds of stronger items increase toward the back. Only drivers in the last third of the active field and at least 260 m behind the leader can draw the telepathic shot or super boost.
+Item boxes use your position when you open them. The leader usually gets shields or lipids. At the midpoint, the base odds are 30% speed (12% sugar, 10% full tank, 8% IPTG), 32% defense (20% shield, 6% lipid, 6% triple lipid) and 38% combat (11% heme, 18% insulin, 9% centrifuge). A full tank removes sugar from the draw and the remaining weights scale to 100%. Drivers at the back get more sugar, full tanks, IPTG and super boosts. Odds change gradually between positions. Finishers still count ahead of you. Super boosts and telepathic shots require a spot in the last third and a gap of at least 260 m to the leader. A telepathic shot also needs an opponent still racing ahead.
 
 ## The proteins
 
@@ -317,7 +328,7 @@ Open [theme_preview/index.html](theme_preview/index.html) locally to compare the
 
 Select **Race reel** to [watch one sprint across all 14 themes](theme_preview/race-reel.mp4). The edited preview changes scenery on the beat. In a race your theme stays with you to the finish. **Garage** opens the [desktop](theme_preview/garage.jpg) and [phone](theme_preview/garage-phone.jpg) equipment previews. **Grand Prix** opens the Helix Cup film, all four cup menus, seven CPU kart previews and the scoreboards.
 
-[Boost & HUD](theme_preview/overdrive/selected/index.html) plays the same overtake with either reel size and any of the five jets. [Race effects](theme_preview/overdrive/effects/index.html) compares 21 new sounds with the seven current cues. Star favorites and use **My picks** to replay or copy them. Both pages work offline.
+[Boost & HUD](theme_preview/overdrive/selected/index.html) plays the same overtake with either reel size and any of the five jets. In [Race effects](theme_preview/overdrive/effects/index.html), **In game · 7** plays the seven selected sounds. Compare the three takes for each cue with the original. Star favorites and use **My picks** to replay or copy them. Both pages work offline.
 
 The [theme guide and fourteen art briefs](docs/themes/README.md) include [Polysome Passage](docs/themes/13-polysome-passage.md), where ribosomes translate a shared messenger RNA, and [Shadow of M87](docs/themes/14-shadow-of-m87.md), inspired by the Event Horizon Telescope image. Both appear in the Prism Cup. The [review notes](docs/themes/review.md) document the original gallery.
 
@@ -345,7 +356,7 @@ npm start
 Open [the local game](http://127.0.0.1:8080). Stop it with Ctrl+C. Use `PORT=8081 npm start` to change the port or `npm start -- --local` to restrict access to this computer. The setup launcher runs a separate snapshot. [Release instructions](docs/release.md) cover the standalone packages and GitHub Pages.
 
 - `npm test` exercises the physics, molecular assets, theme registry, portable track files, lobby, server and real WebSocket connections.
-- `npm run test:hud` checks the dashboard, inventory, both reel sizes and the actual audio of all five rockets through ignition, sustained boost and release in Chrome.
+- `npm run test:hud` checks the dashboard, inventory, rear-view mirror and both reel positions and sizes in Chrome. It renders all seven race effects and tests the five jets through ignition, sustained boost and release.
 - `npm run test:racers` tests private previews, local files, PDB lookup with a fixture, rotation, colors, chain selection, equipment, flask tips and two-player racing through the podium on desktop and touch screens.
 - `node test/racer-balance.js` races eight sizes on all 34 courses. Each size takes every grid slot once per course, with the same mix of AI drivers, jets, buffers and secondary structures.
 - `npm run test:browser` runs two independent Chrome clients and a spectator with a temporary local server. It exercises the garage meters, simultaneous boost and drift controls, the start helper, shared item rows, charged shots, shield hits, targeted warnings, helix exit cues, touch input, the QR invite, pickups, jumping, the mirror, course import, local saves, file transfer, deletion, reconnection, results, rematches and host transfer. Set `CHROME_PATH` to select a custom Chrome executable.

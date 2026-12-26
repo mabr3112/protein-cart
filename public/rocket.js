@@ -23,9 +23,3 @@ export function prepareRocket(buffer) {
   }
   return { buffer, loopStart: start / rate, loopEnd: end / rate }
 }
-
-export async function loadRocket(ctx, file) {
-  const response = await fetch(new URL('./assets/rockets/' + file + '.mp3', import.meta.url))
-  if (!response.ok) throw new Error(file + ' returned HTTP ' + response.status)
-  return prepareRocket(await ctx.decodeAudioData(await response.arrayBuffer()))
-}

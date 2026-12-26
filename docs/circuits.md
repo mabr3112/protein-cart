@@ -125,7 +125,9 @@ PCNA Climb follows a [monomeric yeast PCNA variant](https://www.rcsb.org/structu
 
 ## CPU racers
 
-Open **CPU racers** in the lobby. Flags mark the karts on the starting grid. Select a racer and drag its model to rotate it. The game fills free seats from the top of this list and retains the same drivers and parts between heats. You keep your own garage selection.
+Open [**Proteins**](../theme_preview/gameplay/protein-racers.jpg) or **CPU racers** in the lobby. Select a racer and drag the model to rotate it. Choose **Use setup** to equip the displayed kart, jets and buffer. To try the same protein with your current equipment, use the garage arrows.
+
+Flags mark the next CPU lineup. The host fills up to seven free seats, skipping proteins chosen by human players. The lineup rotates between events and stays together throughout a cup.
 
 | Kart preview | PDB · chains | Cα | Jets | Boost buffer | Driving profile |
 | --- | --- | ---: | --- | --- | --- |
@@ -136,6 +138,15 @@ Open **CPU racers** in the lobby. Flags mark the karts on the starting grid. Sel
 | [Calmodulin](../theme_preview/calmodulin.jpg) | [1CLL · A](https://www.rcsb.org/structure/1CLL) | 144 | Plasma Twin | Phosphate | RAD35 |
 | [Lysozyme](../theme_preview/lysozyme.jpg) | [2VB1 · A](https://www.rcsb.org/structure/2VB1) | 129 | Ion Comet | TRIS | RAD32 |
 | [Myoglobin](../theme_preview/myoglobin.jpg) | [1MBN · A](https://www.rcsb.org/structure/1MBN) | 153 | Ion Comet | HEPES | RAD29 |
+| Antifreeze | [1EZG · A](https://www.rcsb.org/structure/1EZG) | 82 | Vortex Ring | Phosphate | RAD26 |
+| Sliding clamp | [2POL · A + B](https://www.rcsb.org/structure/2POL) | 732 | Pulse Trio | HEPES | RAD35 |
+| Aquaporin | [1J4N · A](https://www.rcsb.org/structure/1J4N) | 249 | Solar Flare | MOPS | RAD32 |
+| Crystallin | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | 173 | Pulse Trio | TRIS | RAD29 |
+| Avidin | [1AVD · A](https://www.rcsb.org/structure/1AVD) | 123 | Vortex Ring | MOPS | RAD30 |
+| Transducin | [1TBG · A + E](https://www.rcsb.org/structure/1TBG) | 408 | Pulse Trio | Phosphate | RAD34 |
+| Ferritin | [1FHA · A](https://www.rcsb.org/structure/1FHA) | 172 | Plasma Twin | TRIS | RAD35 |
+| Rhodopsin | [1U19 · A](https://www.rcsb.org/structure/1U19) | 348 | Vortex Ring | HEPES | RAD30 |
+| Amylase | [1SMD · A](https://www.rcsb.org/structure/1SMD) | 495 | Ion Comet | MOPS | RAD29 |
 
 Each CPU racer has a ribbon trace and a smoothed heavy-atom envelope from its own structure. The two jets clip directly to the fold. Hemoglobin has four separate chains and four hemes. Insulin has two chains and three highlighted disulfide bridges. Calmodulin carries four calcium ions. GFP highlights the chromophore region and myoglobin carries a single heme. Each CPU borrows the base speed and acceleration of the listed kart. Its own [size and helix-to-sheet ratio](../README.md#race-your-own-protein) then affect the ride. The profiles make no kinetic claims about these proteins.
 
@@ -147,7 +158,7 @@ The game ships with these assets and runs offline. To regenerate them, use the [
 src=$(mktemp -d)
 for id in 2A4V 3NTK 3FIQ 1EQ6 2CAR 2BJI 9JWR 1XM8 4PYH 1I7P 1Z4R 1MR3 3T7F 3GPN 5P21 1B9K \
           1MBN 1IES 1QU7 1C1G 1BEB 1J4N 1HK0 9PAP 8TIM 1BXW 1GFL 2CBA 2POR 1TBG 1PLU 1FNF \
-          2HHB 4INS 1UBQ 1CLL 2VB1
+          2HHB 4INS 1UBQ 1CLL 2VB1 1EZG 2POL 1AVD 1FHA 1U19 1SMD
 do
   curl -fL "https://files.rcsb.org/download/$id.cif" -o "$src/$id.cif" || break
 done

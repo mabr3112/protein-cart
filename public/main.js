@@ -6,7 +6,7 @@ import { Track, clamp } from './track.js'
 import { Overview } from './overview.js'
 import { CourseImporter } from './import-course.js'
 import { RacerImporter } from './import-racer.js'
-import { racerModel } from './rivals.js'
+import { racerModel, rivals } from './rivals.js'
 import { courseTheme } from './themes.js'
 import { checkedCourse } from './course.js'
 import { Menu } from './scenery.js'
@@ -238,7 +238,16 @@ function connect() {
     if (page !== 'title') toast('Connection lost. Rejoining…', 0)
     setTimeout(connect, 950)
   }
-  socket.onmessage = ({ data }) => receive(JSON.parse(data))
+  socket.onmessage = ({ data }) => {
+    // On a tab reload the first reply confirms that the room has handled
+    // our seat key. It is now safe to wait for a busy graphics driver.
+    if (!renderer && !startGame()) {
+      socket.onmessage = socket.onclose = null
+      socket.close()
+      return
+    }
+    receive(JSON.parse(data))
+  }
 }
 
 function receive(msg) {
@@ -326,8 +335,8 @@ function updateRoom() {
 
   // Hold just the current preview and one WebGL world, even in a long series.
   if (fold?.track.course !== course || fold.track.trackDifficulty !== room.trackDifficulty ||
-      fold.track.trackWidth !== room.trackWidth) {
-    fold = new Overview(new Track(room.course, course, room.trackDifficulty, room.trackWidth))
+      fold.track.trackWidth !== room.trackWidth || fold.track.trackBend !== room.trackBend) {
+    fold = new Overview(new Track(room.course, course, room.trackDifficulty, room.trackWidth, room.trackBend))
     const mix = composition(course)
     $('residueMix').replaceChildren(mix, mix.title)
     describeProtein($('proteinFact'), course)
@@ -370,6 +379,8 @@ function updateRoom() {
   if (document.activeElement !== $('name')) $('name').value = self.name
   picked = { car: self.car, jet: self.jet, buffer: self.buffer }
   for (const [key, val] of Object.entries(picked)) storage.write(key, String(val))
+  picked.rival = self.rival
+  storage.write('rival', self.rival ?? '')
   if (self.protein) {
     picked.protein = racer.last = self.protein
     if (racer.sharing && racer.picked.protein?.version !== self.protein.version) racer.shared()
@@ -392,8 +403,8 @@ function updateRoom() {
     row.querySelector('i').style.color = model.color
     const lead = player.id === room.host
     const status = !player.online ? 'Offline' : solo ? 'Solo' : lead ? 'Host' : player.ready ? 'Ready' : 'Choosing'
-    row.title = player.name + ' · ' + model.id + ' · ' + status
-    row.querySelector('span').textContent = model.id
+    row.title = player.name + ' · ' + (model.name ?? model.id) + ' · ' + status
+    row.querySelector('span').textContent = model.name ?? model.id
     const badge = row.querySelector('small')
     badge.textContent = status
     badge.className = !player.online ? '' : lead ? 'host' : player.ready ? 'here' : ''
@@ -411,7 +422,7 @@ function updateRoom() {
   const free = MAX_PLAYERS - room.seats.length
   $('bots').replaceChildren(...Array.from({ length: free + 1 }, (_, i) => new Option(String(i), i)))
   $('bots').value = Math.min(free, room.bots)
-  rivalView.update(Math.min(free, room.bots))
+  rivalView.update(room.botGrid)
   lobby.update(room, host)
   const waiting = host && room.seats.slice(1).some(p => !p.online || !p.ready)
   $('start').disabled = waiting
@@ -425,14 +436,26 @@ function showKart() {
   const speed = raceSpeeds[room.raceSpeed].factor * (room.tuning.speed / 100)
   showEquipment(picked, fold.track, speed)
   racer.updateSpeed(fold.track, speed)
-  Array.from($('swatches').children).forEach((el, i) => el.classList.toggle('selected', !picked.protein && i === picked.car))
-  if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, undefined, picked.protein).catch(graphicsError)
+  Array.from($('swatches').children).forEach((el, i) =>
+    el.classList.toggle('selected', !picked.protein && picked.rival === undefined && i === picked.car))
+  if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, picked.rival, picked.protein).catch(graphicsError)
+}
+
+// The arrows change just the fold. The roster can also equip a complete setup.
+function chooseRacer(index, kit = false) {
+  const count = cars.length + rivals.length
+  const slot = (index + count) % count
+  const rival = slot - cars.length
+  const changes = rival < 0 ? { car: slot } : { rival }
+  if (kit) Object.assign(changes, { jet: rivals[rival].jet, buffer: rivals[rival].buffer })
+  picked = { car: rivals[rival]?.car ?? slot, jet: picked.jet, buffer: picked.buffer, ...changes }
+  showKart()
+  send('custom', changes)
 }
 
 function customize(key, index, list) {
   const value = (index + list.length) % list.length
   picked = { ...picked, [key]: value }
-  if (key === 'car') delete picked.protein
   showKart()
   send('custom', { [key]: value })
 }
@@ -443,17 +466,20 @@ function setupLobby() {
     btn.style.setProperty('--color', car.color)
     btn.setAttribute('aria-label', car.id)
     btn.title = car.id
-    btn.onclick = () => customize('car', index, cars)
+    btn.onclick = () => chooseRacer(index)
     $('swatches').append(btn)
   })
   on('join', () => {
     $('join').disabled = true
     const car = storage.read('car')
+    const rival = storage.read('rival')
     send('join', { name: storage.read('name'), car: car === null ? undefined : Number(car),
+      rival: rival ? Number(rival) : undefined,
       jet: Number(storage.read('jet')), buffer: Number(storage.read('buffer')) })
   })
-  on('prevCar', () => customize('car', picked.car - 1, cars))
-  on('nextCar', () => customize('car', picked.car + 1, cars))
+  const current = () => picked.rival === undefined ? picked.car : cars.length + picked.rival
+  on('prevCar', () => chooseRacer(current() - 1))
+  on('nextCar', () => chooseRacer(current() + 1))
   on('prevJet', () => customize('jet', picked.jet - 1, jets))
   for (const id of ['nextJet', 'chooseJet']) on(id, () => customize('jet', picked.jet + 1, jets))
   on('prevBuffer', () => customize('buffer', picked.buffer - 1, buffers))
@@ -484,10 +510,14 @@ function setupLobby() {
   const previewSize = new ResizeObserver(locatePreview)
   for (const id of ['racerShape', 'turntable', 'rivalShape']) previewSize.observe($(id))
   $('dialog').addEventListener('scroll', () => { if (racer.active) locatePreview() })
-  on('inspectRivals', () => {
+  for (const id of ['inspectRivals', 'chooseProtein']) on(id, () => {
     modal('rivalView')
-    rivalView.open()
+    rivalView.open(picked.rival)
     locatePreview()
+  })
+  on('useRival', () => {
+    chooseRacer(cars.length + rivalView.index, true)
+    $('dialog').close()
   })
   $('dialog').addEventListener('close', () => {
     if (!rivalView.active && !racer.active) return
@@ -530,8 +560,8 @@ function describeMenu() {
       room.paused ? 'Waiting for the host to resume.' : 'The race continues while your menu is open.'
   } else {
     $('menuTitle').textContent = audio ? 'Sound' : 'Settings'
-    $('menuHint').textContent = audio || page !== 'lobby' ? 'Saved in this browser.' :
-      solo ? 'Track width applies to this session.' : 'The host sets track width for the room.'
+    $('menuHint').textContent = !audio && page === 'lobby' && room.development && id === room.host ?
+      'Track settings apply to everyone in this room.' : 'Saved in this browser.'
   }
   $('resume').textContent = !racing ? 'Done' : host ? 'Resume' : 'Close menu'
   visible('lobbyGuide', !racing && !audio)
@@ -731,10 +761,15 @@ function setupControls() {
   setInterval(() => { if (page === 'race' && keys && !race?.watching) send('input', { keys }) }, 180)
 }
 
-if (startGraphics()) {
+function startGame() {
+  if (!startGraphics()) return false
   setupLobby()
   setupTools()
   setupControls()
   menu.show(0, 0).catch(graphicsError)
-  connect()
+  return true
 }
+
+// Reclaim an existing LAN seat before WebGL startup can eat the eight
+// second reconnect window. The solo worker and fresh tabs start as usual.
+if ((!solo && token) || startGame()) connect()

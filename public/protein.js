@@ -11,6 +11,7 @@ export function proteinStats({ residues, helix, sheet }, top = 53, launch = 25) 
     launch: launch * (1 - 0.05 * size),
     top: top * (1 - 0.05 * share),
     handling: 1 + 0.12 * share,
+    regen: 1 + 0.6 * share,
   }
 }
 

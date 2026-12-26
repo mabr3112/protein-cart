@@ -61,6 +61,7 @@ try {
   for (const word of ['Space', 'Jump', 'Shift', 'Alt', 'Drift', 'Sugar', 'ATP', 'O₂', 'Fire', 'Lipid', 'Drop']) assert.ok(controls.includes(word))
   const meters = () => host.locator('.gearBars .meter i').evaluateAll(rows => rows.map(el => parseFloat(el.style.width)))
   const baseline = await meters()
+  assert.equal(await host.textContent('#refillStat'), 'Refill 40s')
   assert.equal(baseline.length, 5)
   assert.ok(baseline.every(value => value > 0 && value <= 100))
   const stacked = await host.locator('#specs .meter').evaluateAll(bars => {
@@ -94,6 +95,8 @@ try {
   await host.click('#gear')
   assert.ok(await host.isHidden('#mixer') && await host.isVisible('#bindings'))
   assert.ok(await host.isVisible('#widthTuning') && await host.isHidden('#drivingTuning'))
+  assert.equal(await host.inputValue('#trackWidth'), '100')
+  assert.equal(await host.inputValue('#trackBend'), '80')
   assert.ok(await host.isChecked('#startHelper'))
   await host.uncheck('#startHelper')
   assert.equal(await host.evaluate(() => localStorage.getItem('pc-startHelper')), 'off')
@@ -132,16 +135,28 @@ try {
   assert.equal(await guest.locator('#course').isDisabled(), true)
   assert.ok(await guest.locator('#raceSpeed').isDisabled())
   await guest.tap('#gear')
-  assert.ok(await guest.isVisible('#widthTuning') && await guest.isHidden('#resetWidth'))
-  assert.ok(await guest.locator('#trackWidth').isDisabled())
+  for (const id of ['#trackWidth', '#trackBend']) {
+    assert.ok(await guest.isHidden(id) && await guest.isDisabled(id))
+  }
   await host.selectOption('#raceSpeed', '2')
   await host.click('#gear')
+  await host.locator('#trackBend').fill('116')
+  await guest.waitForFunction(() => document.getElementById('bendValue').value === '116%')
+  assert.equal(room.track.trackBend, 116)
   await host.locator('#trackWidth').press('End')
   await guest.waitForFunction(() => document.getElementById('raceSpeed').value === '2' &&
     document.getElementById('widthValue').value === '125%')
   assert.equal(room.track.trackWidth, 125)
+  assert.equal(room.track.trackBend, 116)
   await host.click('#resetWidth')
+  await host.click('#resetBend')
+  await wait(() => room.track.trackBend === 80 && room.track.trackWidth === 100, 'reset Easy geometry')
   await host.click('#resume')
+  await host.selectOption('#trackDifficulty', '1')
+  await host.click('#gear')
+  await host.waitForFunction(() => document.getElementById('bendValue').value === '90%')
+  await host.click('#resume')
+  await host.selectOption('#trackDifficulty', '0')
   await guest.tap('#resume')
   await host.selectOption('#raceSpeed', '1')
   await wait(() => room.track.trackWidth === 100 && room.raceSpeed === 1, 'restore Medium and default width')
@@ -164,7 +179,11 @@ try {
     const progress = await p.locator('#progress').boundingBox()
     assert.ok(glass.width >= 140 && glass.height > 32 && glass.y + glass.height < progress.y)
   }))
-  const go = await guest.locator('[data-key="1"]').boundingBox()
+  // Locate the controls on the grid. Waiting several rendered frames for
+  // each tap can carry an unsteered kart off the first bend in --full.
+  const [go, boost, jump] = await Promise.all([KEY.GAS, KEY.BOOST, KEY.JUMP].map(key =>
+    guest.locator('[data-key="' + key + '"]').boundingBox()))
+  const tap = box => guest.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   await guest.mouse.move(go.x + go.width / 2, go.y + go.height / 2)
   await Promise.all([host.keyboard.down('w'), guest.mouse.down()])
   await wait(() => active.racers.every(p => p.keys === KEY.GAS), 'both throttles')
@@ -216,24 +235,20 @@ try {
   }
   // Observe short actions while Playwright is delivering the input. A
   // software-rendered frame can take longer than the jump or boost itself.
+  if (flags.has('--full')) await guest.mouse.up()
   await Promise.all([
     wait(() => active.racers[0].boosting, 'Shift boost'),
     host.waitForSelector('#chargeBar.active'),
     host.keyboard.down('Shift'),
+    wait(() => active.racers[1].boosting, 'touch boost'),
+    tap(boost),
   ])
   await host.keyboard.up('Shift')
   await Promise.all([
     wait(() => active.racers[0].jump, 'Space jump'),
     host.keyboard.press('Space'),
-  ])
-  if (flags.has('--full')) await guest.mouse.up()
-  await Promise.all([
-    wait(() => active.racers[1].boosting, 'touch boost'),
-    guest.tap('[data-key="16"]'),
-  ])
-  await Promise.all([
     wait(() => active.racers[1].jump, 'touch jump'),
-    guest.tap('[aria-label="Jump"]'),
+    tap(jump),
   ])
   const guestId = active.racers[1].id
   // Two moving views can saturate SwiftShader while Chrome creates
@@ -442,15 +457,13 @@ try {
   Object.assign(racer, { d: 128, x: 0 })
   await Promise.all([host, guest].map(async page => {
     const reel = await page.waitForSelector('#itemRoll:visible')
-    assert.ok(await reel.evaluate((el, phone) => {
+    assert.ok(await reel.evaluate(el => {
       const box = el.getBoundingClientRect()
-      // On a landscape phone the enlarged reel fits between rank and
-      // steering, leaving the center of the road clear.
-      if (phone) return box.left >= 0 && box.right < innerWidth / 2 &&
-        box.top > document.querySelector('#rank').getBoundingClientRect().bottom &&
-        box.bottom < document.querySelector('.steer').getBoundingClientRect().top
-      return Math.abs(box.left + box.width / 2 - innerWidth / 2) < 1
-    }, page === guest))
+      const drop = document.querySelector('#dropLipid').getBoundingClientRect()
+      return box.left > innerWidth / 2 && box.right < innerWidth &&
+        Math.abs(box.top + box.height / 2 - innerHeight / 2) < 1 &&
+        (!drop.width || box.right < drop.left || box.bottom < drop.top)
+    }))
   }))
   assert.equal(await guest.textContent('#rollName'), 'Heme')
   assert.equal(await guest.textContent('#rollDetail'), '+3 O₂ loaded')
@@ -465,7 +478,7 @@ try {
   await wait(() => shooter.fireHold >= 1, 'charged on the host')
   await guest.keyboard.up('1')
   await wait(() => racer.blocks === 2, 'mega shot hitting shield')
-  assert.ok(shooter.ammo === 7 && !racer.stun)
+  assert.ok(shooter.ammo === 5 && !racer.stun)
   await host.waitForFunction(() => window.alarms.length > 0)
   for (const page of [guest, viewer]) assert.deepEqual(await page.evaluate(() => window.alarms), [])
   giveItem(shooter, 'gravity')

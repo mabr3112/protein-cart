@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
-import { buffers, jets } from '../public/race.js'
+import { buffers, cars, jets, raceSpeeds } from '../public/race.js'
+import { rivals } from '../public/rivals.js'
 
 const game = await serve({ port: 0, local: true })
 const { room } = game
@@ -80,6 +81,43 @@ try {
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   })
   const host = await player(false), guest = await player(true)
+  // The garage reports cruising speed for the chosen track and engine.
+  // A non-RAD fold must never inherit the profile's kinetics labels.
+  for (const [i, car] of cars.entries()) {
+    await host.locator('#swatches button').nth(i).click()
+    await host.waitForFunction(id => document.getElementById('model').textContent === id, car.id)
+    const speed = room.track.residuesPerSecond(car.top * jets[0].speed)
+    assert.equal(await host.textContent('#speedStat'), speed.toFixed(2) + ' res/s')
+    assert.match(await host.textContent('#kcatStat'), /^kcat .* s⁻¹$/)
+    assert.match(await host.textContent('#accelStat'), /^KM .* µM$/)
+  }
+  await host.click('#chooseProtein')
+  const index = rivals.findIndex(r => r.id === '2POL')
+  const clamp = rivals[index]
+  await host.locator('#rivalList button').nth(index).click()
+  await host.click('#useRival')
+  await guest.waitForFunction(name => document.getElementById('seats').textContent.includes(name), clamp.name)
+  assert.equal(room.seats[0].rival, index)
+  assert.equal(await host.textContent('#model'), clamp.name)
+  assert.equal(await host.textContent('#refillStat'), 'Refill 29s')
+  assert.equal(await host.textContent('#kcatStat'), '')
+  assert.equal(await host.textContent('#jetName'), jets[clamp.jet].name)
+  assert.equal(await host.textContent('#bufferName'), buffers[clamp.buffer].name)
+  await host.click('#swatches button:first-child')
+  await host.selectOption('#raceSpeed', '2')
+  const fast = room.track.residuesPerSecond(cars[0].top * jets[clamp.jet].speed * raceSpeeds[2].factor)
+  await host.waitForFunction(speed => document.getElementById('speedStat').textContent === speed, fast.toFixed(2) + ' res/s')
+  assert.equal(room.seats[0].rival, undefined)
+  await host.selectOption('#raceSpeed', '1')
+  await host.click('#nextJet')
+  await host.click('#prevBuffer')
+  await host.click('#prevCar')
+  assert.equal(await host.textContent('#model'), rivals.at(-1).name)
+  assert.equal(await host.textContent('#jetName'), jets[0].name)
+  assert.equal(await host.textContent('#bufferName'), buffers[0].name)
+  await host.click('#nextCar')
+  await guest.waitForFunction(() => document.getElementById('seats').textContent.includes('RAD29'))
+  assert.equal(await host.textContent('#model'), 'RAD29')
   for (const b of buffers) {
     await host.hover('#flask')
     await host.waitForSelector('#bufferHelp:visible')
@@ -179,6 +217,7 @@ try {
   await guest.tap('#rollRight')
   assert.match(await guest.textContent('#racerCaption'), /^50 residues/)
   assert.equal(await guest.textContent('#racerCounts'), 'α-Helix 0  ·  β-Sheet 25  ·  Loop 25')
+  assert.match(await guest.textContent('#racerSource'), /25s refill/)
   assert.match(await guest.textContent('#racerSource'), /annotations/)
   assert.equal(room.proteins.size, 1)
   await equip(guest, 'Star')

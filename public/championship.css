@@ -386,16 +386,16 @@
 body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
 #dialog:has(#rivalView:not([hidden])){
   width:min(94vw,1190px);height:min(88dvh,780px);padding:0;
-  background:linear-gradient(90deg,#09152df7 30%,#06142d4a 36%,transparent 55%);
+  background:linear-gradient(90deg,#09152df7 40%,#06142d4a 49%,transparent 62%);
 }
 #dialog:has(#rivalView:not([hidden]))::backdrop{background:linear-gradient(180deg,#0409197d,transparent 50%,#060814b3);backdrop-filter:none}
 #dialog:has(#rivalView:not([hidden])) #close{z-index:2}
-#rivalView{height:100%;display:grid;grid-template-columns:31% minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:3%;gap:3.2% 5%}
+#rivalView{height:100%;display:grid;grid-template-columns:42% minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:3%;gap:3.2% 4%}
 .rivalHeader h2{padding:0;font-size:clamp(30px,min(4.7vw,6.6vh),57px)}
 .rivalHeader>span{display:flex;align-items:center;gap:.45em;color:var(--aqua);margin-top:.34em}
-#rivalList{display:grid;grid-template-rows:repeat(7,1fr);gap:clamp(4px,1vh,12px);min-height:0}
-#rivalList button{gap:.65em;border:1px solid #d5b47459;justify-content:flex-start;padding:0 6%;min-height:0;
-  font-size:clamp(16px,min(2.4vw,3.55vh),30px);background:linear-gradient(135deg,#20314e,#0d1932);box-shadow:inset 0 0 0 3px #03071b47}
+#rivalList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(8,minmax(34px,1fr));gap:clamp(4px,1vh,10px);min-height:0;overflow-y:auto;scrollbar-width:thin}
+#rivalList button{gap:.5em;border:1px solid #d5b47459;justify-content:flex-start;padding:0 5%;min-height:0;
+  font-size:clamp(13px,min(1.69vw,3.35vh),22px);background:linear-gradient(135deg,#20314e,#0d1932);box-shadow:inset 0 0 0 3px #03071b47}
 #rivalList i{height:.63em;width:.63em;transform:rotate(45deg);background:var(--color);box-shadow:inset 2px 2px #ffffff45,0 0 13px var(--color)}
 #rivalList button[aria-pressed=true]{border-color:#ffdc9b;background:linear-gradient(155deg,#724623,#32233a);color:var(--paper)}
 #rivalList svg{margin-left:auto;color:var(--aqua);font-size:.87em;opacity:0}
@@ -409,9 +409,11 @@ body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
 #rivalName{font:900 clamp(32px,min(4.6vw,7.8vh),64px)/1.08 Alegreya,Georgia,serif;color:var(--color);text-shadow:var(--shade)}
 #rivalPdb{color:var(--mist);font-size:clamp(14px,1.43vw,23px)}
 #rivalNote{grid-column:span 2;font-size:clamp(16px,min(1.7vw,2.7vh),25px);line-height:1.26;min-height:2.52em;margin:.52em 0;color:var(--paper)}
-.rivalKit{grid-column:span 2;display:grid;grid-template-columns:15% 34% 15% auto;gap:2%;align-items:center;padding-top:2%;border-top:1px solid #bba9855e}
+.rivalKit{grid-column:span 2;display:grid;grid-template-columns:11% 25% 11% 22% 1fr;gap:1%;align-items:center;padding-top:2%;border-top:1px solid #bba9855e}
+#useRival{font-size:clamp(12px,1.51vw,20px);padding:.44em .15em;line-height:1.04;min-height:36px}
+#useRival:before,#useRival:after{display:none}
 .rivalKit svg{width:100%;height:clamp(42px,8.5vh,84px);filter:drop-shadow(0 3px 4px #030716)}
-.rivalKit div{display:grid;font-size:clamp(16px,min(1.9vw,3.1vh),28px)}
+.rivalKit div{display:grid;font-size:clamp(14px,min(1.59vw,2.7vh),23px)}
 .rivalKit small{font-size:.65em;color:var(--gold)}
 @media (max-aspect-ratio:1/1),(orientation:landscape) and (max-width:900px){
   #inspectRivals{font-size:clamp(10px,2.8vw,12px);letter-spacing:0;gap:.34em}
@@ -420,23 +422,39 @@ body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
 @media (max-aspect-ratio:1/1){
   #dialog:has(#rivalView:not([hidden])){background:linear-gradient(180deg,#07112c99,transparent 17%,transparent 52%,#09142bfa 82%)}
   #dialog:has(#rivalView:not([hidden])) #close{width:33px;right:13px;top:13px}
-  #rivalView{padding:4%;gap:1.3vh;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto}
+  #rivalView{padding:4%;gap:1.3vh;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) min(34vh,71vw)}
   .rivalHeader{display:flex;align-items:center;justify-content:space-between;padding-right:41px;text-shadow:var(--shade)}
   .rivalHeader h2{font-size:clamp(24px,6.7vw,46px)}
   .rivalHeader>span{font-size:clamp(12px,3.2vw,20px)}
   #rivalCard{grid-column:1;grid-row:2}
-  #rivalName{font-size:clamp(26px,8.6vw,56px)}
+  #rivalName{font-size:clamp(22px,6.65vw,52px)}
   #rivalPdb{font-size:clamp(12px,3.16vw,20px)}
   #rivalNote{font-size:clamp(13px,3.56vw,22px);min-height:3.78em}
-  .rivalKit div{font-size:clamp(14px,3.9vw,25px)}
+  .rivalKit div{font-size:clamp(12px,3.3vw,23px)}
+  #useRival{font-size:clamp(12px,3.6vw,22px)}
   .rivalKit svg{height:clamp(33px,10.6vw,76px)}
-  #rivalList{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,clamp(34px,6.2vh,81px));gap:5px}
+  #rivalList{grid-template-rows:repeat(8,minmax(38px,1fr));gap:5px}
   #rivalList button{font-size:clamp(13px,3.7vw,25px);gap:.55em}
-  #rivalList button:last-child{grid-column:span 2;justify-self:center;width:50%;padding:0 3%}
+}
+@media (max-aspect-ratio:3/4) and (min-height:738px){
+  #rivalView{grid-template-rows:auto minmax(0,1fr) min(41vh,89vw)}
+  #rivalList{grid-template-rows:repeat(8,minmax(34px,1fr));gap:4px}
 }
 @media (max-width:368px){
-  #rivalName{font-size:7.45vw}
+  #rivalView{grid-template-rows:auto minmax(0,1fr) 30vh}
+  .rivalHeader h2{font-size:6.25vw}
+  #rivalName{font-size:6.3vw}
   #rivalPdb{font-size:11px}
+}
+@media (min-aspect-ratio:3/4) and (max-aspect-ratio:1/1){
+  #rivalView{padding:2.5% 4%;grid-template-rows:auto minmax(0,1fr) 31vh}
+  .rivalHeader h2{font-size:5.2vh}
+  #rivalName{font-size:5.5vh}
+  #rivalNote{font-size:2.55vh;min-height:2.52em;margin:.32em 0}
+  .rivalKit div,#useRival{font-size:2.6vh}
+  .rivalKit svg{height:6vh}
+  .rivalBio{padding:1.8% 3%}
+  #rivalList button{font-size:clamp(14px,2.7vh,24px)}
 }
 @media (orientation:landscape) and (max-height:560px){
   #dialog:has(#rivalView:not([hidden])){height:97dvh}
@@ -444,13 +462,18 @@ body:has(#dialog[open] #rivalView:not([hidden])) :is(#lobby,#tools){opacity:0}
   #rivalView{padding:2% 3%;gap:2% 4%}
   .rivalHeader h2{font-size:clamp(22px,4.35vw,37px)}
   .rivalHeader>span{font-size:13px}
-  #rivalList button{font-size:clamp(12px,2.16vw,18px);gap:.43em}
+  #rivalList{grid-template-rows:repeat(8,minmax(28px,1fr));gap:3px}
+  #rivalList button{font-size:clamp(12px,1.72vw,18px);gap:.43em}
   #rivalName{font-size:clamp(22px,4.2vw,34px)}
   #rivalPdb,#rivalNote{font-size:clamp(11px,1.8vw,15px)}
   .rivalKit svg{height:clamp(26px,8.6vh,44px)}
-  .rivalKit div{font-size:clamp(12px,1.98vw,17px)}
+  .rivalKit div{font-size:clamp(11px,1.57vw,17px)}
   .rivalBio{padding:2% 3%}
   #rivalNote{margin:.28em 0}
+}
+@media (orientation:landscape) and (max-width:540px){
+  #rivalList{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:36px}
+  #rivalView{grid-template-columns:35% minmax(0,1fr)}
 }
 
 /* The host can inspect, redraw or discard a cup without changing the lobby. */

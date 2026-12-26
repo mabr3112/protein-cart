@@ -86,7 +86,8 @@
         </div>
       </section>
       <section class="toolbar" aria-label="Playback and favorites">
-        <button id="all" class="primary"><svg><use href="#play"/></svg><span>Play all 21</span></button>
+        <button id="gameSet" class="primary" title="Play the seven effects used in the game"><svg><use href="#play"/></svg><span>In game · 7</span></button>
+        <button id="all" class="secondary"><svg><use href="#play"/></svg><span>Play all 21</span></button>
         <button id="compare" class="secondary" title="Play A, B and C for the selected cue"><svg><use href="#pair"/></svg><span>Compare three</span></button>
         <button id="backing" class="secondary" aria-pressed="false"><svg><use href="#music"/></svg>Race music</button>
         <label class="volume"><svg><use href="#speaker"/></svg><input id="volume" aria-label="Preview volume" type="range" min="0" max="100" value="65"></label>
@@ -94,13 +95,13 @@
       </section>
       <section id="bank" aria-label="Effect variations">
         <div id="families" class="line">
-          <div class="family"><b>In game</b><span>Current cues</span></div>
+          <div class="family"><b>Original</b><span>First version</span></div>
         </div>
       </section>
     </main>
     <footer>
-      <span id="status" role="status">Play a cue to hear it. Star your favorites to compare or copy your picks.</span>
-      <span class="keys"><kbd>↑</kbd> <kbd>↓</kbd> Cue &nbsp; <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> Take &nbsp; <kbd>0</kbd> In game &nbsp; <kbd>Esc</kbd> Stop</span>
+      <span id="status" role="status">✓ marks the seven sounds in the game. Stars save your own favorites.</span>
+      <span class="keys"><kbd>↑</kbd> <kbd>↓</kbd> Cue &nbsp; <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> Take &nbsp; <kbd>0</kbd> Original &nbsp; <kbd>Esc</kbd> Stop</span>
     </footer>
   </div>
   <dialog id="favorites" aria-labelledby="picksTitle">

@@ -4,7 +4,7 @@ import { TAU, Track, wrap } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
 import { AIR_TIME, BOOST_UNIT, buffers, giveItem, jumpHeight, jumpTime, KEY, lateral, MAX_AMMO, Race,
   releaseControls, setKeys, STEP, unpack } from '../public/race.js'
-import { BLAST_STUN, MEGA_TIME, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER } from '../public/items.js'
+import { MEGA_COST, MEGA_STUN, MEGA_TIME, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER, TELE_STUN } from '../public/items.js'
 
 const flat = new Track(2, { name: 'Straight', pdb: 'Test', helices: [], sheets: [],
   ca: Array.from({ length: 130 }, (_, i) => [0, 0, -i * 3.8]) })
@@ -124,7 +124,32 @@ test('Position changes the odds, and a close last place cannot draw a comeback i
   assert.ok(!draws(second).has('super') && !draws(second).has('tele'))
   assert.deepEqual(draws(last), new Set(Object.keys(rewards)))
   leader.finish = 10
-  assert.ok(!draws(second).has('tank'))
+  assert.ok(draws(second).has('tank'))
+  assert.ok(!draws(second).has('tele'))
+})
+
+test('Item box draws favor defense up front, combat in the pack and speed at the back', () => {
+  const field = start(5).racers
+  for (const [i, p] of field.entries()) p.d = 50 + 120 * i
+  function draws(p, full) {
+    const counts = {}
+    for (let i = 0; i < 1000; i++) {
+      const kind = rollReward(field, p, () => (i + 0.5) / 1000, full)
+      counts[kind] = (counts[kind] || 0) + 1
+    }
+    return counts
+  }
+  const front = draws(field[4]), mid = draws(field[2]), back = draws(field[0])
+  assert.equal(front.shield + front.single + front.triple, 840)
+  assert.equal(mid.sugar + mid.tank + mid.iptg, 300)
+  assert.equal(mid.shield + mid.single + mid.triple, 320)
+  assert.equal(mid.insulin + mid.heme + mid.gravity, 380)
+  assert.equal(back.sugar + back.tank + back.iptg + back.super, 780)
+  assert.ok(back.tank > draws(field[1]).tank && draws(field[1]).tank > mid.tank)
+  assert.equal(draws(field[0], true).sugar, undefined)
+  for (const p of field.slice(1)) p.finish = 20
+  const alone = draws(field[0])
+  assert.ok(!alone.tele && alone.tank >= back.tank)
 })
 
 test('FIFO uses two slots, keeps triple charges together, and preserves natural lipid stock', () => {
@@ -209,11 +234,22 @@ test('Only a deliberate full charge fires a mega shot. Box ammo can overfill, ox
     setKeys(p, 0)
     tick(race)
     const mega = n === 60
-    assert.equal(p.ammo, before - (mega ? 3 : 1))
+    assert.equal(p.ammo, before - (mega ? 5 : 1))
     assert.equal(race.shots.at(-1).kind, mega ? 'mega' : 'oxygen')
     tick(race, 24)
   }
   assert.equal(SHOT_SPEEDS.mega, 124 * 0.8)
+  assert.equal(MEGA_COST, 5)
+  for (const rounds of [3, 4, 5]) {
+    p.ammo = rounds
+    setKeys(p, KEY.FIRE)
+    tick(race, 62)
+    assert.equal(p.fireHold, rounds === 5 ? 1 : 0)
+    setKeys(p, 0)
+    tick(race)
+    assert.equal(race.shots.at(-1).kind, rounds === 5 ? 'mega' : 'oxygen')
+    assert.equal(p.ammo, rounds === 5 ? 0 : rounds - 1)
+  }
 })
 
 test('A homing mega shot warns even at point blank, can be jumped and catches a close shooter', () => {
@@ -234,11 +270,64 @@ test('A homing mega shot warns even at point blank, can be jumped and catches a 
     assert.equal(!!owner.stun, gap < 12)
     if (jump) continue
     setKeys(target, KEY.GAS)
-    tick(race, 130)
-    assert.ok(!target.v && target.stun > 0)
-    tick(race, 30)
-    assert.ok(!target.stun && target.v > 0 && target.v < 18)
+    assert.equal(target.stun, MEGA_STUN)
+    assert.ok(Math.abs(target.stun - 1.82) < 1e-8)
+    const line = target.d
+    for (let step = 1; step < MEGA_STUN / STEP; step++) {
+      tick(race)
+      assert.ok(!target.v && target.stun > 0 && jumpHeight(target) > 0)
+      if (step === 54) {
+        assert.ok(jumpHeight(target) > 7)
+        const client = unpack(race.snapshot().racers[1])
+        assert.ok(Math.abs(jumpHeight(client) - jumpHeight(target)) < 0.01)
+      }
+    }
+    tick(race)
+    assert.ok(!target.stun && target.v >= 18 && target.d > line)
+    assert.equal(jumpHeight(target), 0)
   }
+})
+
+test('A mid-jump blast rises from the current height and the predicted landing restores throttle', () => {
+  const race = start(2)
+  const [shooter, p] = race.racers
+  setKeys(p, KEY.GAS | KEY.JUMP)
+  tick(race, 4)
+  const height = jumpHeight(p)
+  assert.ok(height > 0 && height < 1.8)
+  race.impact(p, { kind: 'mega', owner: shooter.id })
+  assert.equal(jumpHeight(p), height)
+  tick(race, 108)
+  const client = new ClientRace(flat, race.racers, p.id)
+  client.receive(race.snapshot(), 0)
+  const target = client.animate(10, 0.01, KEY.GAS)
+  assert.ok(target.stun && jumpHeight(target) > 0 && !target.v)
+  client.animate(25, 0.015, KEY.GAS)
+  assert.equal(jumpHeight(target), 0)
+  assert.ok(!target.stun && target.v >= 18 && target.d > p.d)
+})
+
+test('Mega-shot contact distances shrink 20 percent along each axis', () => {
+  function contact(gap, x, height) {
+    const race = start(2)
+    const [owner, target] = race.racers
+    target.d = owner.d + SHOT_SPEEDS.mega * STEP + gap
+    target.x = x
+    // Test a single collision step before the homing correction.
+    if (height) {
+      target.jump = 0.2
+      target.landingSpeed += (height - jumpHeight(target)) / target.jump
+    }
+    race.launchShot(owner, 'mega')
+    race.projectiles()
+    return !!target.stun
+  }
+  assert.ok(contact(1.67, 2.99, 1.79))
+  assert.ok(!contact(1.69, 0, 0))
+  assert.ok(contact(-SHOT_SPEEDS.mega * STEP - 0.95, 0, 0))
+  assert.ok(!contact(-SHOT_SPEEDS.mega * STEP - 0.97, 0, 0))
+  assert.ok(!contact(1, -3.01, 0))
+  assert.ok(!contact(1, 0, 1.81))
 })
 
 test('Insulin travels to the target, empties even an overfilled tank and respects a shield', () => {
@@ -281,7 +370,7 @@ test('The telepathic shot clears other racers, hovers 90 ticks and accepts six f
       tick(race)
     }
     assert.ok(!race.shots.length && !between.stun && !p.stun)
-    assert.equal(leader.stun, when !== null && when >= 0 && when < 6 ? 0 : BLAST_STUN)
+    assert.equal(leader.stun, when !== null && when >= 0 && when < 6 ? 0 : TELE_STUN)
     assert.equal(leader.blocks, 3)
   }
 })
@@ -387,25 +476,32 @@ test('The whole shield badge catches a jump from takeoff through the landing tic
   }
 })
 
-test('A shield spends one hit per sulfur burst, natural slick or dropped slick', () => {
+test('Both kinds of slick bypass a shield and a single sulfur burst breaks the entire shield', () => {
   const race = start(1, fold), [p] = race.racers
   giveItem(p, 'shield')
   const sulfur = fold.items.find(o => o.kind === 'sulfur')
   const lipid = fold.items.find(o => o.kind === 'lipid')
   const dropped = { d: 10, x: 0, owner: 2, until: 11 }
   race.slicks.push(dropped)
-  for (const [i, { d, x }] of [sulfur, lipid, dropped].entries()) {
+  for (const { d, x } of [lipid, dropped]) {
     Object.assign(p, { d, x, v: 50 })
     race.collect(p, d - 0.1)
-    assert.equal(p.blocks, 2 - i)
-    assert.ok(!p.slip && !p.sulfur && p.v === 50)
+    assert.equal(p.blocks, 3)
+    assert.ok(p.slip && !p.sulfur && p.v === 45)
+    p.slip = 0
   }
+  Object.assign(p, { d: sulfur.d, x: sulfur.x, v: 50 })
+  race.collect(p, p.d - 0.1)
+  assert.ok(!p.blocks && !p.slip && !p.sulfur && p.v === 50)
   assert.ok(!p.barrier && !race.slicks.length)
+  assert.deepEqual(race.events.filter(([kind]) => kind === 'shatter'), [['shatter', p.id, 0]])
   Object.assign(p, { d: lipid.d, x: lipid.x, jump: AIR_TIME / 2 })
   race.collect(p, p.d - 0.1)
+  assert.ok(p.weak && p.blocks === 1)
   Object.assign(p, { d: sulfur.d, x: sulfur.x })
   race.collect(p, p.d - 0.1)
-  assert.ok(!p.barrier && !p.slip && !p.sulfur)
+  assert.ok(!p.barrier && !p.weak && !p.slip && !p.sulfur)
+  assert.equal(race.events.filter(([kind]) => kind === 'shatter').length, 2)
   race.collect(p, p.d - 0.1)
   assert.ok(p.slip && p.sulfur)
 })
