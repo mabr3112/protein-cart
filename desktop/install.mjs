@@ -18,7 +18,7 @@ await generate(install, overwrite, async (out, launcher) => {
   cpSync(dirname(electron), out, { recursive: true })
   renameSync(join(out, 'electron'), join(out, 'protein-cart'))
   const app = join(out, 'resources/app')
-  const sources = ['LICENSE', 'desktop/main.mjs', 'server.js', 'room.js', 'lobbies.js', 'lobby-worker.js', 'public']
+  const sources = ['LICENSE', 'desktop/main.mjs', 'server.js', 'room.js', 'lobbies.js', 'lobby-worker.js', 'best-times.js', 'public']
   for (const file of [...sources, ...Object.keys(manifest.dependencies).map(name => 'node_modules/' + name)]) {
     cpSync(file, join(app, file), { recursive: true })
   }

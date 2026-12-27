@@ -18,7 +18,7 @@ const npm = join(home, windows ? '' : 'lib', 'node_modules/npm/bin/npm-cli.js')
 if (process.versions.node !== readFileSync('.node-version', 'utf8').trim()) throw Error('Run the platform setup script.')
 
 await generate(runtime, overwrite, async (out, launch) => {
-  for (const file of ['LICENSE', 'package.json', 'package-lock.json', 'server.js', 'room.js', 'lobbies.js', 'lobby-worker.js', 'public']) {
+  for (const file of ['LICENSE', 'package.json', 'package-lock.json', 'server.js', 'room.js', 'lobbies.js', 'lobby-worker.js', 'best-times.js', 'public']) {
     cpSync(file, join(out, file), { recursive: true })
   }
   copyFileSync(process.execPath, join(out, node))

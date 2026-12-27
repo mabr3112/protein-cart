@@ -236,6 +236,10 @@ select:disabled{opacity:1;border-color:transparent;appearance:none;text-align:ri
 .players-title h3 span{color:var(--gold);font-size:.7em;margin-left:.23em;font-family:Barlow,sans-serif}
 .players-title button{gap:.35em;color:var(--aqua);padding:.36em 0 .36em .74em;font-size:.88em;white-space:nowrap}
 .players-title svg{font-size:1.34em}
+#codeRow{display:flex;align-items:center;gap:.7em;color:var(--mist);font-size:.88em}
+#gameMenu #codeRow{justify-content:center;margin-bottom:.6em}
+#showCode{min-width:7.6em;padding:.2em .5em;background:#070e20d9;border:1px solid var(--line);color:var(--gold);font-weight:700;letter-spacing:.14em}
+#copyCode{gap:.35em;padding:.2em .3em;color:var(--aqua)}
 #myTracks{color:var(--gold);padding-left:0;margin-left:auto}
 #showChat,#ringBell{color:var(--aqua);min-width:1.8em;font-size:1.05em}
 #ringBell{color:var(--gold)}
@@ -273,6 +277,24 @@ select:disabled{opacity:1;border-color:transparent;appearance:none;text-align:ri
 #editTheme:disabled svg{display:none}
 #trackOrder{overflow:auto;max-height:clamp(52px,10vh,142px);scrollbar-color:#916640 transparent}
 #raceCount{white-space:nowrap;color:var(--mist)}
+.bestTimes h3{color:var(--gold);font-size:1.1em}
+.bestTimes ol{list-style:none;margin:0;padding:0}
+.bestTimes li{display:flex;text-align:left;align-items:baseline;gap:.8em;padding:.22em .3em;border-bottom:1px solid #a7885544}
+.bestTimes span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bestTimes small{color:var(--mist)}
+.bestTimes .fresh{background:#94562166}
+#courseTimes{margin-top:1em}
+#resultTimes{flex:none;margin-top:.7em;font-size:clamp(12px,1.8vh,18px)}
+#resultTimes.record h3{font-size:1.4em}
+#flyTimes{position:absolute;right:0;bottom:0;width:min(19em,32vw);font-size:clamp(12px,min(1.4vw,2.3vh),28px)}
+#flyTimes small{display:none}
+#flyTimes:not([hidden]) ~ *{margin-right:35vw}
+@media(max-aspect-ratio:1/1){
+  #flyTimes{position:static;width:min(17em,62vw);margin-bottom:1.4em}
+  #flyTimes:not([hidden]) ~ *{margin-right:0}
+}
+@media(max-height:480px){#resultTimes li:nth-child(n+3):not(.fresh){display:none}}
+#results.multi #resultTimes li:not(:first-child){display:none}
 #trackOrder>div{border-top:1px solid #91a1b43d}
 #trackOrder span,#trackOrder em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #trackOrder span{flex:1;color:var(--paper)}
@@ -404,6 +426,7 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
 #lobbyList{display:flex;flex-direction:column;flex:1;min-height:32px}
 [data-mode=lan] #foldSpace{display:none}
 [data-mode=lan] #lobbyList{--row:clamp(24px,4.2vh,50px);--chat:4.4em;min-height:calc(2 * var(--row) + var(--chat))}
+[data-mode=lan] #codeRow:not([hidden]) + #lobbyList{min-height:calc(var(--row) + var(--chat))}
 [data-mode=lan] #lobbyList .seat{height:var(--row)}
 [data-mode=lan] #seats{min-height:var(--row);max-height:round(down,min(58%,100% - var(--chat)),var(--row))}
 [data-mode=lan] .chatting #seats{max-height:round(down,min(68%,100% - var(--chat)),var(--row))}

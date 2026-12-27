@@ -96,11 +96,28 @@ In PowerShell, start the game with `$env:PUBLIC_URL='https://name.example.ts.net
 
 The server then also accepts this exact host and origin from the proxy, and the invite link and QR code point to it. Use an HTTPS address without a path. The proxy must run on the same computer and keep the original `Host` header. Without `PUBLIC_URL` the server only answers on this computer and your local network.
 
-Published games use lobbies. **Play** joins a public lobby that is waiting for racers, or opens one if there is none. When no more lobbies can open, it lets you watch a public race instead. The title screen lists all public lobbies with their hosts and offers **Watch** for a running race. **Create private lobby** makes you the host of one that is not listed. Its invite link, QR code and six-character code are under **Invite**. Guests open the link or type the code on the title screen, then press **Join**. Anyone with the code can join, so share it only with people you want to race. Each lobby has its own racers, chat, tracks and races. When the host removes a racer, the lobby also gets a new code and link. That keeps a guest out of a private lobby, but anyone can return to a public one. An empty lobby closes after about half a minute.
+Published games use lobbies. **Play** joins a public lobby that is waiting for racers, or opens one if there is none. When no more lobbies can open, it lets you watch a public race instead. The title screen lists all public lobbies with their hosts and offers **Watch** for a running race. **Create private lobby** makes you the host of one that is not listed. The lobby shows its six-character code once you click the dots, and **Copy** works without uncovering it. During a race, both are in the race menu. **Invite** shows the code together with the link and QR code. Guests open the link or type the code on the title screen, then press **Join**. Anyone with the code can join, so share it only with people you want to race. Each lobby has its own racers, chat, tracks and races. When the host removes a racer, the lobby also gets a new code and link. That keeps a guest out of a private lobby, but anyone can return to a public one. An empty lobby closes after about half a minute.
 
 The address itself is not secret, since HTTPS certificates are listed publicly. Strangers who find it can join public lobbies and read their chat. They cannot see or join a private lobby without its code, but they can create their own and use up the free ones. Each lobby runs on its own thread, which keeps heavy work away from races in the others. One that runs out of memory closes alone. A series holds up to 32 races.
 
 Up to four lobbies can run at once. Set `MAX_LOBBIES` to a number from 1 to 16 to change that. Stay near the number of processor cores and allow about 125 MB of memory for each. When all are in use, the title screen says so. Stop the proxy after playing if you do not need it. LAN games still use one open room without a code.
+
+### Keep the best times
+
+Set `BEST_TIMES` to a file to save the five best times for every course, theme, race speed and track level. On a circuit, the fastest lap counts, whatever the number of laps. Imported courses count too:
+
+```sh
+BEST_TIMES=best-times.json node server.js
+```
+
+In PowerShell, use `$env:BEST_TIMES='best-times.json'; node server.js`. The best three appear before the start, and all five in the course preview and after a single race. A series only shows a new best time. Only people who finish are listed, once for each name. Names are not protected, so anyone can race under any name. Racers without a name share entries such as **Racer 1**. An imported course is recognized by its shape, even under another name. The same course has separate times for every theme, since hazards and pickups differ. Lists for the 300 most recently improved imports are kept. All lobbies share the file. Without `BEST_TIMES`, and with `--dev`, nothing is saved.
+
+List the saved times with their numbers, or remove some of them, even while the game is running:
+
+```sh
+node tools/best-times.js best-times.json
+node tools/best-times.js best-times.json remove 12 15
+```
 
 ## Grand Prix
 

@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { WebSocketServer, WebSocket } from 'ws'
 import { MAX_LOBBY_PROTEINS, Room, simulationLoop } from './room.js'
+import { BestTimes, describeRace, raceKey } from './best-times.js'
 import { Lobbies, MAX_WAITING } from './lobbies.js'
 import { MAX_TRACK_BYTES } from './public/course.js'
 
@@ -114,15 +115,24 @@ function assets(variants) {
   return files
 }
 
-export async function serve({ port = 8080, local = false, development = false, variants = false, publicUrl, maxLobbies } = {}) {
+export async function serve({ port = 8080, local = false, development = false, variants = false, publicUrl, maxLobbies, timesFile } = {}) {
   const site = publicOrigin(publicUrl)
   if (site && embedded) throw new Error('PUBLIC_URL needs the source version of Protein Cart. See the README.')
   const files = assets(local && development && variants && !site)
   const addrs = [{ address: '127.0.0.1', netmask: '255.0.0.0' }, ...local ? [] : interfaces()]
   const servers = []
+  // Developer tuning would make the times impossible to compare.
+  const best = timesFile && !development ? new BestTimes(timesFile) : undefined
+  const times = best && {
+    ask(race) { room.setTimes(best.top(raceKey(race))) },
+    add(race, results) {
+      best.add(describeRace(race), results)
+      times.ask(race)
+    },
+  }
   // The internet gets lobbies with codes. LAN guests share one open room.
-  const room = site ? new Lobbies(site.origin, { maxLobbies, development, invite: inviteCode })
-    : new Room(undefined, { development })
+  const room = site ? new Lobbies(site.origin, { maxLobbies, development, invite: inviteCode, best })
+    : new Room(undefined, { development, times })
   // Large track uploads are limited to LAN hosts. Proxied rooms keep their normal packet limit.
   const maxPayload = site ? 96 * 1024 : MAX_TRACK_BYTES
   // A late join can receive the entire lobby library, up to 64 KiB per racer.
@@ -260,12 +270,13 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
   const publicUrl = process.env.PUBLIC_URL
   const maxLobbies = Number(process.env.MAX_LOBBIES || 4)
   const variants = local && !publicUrl && development && process.argv.includes('--variants')
+  const timesFile = process.env.BEST_TIMES
   let port = Number(process.env.PORT ?? 8080)
   let game
   // Prefer a stable address so browser saves survive between launches.
   for (;;) {
     try {
-      game = await serve({ port, local, development, variants, publicUrl, maxLobbies })
+      game = await serve({ port, local, development, variants, publicUrl, maxLobbies, timesFile })
       break
     } catch (error) {
       if (!launch || process.env.PORT || error.code !== 'EADDRINUSE' || port >= 8090) throw error
@@ -283,6 +294,7 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log('Vesper Station  •  ' + game.urls[0] + '/vesper/index.html')
   }
   for (const url of game.urls.slice(1)) console.log('Invite racers on this network  •  ' + url)
+  if (timesFile) console.log(development ? 'Best times are off with --dev.' : 'Best times  •  ' + timesFile)
   if (publicUrl) console.log('Invite racers through your proxy  •  ' + game.room.url)
   else if (game.urls.length === 1) console.log('This game is only accessible from this computer.')
   if (launch) {

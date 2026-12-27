@@ -1,6 +1,7 @@
 node_modules/
 __pycache__/
 *.log
+/best-times.json*
 .test-output/
 /dist/
 /.protein-cart/
