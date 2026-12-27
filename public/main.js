@@ -53,7 +53,9 @@ const racer = new RacerImporter(menu, data => {
   send('protein', data)
 }, solo)
 let renderer, socket, room, id, race, hud, world, frozenFrame
-let localOnly = false, observer = false
+let localOnly = false, published = false, observer = false
+let lobbyCode = storage.read('code', true) || '', openLobby = false
+let kicking, kickTimer
 let page = 'title', online = false, picked = { car: 0, jet: 0, buffer: 0 }
 let token = storage.read('key', true), lastSeries = -1, toastTimer
 let anchor, keys = 0, last = 0, scale = 1, slow = 0, frames = 0
@@ -171,10 +173,12 @@ function graphicsError(err) {
   toast('Could not load kart graphics. Reload to reconnect.', 0)
 }
 
+const idleStatus = () => solo ? 'Solo' : localOnly ? 'Local only' : published ? 'Online' : 'LAN online'
+
 function setStatus(message) {
   $('connection').textContent = message
   $('status').classList.toggle('online', online)
-  $('join').disabled = !online
+  allowEntry(online)
 }
 
 function send(type, extra) {
@@ -250,8 +254,83 @@ function connect() {
   }
 }
 
+function allowEntry(allowed) {
+  for (const btn of ['join', 'enter', 'createPrivate', 'createPublic']) $(btn).disabled = !allowed
+}
+
+// A published server asks for a lobby before it shares a room.
+function entrance({ message, lobbies }) {
+  if (page !== 'title') {
+    visible('toast', false)
+    message ??= 'Your seat is no longer available. Join again.'
+  }
+  online = published = true
+  localOnly = observer = false
+  id = undefined
+  token = ''
+  storage.write('key', token, true)
+  navigate('title')
+  visible('codeForm', true)
+  visible('createPrivate', true)
+  $('joinLabel').textContent = 'Play'
+  listLobbies(lobbies)
+  setStatus(idleStatus())
+  if (!message) return
+  toast(message, 5000)
+  if ($('code').value) $('code').select()
+}
+
+function listLobbies(lobbies) {
+  visible('publicLobbies', lobbies.length)
+  // Rows stay in place, so an update never takes away the focus or a click.
+  const old = new Map(Array.from($('publicList').children, row => [row.dataset.code, row]))
+  for (const { code, host, racers, racing } of lobbies) {
+    let row = old.get(code)
+    if (!row) {
+      row = element('button', '')
+      row.dataset.code = code
+      row.append(element('strong', ''), element('span', ''), element('b', ''))
+      row.onclick = () => enterLobby('enter', { code })
+      $('publicList').append(row)
+    }
+    old.delete(code)
+    const [name, count, action] = row.children
+    name.textContent = host + '’s lobby'
+    count.textContent = racers + ' / ' + MAX_PLAYERS
+    action.textContent = racing ? 'Watch' : racers < MAX_PLAYERS ? 'Join' : 'Full'
+    row.disabled = !racing && racers === MAX_PLAYERS
+  }
+  for (const row of old.values()) row.remove()
+}
+
+function linkedCode() {
+  const code = location.hash.slice(1)
+  if (!code || solo) return
+  $('code').value = code
+  if (page !== 'title') toast('Leave this lobby to use the new link.')
+}
+
 function receive(msg) {
-  if (msg.type === 'hello') {
+  if (msg.type === 'entrance') {
+    entrance(msg)
+  } else if (msg.type === 'lobbies') {
+    listLobbies(msg.lobbies)
+  } else if (msg.type === 'kicked') {
+    toast('The host removed you from the lobby.', 5000)
+  } else if (msg.type === 'lobby') {
+    if (page === 'lobby' && msg.code !== lobbyCode) toast('This lobby has a new code. The old link no longer works.', 5000)
+    $('url').textContent = msg.url
+    openLobby = msg.open
+    lobbyCode = $('lobbyCode').textContent = msg.code
+    $('lobbyTitle').textContent = openLobby ? 'Public lobby' : 'Private lobby'
+    // Only a private lobby needs its code again.
+    $('code').value = openLobby ? '' : lobbyCode
+    storage.write('code', $('code').value, true)
+    // A used link must not replace the code of a later lobby.
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    visible('lobbyCode', true)
+    $('inviteQR').src = 'data:image/svg+xml,' + encodeURIComponent(msg.qr)
+  } else if (msg.type === 'hello') {
     shapes.clear()
     online = true
     visible('toast', false)
@@ -261,7 +340,11 @@ function receive(msg) {
     storage.write('key', token, true)
     $('url').textContent = msg.url
     localOnly = !solo && new URL(msg.url).hostname === '127.0.0.1'
-    setStatus(solo ? 'Solo' : localOnly ? 'Local only' : 'LAN online')
+    // Only a PUBLIC_URL host invites over HTTPS.
+    published = !solo && new URL(msg.url).protocol === 'https:'
+    // The host may have restarted the server without PUBLIC_URL.
+    if (!published) for (const part of ['codeForm', 'createPrivate', 'publicLobbies']) visible(part, false)
+    setStatus(idleStatus())
   } else if (msg.type === 'protein') {
     shapes.set(msg.version, msg.chains)
   } else if (msg.type === 'proteinError') {
@@ -305,8 +388,17 @@ function receive(msg) {
     if (room.phase === 'results') updateRoom()
   } else if (msg.type === 'full') {
     toast('All eight seats are full.')
-    $('join').disabled = false
+    allowEntry(true)
   }
+}
+
+function enterLobby(type, extra) {
+  allowEntry(false)
+  const car = storage.read('car')
+  const rival = storage.read('rival')
+  send(type, { name: storage.read('name'), car: car === null ? undefined : Number(car),
+    rival: rival ? Number(rival) : undefined,
+    jet: Number(storage.read('jet')), buffer: Number(storage.read('buffer')), ...extra })
 }
 
 function element(tag, text, cls = '') {
@@ -328,7 +420,7 @@ function updateRoom() {
     $('courseName').textContent = course.name
     const label = room.course === customSlot ? 'Custom' : 'Course ' + String(room.course + 1).padStart(2, '0')
     $('pdb').textContent = label + ' · ' + course.pdb
-    setStatus(room.seats.length ? room.seats.length + ' / 8 racers' : solo ? 'Solo' : localOnly ? 'Local only' : 'LAN online')
+    setStatus(room.seats.length ? room.seats.length + ' / 8 racers' : idleStatus())
     $('joinLabel').textContent = room.phase === 'racing' ? 'Watch' : room.seats.length ? 'Join' : 'Play'
     return
   }
@@ -395,10 +487,13 @@ function updateRoom() {
     if (!row) {
       row = element('div', '', 'seat')
       row.setAttribute('role', 'listitem')
-      row.append(element('i', ''), element('strong', ''), element('span', ''), element('small', ''))
+      row.append(element('i', ''), element('strong', ''), element('span', ''), element('small', ''), element('button', '', 'kick'))
       seats.append(row)
     }
-    if (player !== self) row.querySelector('strong').textContent = player.name
+    if (player !== self) {
+      row.querySelector('strong').textContent = player.name
+      offerKick(row.querySelector('button'), player, host)
+    }
     const model = racerModel(player)
     row.querySelector('i').style.color = model.color
     const lead = player.id === room.host
@@ -430,6 +525,31 @@ function updateRoom() {
     : room.total > 1 ? 'Start series' : 'Start race'
   $('start').firstElementChild.textContent = host ? waiting ? 'Waiting for racers' : action
     : self.ready ? 'Unready' : 'Ready'
+}
+
+// The first click asks, so a slip cannot remove anyone.
+function offerKick(button, { id, name }, host) {
+  button.hidden = !host
+  button.textContent = kicking === id ? 'Remove?' : '✕'
+  button.setAttribute('aria-label', (kicking === id ? 'Really remove ' : 'Remove ') + name)
+  button.title = 'Remove ' + name
+  // Holding Enter or clicking twice in a row is still a single slip.
+  button.onkeydown = e => { if (e.repeat) e.preventDefault() }
+  button.onclick = e => {
+    if (e.detail > 1) return
+    clearTimeout(kickTimer)
+    if (kicking === id) {
+      kicking = undefined
+      send('kick', { id })
+      return
+    }
+    kicking = id
+    kickTimer = setTimeout(() => {
+      kicking = undefined
+      if (page === 'lobby') updateRoom()
+    }, 3000)
+    updateRoom()
+  }
 }
 
 function showKart() {
@@ -469,14 +589,17 @@ function setupLobby() {
     btn.onclick = () => chooseRacer(index)
     $('swatches').append(btn)
   })
-  on('join', () => {
-    $('join').disabled = true
-    const car = storage.read('car')
-    const rival = storage.read('rival')
-    send('join', { name: storage.read('name'), car: car === null ? undefined : Number(car),
-      rival: rival ? Number(rival) : undefined,
-      jet: Number(storage.read('jet')), buffer: Number(storage.read('buffer')) })
-  })
+  on('join', () => enterLobby($('codeForm').hidden ? 'join' : 'play'))
+  on('createPrivate', () => enterLobby('create'))
+  on('createPublic', () => enterLobby('create', { open: true }))
+  $('codeForm').onsubmit = e => {
+    e.preventDefault()
+    // A pasted invite link works too.
+    enterLobby('enter', { code: $('code').value.split('#').pop() })
+  }
+  $('code').value = lobbyCode
+  linkedCode()
+  addEventListener('hashchange', linkedCode)
   const current = () => picked.rival === undefined ? picked.car : cars.length + picked.rival
   on('prevCar', () => chooseRacer(current() - 1))
   on('nextCar', () => chooseRacer(current() + 1))
@@ -595,7 +718,9 @@ function setupTools() {
   on('invite', () => {
     $('share').querySelector('p').textContent = localOnly
       ? 'This server is local only. Open the link in another tab to join on this computer.'
-      : 'Connect to the same network, then scan or open the link.'
+      : openLobby ? 'Anyone can join this lobby from the title screen. Scan or open the link to come straight here.'
+        : published ? 'Scan or open the link from anywhere, or type the code on the title screen. Anyone who has it can join.'
+          : 'Connect to the same network, then scan or open the link.'
     modal('share')
   })
   for (const btn of ['peek', 'inspect']) on(btn, () => modal('overview'))
@@ -701,7 +826,7 @@ function setupControls() {
     if (e.repeat) return
     sound.unlock()
     if (e.target.matches('input,select') && !$('dialog').open) {
-      if (e.target.id !== 'chatText' && (e.key === 'Enter' || e.key === 'Escape')) e.target.blur()
+      if (!['chatText', 'code'].includes(e.target.id) && (e.key === 'Enter' || e.key === 'Escape')) e.target.blur()
       return
     }
     if ($('dialog').open) return
@@ -712,7 +837,7 @@ function setupControls() {
       modal('gameMenu')
     }
     if (e.code === 'Enter' && !e.target.matches('button')) {
-      if (page === 'title') $('join').click()
+      if (page === 'title') $(!$('codeForm').hidden && $('code').value ? 'enter' : 'join').click()
       if (page === 'lobby') $('start').click()
       if (page === 'results') $('again').click()
       if (page !== 'race') return

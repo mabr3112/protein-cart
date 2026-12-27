@@ -18,9 +18,10 @@ const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty 
 
 // Each connection starts on the title screen. A seat is only occupied after join.
 export class Room {
-  constructor(url, { development = false } = {}) {
+  constructor(url, { development = false, maxRaces = Infinity } = {}) {
     this.url = url
     this.development = development
+    this.maxRaces = maxRaces
     this.clients = new Set()
     this.seats = []
     this.nextId = 1
@@ -353,6 +354,17 @@ export class Room {
         if (host || typeof msg.ready !== 'boolean') return
         p.ready = msg.ready
         break
+      case 'kick': {
+        const seat = this.seats.find(s => s.id === msg.id)
+        if (!host || !seat || seat === p) return
+        const guest = seat.client
+        this.leave(seat)
+        if (guest) {
+          this.identify(guest, null)
+          guest.send({ type: 'kicked' })
+        }
+        return
+      }
       case 'setup': {
         if (!host) return
         const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
@@ -402,6 +414,7 @@ export class Room {
         if (!host) return
         const { index, to } = msg
         if (msg.action === 'add' && validIndex(index, this.tracks)) {
+          if (this.queue.length >= this.maxRaces) return client.send({ type: 'courseError', message: 'This series is full.' })
           this.queue.push(this.tracks[index])
           client.send({ type: 'added' })
         } else if (msg.action === 'single' && this.queue.length > 1) {
@@ -418,6 +431,7 @@ export class Room {
         if (!host) return
         if (p.nextImport > now + 1350) return client.send({ type: 'courseError', message: 'Please wait a moment before loading another course.' })
         try {
+          if (msg.append === true && this.queue.length >= this.maxRaces) throw new Error('This series is full.')
           const course = checkedCourse(msg.course)
           p.nextImport = Math.max(now, p.nextImport || 0) + 450
           const track = this.buildTrack(course)

@@ -24,7 +24,7 @@ Only the host needs the download. Pick your platform in the [latest release](htt
 
 The launcher opens your browser automatically. Keep the host computer awake and any launcher window open. The downloads include the runtime. Windows may show an unknown publisher warning and macOS may block the app because these builds lack publisher signing and Apple notarization. The solo browser edition works without running a downloaded program.
 
-On a trusted network, choose **Play** and then **Invite**. Friends connect to the same Wi-Fi, scan the QR code or open the shared link and choose **Join**. Guests only need a browser. The game runs on your computer without a public multiplayer service. Close all game tabs to stop the launcher after about 30 seconds.
+On a trusted network, choose **Play** and then **Invite**. Friends connect to the same Wi-Fi, scan the QR code or open the shared link and choose **Join**. Guests only need a browser. The host can remove a racer with **✕** in the racer list. The game runs on your computer without a public multiplayer service. Close all game tabs to stop the launcher after about 30 seconds.
 
 ### Set up from source
 
@@ -51,6 +51,28 @@ To refresh an installation, close the game and run `Setup.cmd --overwrite` or `s
 ![Multiplayer lobby with the racers, ready status, chat and race setup](docs/lobby.jpg)
 
 The host listens on loopback and detected private IPv4 addresses and accepts peers on the corresponding subnet. Guest Wi-Fi, firewalls and client isolation may block invitations. Restart after changing networks to refresh the QR code. Launch with `--local` for this computer only. The launcher tries ports 8080–8090 in order. A different port has a separate browser library.
+
+### Invite racers over the internet
+
+The game itself never listens on a public address. To play with friends on other networks, run an HTTPS reverse proxy such as [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) on the host computer and set `PUBLIC_URL` to its address. After `npm ci`, start the game and then the proxy in a second terminal.
+
+```sh
+PUBLIC_URL=https://name.example.ts.net node server.js --local
+```
+
+```sh
+tailscale funnel 8080
+```
+
+In PowerShell, start the game with `$env:PUBLIC_URL='https://name.example.ts.net'; node server.js --local`. Run `Remove-Item Env:PUBLIC_URL` before you host a LAN game from the same window.
+
+The server then also accepts this exact host and origin from the proxy, and the invite link and QR code point to it. Use an HTTPS address without a path. The proxy must run on the same computer and keep the original `Host` header. Without `PUBLIC_URL` the server only answers on this computer and your local network.
+
+Published games use lobbies. **Play** joins a public lobby that is waiting for racers, or opens one if there is none. When no more lobbies can open, it lets you watch a public race instead. The title screen lists all public lobbies with their hosts and offers **Watch** for a running race. **Create private lobby** makes you the host of one that is not listed. Its invite link, QR code and six-character code are under **Invite**. Guests open the link or type the code on the title screen, then press **Join**. Anyone with the code can join, so share it only with people you want to race. Each lobby has its own racers, chat, tracks and races. When the host removes a racer, the lobby also gets a new code and link. That keeps a guest out of a private lobby, but anyone can return to a public one. An empty lobby closes after about half a minute.
+
+The address itself is not secret, since HTTPS certificates are listed publicly. Strangers who find it can join public lobbies and read their chat. They cannot see or join a private lobby without its code, but they can create their own and use up the free ones. Each lobby runs on its own thread, which keeps heavy work away from races in the others. One that runs out of memory closes alone. A series holds up to 32 races.
+
+Up to four lobbies can run at once. Set `MAX_LOBBIES` to a number from 1 to 16 to change that. Stay near the number of processor cores and allow about 125 MB of memory for each. When all are in use, the title screen says so. Stop the proxy after playing if you do not need it. LAN games still use one open room without a code.
 
 ## Grand Prix
 
