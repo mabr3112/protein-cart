@@ -200,7 +200,16 @@
         <h1><img src="./assets/title.svg" alt="Protein Cart" draggable="false"></h1>
         <div class="title-actions">
           <button id="join" class="button primary" disabled><span id="joinLabel">Play</span></button>
+          <button id="createPrivate" class="button secondary" hidden>Create private lobby</button>
+          <form id="codeForm" hidden>
+            <input id="code" aria-label="Lobby code" placeholder="Lobby code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+            <button id="enter" class="button secondary">Join</button>
+          </form>
           <button id="help" class="button secondary">How to play</button>
+          <div id="publicLobbies" hidden>
+            <header><h2>Public lobbies</h2><button id="createPublic" class="link">Create another</button></header>
+            <div id="publicList"></div>
+          </div>
         </div>
       </div>
       <div id="hero"></div>
@@ -209,7 +218,7 @@
     <section id="lobby" hidden>
       <header class="heading">
         <button id="leave" title="Back to title" aria-label="Back to title"><svg><use href="#ic-left"/></svg>Back</button>
-        <h2>Race lobby</h2>
+        <h2 id="lobbyTitle">Race lobby</h2>
       </header>
       <div id="garage">
         <div id="preview">
@@ -545,6 +554,7 @@
         <h2>Join the race</h2>
         <p>Connect to the same network, then scan or open the link.</p>
         <img id="inviteQR" alt="QR code for this lobby">
+        <p id="lobbyCode" hidden></p>
         <div class="invite-link"><span id="url"></span><button id="copy" aria-label="Copy link"><svg><use href="#ic-copy"/></svg></button></div>
       </div>
       <div id="overview" hidden>

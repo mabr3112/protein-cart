@@ -1,10 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
+import net from 'node:net'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
+import qrcode from 'qrcode-generator'
 import WebSocket from 'ws'
 import { Room } from '../room.js'
 import { ClientRace } from '../public/client-race.js'
-import { interfaces, serve } from '../server.js'
+import { interfaces, publicOrigin, serve } from '../server.js'
 import { COUNTDOWN, defaultTuning, DRIFT_LENGTH, FLYOVER, KEY, STEP } from '../public/race.js'
 import { steer } from './pilot.js'
 import { courses, customSlot } from '../public/circuits.js'
@@ -460,6 +465,137 @@ test('HTTP assets and two real WebSockets share one authoritative lobby', { time
   assert.deepEqual(first, second)
   send(b, 'leave')
   assert.equal((await wait(a, 'room', r => r.seats.length === 1)).lineup.length, 4)
+})
+
+test('Connections that hang up at once do not stop the server', { timeout: 20000 }, async t => {
+  const server = await serve({ port: 0, local: true })
+  t.after(() => server.close())
+  const { hostname, port, host } = new URL(server.urls[0])
+  const request = 'GET / HTTP/1.1\r\nHost: ' + host + '\r\n\r\n'
+  for (let i = 0; i < 100; i++) {
+    await Promise.all(Array.from({ length: 20 }, () => new Promise(resolve => {
+      const socket = net.connect(port, hostname, () => {
+        socket.write(request.repeat(4))
+        socket.resetAndDestroy()
+      })
+      socket.on('error', () => {})
+      socket.on('close', resolve)
+    })))
+    // Waiting for an answer lets the server work through the round first.
+    assert.equal((await fetch(server.urls[0])).status, 200)
+  }
+})
+
+test('PUBLIC_URL must be a bare HTTPS origin', () => {
+  for (const value of [undefined, '']) assert.equal(publicOrigin(value), undefined)
+  for (const [value, origin] of [
+    ['https://cart.example.ts.net', 'https://cart.example.ts.net'],
+    ['https://Cart.example.ts.net:443/', 'https://cart.example.ts.net'],
+    ['https://cart.example.ts.net:8443', 'https://cart.example.ts.net:8443'],
+  ]) assert.equal(publicOrigin(value).origin, origin)
+  for (const value of ['cart.example.ts.net', 'http://cart.example.ts.net', 'wss://cart.example.ts.net', 'https://', '*',
+    'https://cart.example.ts.net/game', 'https://cart.example.ts.net/?a', 'https://cart.example.ts.net/#a',
+    'https://user:secret@cart.example.ts.net']) {
+    assert.throws(() => publicOrigin(value), /^Error: PUBLIC_URL must be/, value)
+  }
+})
+
+test('A proxy can publish exactly one extra host and origin', { timeout: 8000 }, async t => {
+  const site = 'https://cart.example.ts.net', name = 'cart.example.ts.net'
+  async function open(options) {
+    const server = await serve({ port: 0, local: true, ...options })
+    t.after(() => server.close())
+    const port = new URL(server.urls[0]).port
+    async function get(host, path = '/') {
+      const req = http.get({ host: '127.0.0.1', port, path, headers: { host } })
+      const [res] = await once(req, 'response')
+      let body = ''
+      for await (const chunk of res) body += chunk
+      return { status: res.statusCode, body }
+    }
+    // Resolves to the first message, or to undefined if the server hangs up.
+    function hello(host, origin) {
+      return new Promise(resolve => {
+        const ws = new WebSocket('ws://127.0.0.1:' + port + '/race', { origin, headers: { host } })
+        ws.on('error', () => resolve())
+        ws.on('open', () => ws.send(JSON.stringify({ type: 'hello' })))
+        ws.once('message', raw => { resolve(JSON.parse(raw)); ws.close() })
+      })
+    }
+    return { server, get, hello, local: '127.0.0.1:' + port }
+  }
+
+  const closed = await open()
+  assert.equal((await closed.get(name)).status, 404)
+  assert.equal(await closed.hello(name, site), undefined)
+  assert.equal((await closed.hello(closed.local, 'http://' + closed.local)).url, closed.server.urls[0])
+
+  const game = await open({ publicUrl: site + '/' })
+  assert.match((await game.get(name)).body, /<title>Protein Cart/)
+  assert.equal((await game.get(name, '/server.js')).status, 404)
+  assert.equal((await game.get(game.local)).status, 200)
+  for (const host of ['other.example.ts.net', name + '.evil.example', 'evil.' + name, name + ':8080', 'evil.example']) {
+    assert.equal((await game.get(host)).status, 404, host)
+    assert.equal(await game.hello(host, site), undefined, host)
+  }
+  assert.deepEqual(await game.hello(name, site), { type: 'entrance', lobbies: [] })
+  assert.deepEqual(await game.hello(game.local, 'http://' + game.local), { type: 'entrance', lobbies: [] })
+  for (const [host, origin] of [[name, 'http://' + name], [name, 'https://evil.example'], [name, 'null'],
+    [name, 'http://' + game.local], [game.local, site]]) {
+    assert.equal(await game.hello(host, origin), undefined, host + ' from ' + origin)
+  }
+
+  // The public name is only for the proxy, never for peers on the network.
+  const lan = await serve({ port: 0, publicUrl: site })
+  t.after(() => lan.close())
+  for (const url of lan.urls.slice(1)) {
+    const { hostname, port } = new URL(url)
+    const [res] = await once(http.get({ host: hostname, port, headers: { host: name } }), 'response')
+    assert.equal(res.resume().statusCode, 404, url)
+  }
+
+  const qr = qrcode(0, 'M')
+  qr.addData(site)
+  qr.make()
+  assert.equal((await game.get(name, '/invite.svg')).body, qr.createSvgTag(5, 15))
+})
+
+test('The server reads PUBLIC_URL from the environment', { timeout: 8000 }, async t => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url)), '--local'], {
+    env: { ...process.env, PORT: '0', PUBLIC_URL: 'https://cart.example.ts.net' }, stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  t.after(() => child.kill())
+  let out = ''
+  for await (const chunk of child.stdout.setEncoding('utf8')) {
+    out += chunk
+    if (out.split('\n').length > 2) break
+  }
+  assert.match(out.split('\n')[1], /^Invite racers through your proxy .* https:\/\/cart\.example\.ts\.net$/)
+})
+
+test('Only the host can remove a racer, and only from the lobby', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room), friend = fake(room)
+  const [first, second, third] = room.seats.map(p => p.id)
+  guest.action('kick', { id: third })
+  for (const id of [first, 99, undefined, '2']) host.action('kick', { id })
+  assert.equal(room.seats.length, 3)
+  host.action('kick', { id: second })
+  assert.deepEqual(room.seats.map(p => p.id), [first, third])
+  assert.ok(guest.received.kicked)
+  assert.equal(guest.received.hello.id, undefined)
+  assert.equal(friend.received.room.seats.length, 2)
+  assert.equal(friend.received.kicked, undefined)
+  // A LAN guest may take a new seat. An absent racer can be removed as well.
+  guest.action('join')
+  assert.equal(room.seats.length, 3)
+  room.disconnect(guest, 0)
+  host.action('kick', { id: room.seats[2].id })
+  assert.equal(room.seats.length, 2)
+  friend.action('ready', { ready: true })
+  host.action('start')
+  host.action('kick', { id: third })
+  assert.equal(room.race.racers.filter(p => !p.bot).length, 2)
 })
 
 test('Chat stays with seated lobby players, survives reconnect, and clears with the last seat', () => {

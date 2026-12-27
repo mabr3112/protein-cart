@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Room, simulationLoop } from './room.js'
+import { Lobbies, MAX_WAITING } from './lobbies.js'
 
 const sea = process.getBuiltinModule?.('node:sea')
 const embedded = sea?.isSea()
@@ -23,6 +24,25 @@ export function interfaces(table = networkInterfaces()) {
     }
   }
   return list
+}
+
+// A reverse proxy on this computer can publish the game, such as Tailscale Funnel.
+// Only a bare HTTPS origin counts. A typo stops the launch instead of loosening a check.
+export function publicOrigin(value) {
+  if (!value) return
+  let url
+  try { url = new URL(value) } catch { /* reported below */ }
+  if (url?.protocol !== 'https:' || url.href !== url.origin + '/') {
+    throw new Error('PUBLIC_URL must be an HTTPS address without a path, such as https://name.example.ts.net')
+  }
+  return url
+}
+
+function inviteCode(url) {
+  const qr = qrcode(0, 'M')
+  qr.addData(url)
+  qr.make()
+  return qr.createSvgTag(5, 15)
 }
 
 // The local server, Pages and standalone builds share one asset list.
@@ -73,46 +93,61 @@ function assets() {
   return files
 }
 
-export async function serve({ port = 8080, local = false, development = false } = {}) {
+export async function serve({ port = 8080, local = false, development = false, publicUrl, maxLobbies } = {}) {
+  const site = publicOrigin(publicUrl)
+  if (site && embedded) throw new Error('PUBLIC_URL needs the source version of Protein Cart. See the README.')
   const files = assets()
   const addrs = [{ address: '127.0.0.1', netmask: '255.0.0.0' }, ...local ? [] : interfaces()]
   const servers = []
-  const room = new Room(undefined, { development })
+  // The internet gets lobbies with codes. LAN guests share one open room.
+  const room = site ? new Lobbies(site.origin, { maxLobbies, development, invite: inviteCode })
+    : new Room(undefined, { development })
   // A Random Cup shares up to four 500-residue paths in one transaction.
   const wss = new WebSocketServer({ noServer: true, maxPayload: 96 * 1024, perMessageDeflate: false })
   wss.on('connection', socket => {
     socket.isAlive = true
     socket.on('pong', () => { socket.isAlive = true })
     const client = {
-      send(data) {
-        // A paused snapshot has no following tick to replace it.
-        if (socket.readyState === WebSocket.OPEN && (data.type !== 'tick' || room.paused || socket.bufferedAmount < 128 * 1024)) {
+      // A paused snapshot has no following tick to replace it.
+      send(data) { client.write(JSON.stringify(data), data.type !== 'tick' || room.paused) },
+      write(text, keep) {
+        if (socket.readyState === WebSocket.OPEN && (keep || socket.bufferedAmount < 128 * 1024)) {
           if (socket.bufferedAmount > 512 * 1024) return socket.terminate()
-          socket.send(JSON.stringify(data))
+          socket.send(text)
         }
       },
+      close() { socket.close(1008) },
     }
+    // A silent stranger must not hold one of the few connections.
+    const greeting = site && setTimeout(() => { if (!room.clients.has(client)) socket.terminate() }, 5000)
     let budget = 144, last = performance.now()
     socket.on('message', raw => {
+      if (socket.readyState !== WebSocket.OPEN) return
       const now = performance.now()
       budget = Math.min(144, budget + (now - last) * 0.06) - Math.ceil(raw.length / 1024)
       last = now
       if (budget < 0) return socket.close(1008)
       let msg
       try { msg = JSON.parse(raw) } catch { return socket.close(1007) }
-      room.handle(client, msg, now)
+      room.handle(client, msg, now, raw)
     })
     socket.on('error', () => socket.terminate())
-    socket.on('close', () => room.disconnect(client, performance.now()))
+    socket.on('close', () => {
+      clearTimeout(greeting)
+      room.disconnect(client, performance.now())
+    })
   })
 
   const urls = []
   for (const { address, netmask } of addrs) {
+    // The proxy connects over loopback. LAN listeners never answer to the public name.
+    const proxied = req => address === '127.0.0.1' && site !== undefined && req.headers.host === site.host
     function allowed(req) {
       const host = req.headers.host
       const mask = ipv4(netmask)
-      return (host === address + ':' + port || (address === '127.0.0.1' && host === 'localhost:' + port))
-        && (ipv4(req.socket.remoteAddress) & mask) === (ipv4(address) & mask)
+      return (host === address + ':' + port || (address === '127.0.0.1' && host === 'localhost:' + port) || proxied(req))
+        // A peer that has already hung up has no address left to check.
+        && !!req.socket.remoteAddress && (ipv4(req.socket.remoteAddress) & mask) === (ipv4(address) & mask)
     }
     const server = http.createServer((req, res) => {
       const file = files.get(req.url.split('?')[0])
@@ -131,7 +166,8 @@ export async function serve({ port = 8080, local = false, development = false } 
     })
     server.on('upgrade', (req, socket, head) => {
       if (!allowed(req) || req.url !== '/race' || wss.clients.size >= 48 ||
-        (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)) {
+        (site && wss.clients.size - room.members >= MAX_WAITING) ||
+        (req.headers.origin && req.headers.origin !== (proxied(req) ? site.origin : 'http://' + req.headers.host))) {
         return socket.destroy()
       }
       wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws))
@@ -150,11 +186,9 @@ export async function serve({ port = 8080, local = false, development = false } 
     urls.push('http://' + address + ':' + port)
     servers.push(server)
   }
-  room.url = urls[1] || urls[0]
-  const qr = qrcode(0, 'M')
-  qr.addData(room.url)
-  qr.make()
-  files.set('/invite.svg', { type: 'image/svg+xml', raw: Buffer.from(qr.createSvgTag(5, 15)) })
+  // The public invite never carries a code. Members get theirs over the socket.
+  room.url = site?.origin || urls[1] || urls[0]
+  files.set('/invite.svg', { type: 'image/svg+xml', raw: Buffer.from(inviteCode(room.url)) })
   const timer = simulationLoop(room)
   const heartbeat = setInterval(() => {
     for (const socket of wss.clients) {
@@ -170,6 +204,7 @@ export async function serve({ port = 8080, local = false, development = false } 
       clearInterval(timer)
       clearInterval(heartbeat)
       for (const socket of wss.clients) socket.terminate()
+      if (site) room.close()
       wss.close()
       for (const server of servers) {
         server.close()
@@ -194,12 +229,14 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
   const local = process.argv.includes('--local')
   // npm start opts in. Setup installations also use Node, but ship the standard road.
   const development = !embedded && process.argv.includes('--dev')
+  const publicUrl = process.env.PUBLIC_URL
+  const maxLobbies = Number(process.env.MAX_LOBBIES || 4)
   let port = Number(process.env.PORT ?? 8080)
   let game
   // Prefer a stable address so browser saves survive between launches.
   for (;;) {
     try {
-      game = await serve({ port, local, development })
+      game = await serve({ port, local, development, publicUrl, maxLobbies })
       break
     } catch (error) {
       if (!launch || process.env.PORT || error.code !== 'EADDRINUSE' || port >= 8090) throw error
@@ -208,7 +245,8 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log('Protein Cart  •  ' + game.urls[0])
   for (const url of game.urls.slice(1)) console.log('Invite racers on this network  •  ' + url)
-  if (game.urls.length === 1) console.log('This game is only accessible from this computer.')
+  if (publicUrl) console.log('Invite racers through your proxy  •  ' + game.room.url)
+  else if (game.urls.length === 1) console.log('This game is only accessible from this computer.')
   if (launch) {
     openBrowser(game.urls[0])
     let stopAt = Date.now() + 120000
