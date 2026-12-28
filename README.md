@@ -6,6 +6,8 @@ Race along a protein backbone alone or with up to seven friends on one local net
 
 ![Protein Cart title screen with RAD29](docs/title.jpg)
 
+![GFP races through a helix and overtakes other karts on Adaptin Arc](docs/gameplay.webp)
+
 ## Play solo
 
 Choose **Play**, pick a course and press **Start race**. Set **CPU racers** to zero for a time trial. Use the garage arrows to try six RADs and [16 more protein racers](docs/circuits.md#cpu-racers) with your current equipment. Open **Proteins** to inspect a kart and choose **Use setup** to take its jets and buffer too. Flags show the CPU lineup. You need a browser with WebGL 2 and a keyboard or touchscreen.
