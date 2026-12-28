@@ -185,17 +185,18 @@ export class Podium {
     this.camera = new T.PerspectiveCamera(45, 1, 0.18, 640)
     this.target = new V()
     this.point = new V()
-    // The full finish straight shares the final C-terminal tangent, even on
-    // a custom course. Its local up can point anywhere in the folded world.
+    // Align to the finish straight or the closing bridge. Its local up
+    // can point anywhere in the folded world.
     const { track } = world
-    const frame = track.frame(track.length - 4.7)
+    const frame = track.frame(track.length)
     this.root = new T.Group()
-    this.root.position.copy(frame.pos)
+    // Keep the banner parallel to the gate even when the approach bends.
+    this.root.position.copy(frame.pos).addScaledVector(frame.forward, -4.7)
     this.root.quaternion.copy(frame.rotation)
     this.root.updateMatrixWorld()
     this.camera.up.copy(frame.up)
     world.clear()
-    world.road.update(track.length)
+    world.road.update(track.raceLength)
     this.hidden = [world.pickups.group, world.sparks.mesh, world.combat.group, world.lines, world.road.sign]
     this.restore = this.hidden.map(o => o.visible)
     for (const o of this.hidden) o.visible = false
@@ -258,6 +259,8 @@ export class Podium {
     }
     const unfold = smooth(1.72, 2.45, elapsed)
     this.banner.visible = unfold > 0
+    // A wide bridge sign would leave the ends of FINISH behind the winner.
+    if (this.world.track.closed) this.world.road.gate.setLabel(this.banner.visible ? '' : 'FINISH')
     this.banner.scale.y = unfold
     const drop = smooth(2.35, 3.34, elapsed)
     this.crown.visible = drop > 0

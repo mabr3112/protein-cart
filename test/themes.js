@@ -1,7 +1,7 @@
 // Smoke-test an entire playlist. The browser builds the actual worlds and
 // plays the cues. The test server fast-forwards long straights between them.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { collectPageErrors, joinLobby, launchChrome } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
 import { lobby } from '../public/score.js'
@@ -13,16 +13,10 @@ const game = await serve({ port: 0, local: true })
 const { room } = game
 let browser
 try {
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: process.argv.includes('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
-      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome(process.argv.includes('--gpu'))
   const errors = []
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
-  page.on('pageerror', e => errors.push(e.message))
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  page.on('response', r => { if (!r.ok()) errors.push(r.status() + ' ' + r.url()) })
+  collectPageErrors(page, errors)
   await page.addInitScript(() => {
     window.AudioContext = class extends window.AudioContext {
       constructor(...args) {
@@ -38,8 +32,7 @@ try {
   await page.click('#resume')
   await page.reload()
   assert.equal(await page.inputValue('#raceMix input:checked'), 'original')
-  await page.click('#join')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   await page.waitForFunction(() => window.audio?.state === 'running')
   // Observe the actual cue selected by the HUD, including the return to
   // the menu. A running AudioContext alone could be playing the wrong song.
@@ -54,9 +47,15 @@ try {
     const start = Music.prototype.start
     Music.prototype.start = function (...args) {
       start.apply(this, args)
+      window.music = this
       window.cue = this.song.title
     }
   })
+  async function checkRecording(song) {
+    await page.waitForFunction(seconds => window.music.recording?.loop &&
+      Math.abs(window.music.recording.buffer.duration - seconds) < 0.05, song.duration)
+    assert.equal(await page.evaluate(() => window.music.song.title), song.title)
+  }
   const host = room.seats[0].client
   room.handle(host, { type: 'setup', bots: 0 }, 0)
   for (const [i, theme] of themes.entries()) {
@@ -72,7 +71,7 @@ try {
     // The race screen opens before the kart and textures are ready. Check
     // the new assets and let the previous heat's boost clear first.
     const road = theme.id === MENU_THEME ? 'slate' : theme.id + '-road'
-    const assets = [theme.sky, './assets/' + road + '.webp']
+    const assets = [theme.sky, './assets/' + road + '.webp', './assets/variants/' + theme.id + '.webp']
     if (theme.id === 'polymerase-drift') assets.push('./assets/polymerase.bin')
     if (theme.id === 'polysome-passage') assets.push('./assets/ribosome.bin')
     await page.waitForFunction(paths => document.querySelector('#tags .tag') &&
@@ -92,15 +91,26 @@ try {
       clearInterval(hold)
     }
     await page.waitForTimeout(380)
+    const { raggedHelices: [ragged], slides } = room.race.track
+    const sample = ragged ? ragged.crest.panels[7].start : slides[0].start + 32
+    Object.assign(p, { d: sample, v: 0, x: 0, vx: 0, yaw: 0, boosting: 0 })
+    await page.waitForFunction(label => document.getElementById('structure').textContent === label,
+      ragged ? 'Ragged helix' : 'β-Slide')
+    assert.ok(await page.isEnabled('#touch [data-key="16"]'))
+    assert.ok(await page.isEnabled('#touch [data-key="64"]'))
     assert.deepEqual(errors, [], theme.id + ' ' + errors.join(', '))
     const before = i % 2 ? 'overdrive' : 'original'
     const after = i % 2 ? 'original' : 'overdrive'
-    assert.equal(await page.evaluate(() => window.cue), raceScore(theme.id, before).title)
+    const initial = raceScore(theme.id, before)
+    if (initial.file) await checkRecording(initial)
+    assert.equal(await page.evaluate(() => window.cue), initial.title)
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => window.audio.state === 'suspended')
     const frozen = room.race.time
     await page.check('#raceMix input[value="' + after + '"]')
     const song = raceScore(theme.id, after)
+    if (song.file) await checkRecording(song)
+    else assert.equal(await page.evaluate(() => window.music.recording), null)
     assert.equal(await page.evaluate(() => window.cue), song.title)
     assert.equal(await page.textContent('#mixInfo'), song.title + ' · ' + song.bpm + ' BPM')
     assert.equal(room.race.time, frozen)
@@ -111,7 +121,7 @@ try {
     await page.waitForSelector('#results:visible')
     assert.equal(room.points[p.id], i + 1)
     if (room.state().next) await page.waitForFunction(() => document.getElementById('nextRace').textContent.includes('Up next'))
-    console.log(theme.name, 'render, both mixes, boost and finish passed')
+    console.log(theme.name, theme.element, 'render, both mixes, boost and finish passed')
     // Fit a different engine to the scripted kart for the next heat.
     p.jet = (i + 1) % jets.length
     await page.click('#again')

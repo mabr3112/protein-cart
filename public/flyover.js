@@ -1,35 +1,65 @@
 import * as T from 'three'
-import { COUNTDOWN, FLYOVER } from './race.js'
+import { COUNTDOWN, FLYOVER, gridStartIndex, STRUCTURE_TIME } from './race.js'
 import { clamp, makeFrame, SCALE, smooth, TAU } from './track.js'
+import { cartoon } from './fold-mesh.js'
 
 const V = T.Vector3
 const SIDES = 16
+
+// Keep every chain in the same frame as the course. When the rest of the
+// structure fades, the selected backbone stays exactly where it was.
+function fullStructure(chains) {
+  const scene = new T.Scene()
+  const material = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 12 })
+  const light = new T.DirectionalLight(0xfff6e8, 2.4)
+  scene.add(new T.HemisphereLight(0xe5f8ff, 0x7d8cd9, 1.65), light)
+  const points = []
+  for (const { ca, ss } of chains) {
+    const path = ca.map(p => new V(...p).multiplyScalar(SCALE))
+    points.push(...path)
+    if (path.length < 2) continue
+    const chain = { path, ss: Uint8Array.from(ss, c => c === 'H' ? 1 : c === 'E' ? 2 : 0) }
+    // The kart ribbon's 0.034-unit loop radius becomes about 0.44 Å here.
+    const geometry = cartoon(chain, false, 0, null, 13 * SCALE)
+    geometry.userData.paint({ mode: 'structure', loop: '#42ddff', helix: '#ff445b', sheet: '#ffbb30' })
+    scene.add(new T.Mesh(geometry, material))
+  }
+  return { scene, material, light, bounds: new T.Sphere().setFromPoints(points), camera: new T.PerspectiveCamera() }
+}
 
 // A single strip with two poses. The first traces the actual Cα helix turns
 // and flattens sheet zigzags. The second follows the unrolled race surface,
 // including the lead-in, inner cylinders and finish straight.
 function ribbon(track, ca) {
-  const { course, residues } = track
+  const { course, closed } = track
+  const inset = closed ? 1 : 0
+  const tails = closed ? 0 : 8
+  const residues = closed ? [0, ...track.residues, track.length] : track.residues
+  if (closed) {
+    const grid = ca[0].clone().lerp(ca.at(-1), 0.5)
+    ca = [grid, ...ca, grid]
+  }
   const last = ca.length - 1
-  const helix = new Uint8Array(ca.length), strandEnd = new Uint16Array(ca.length)
-  for (const [a, b] of course.helices) helix.fill(1, a - 1, b)
-  for (const [a, b] of course.sheets) strandEnd.fill(b, a - 1, b)
-  const trace = new T.CatmullRomCurve3(ca.map((p, i) => {
-    if (!i || i === last || helix[i]) return p
+  const helix = new Uint8Array(ca.length), strandEnd = new Uint32Array(ca.length)
+  for (const [a, b] of course.helices) helix.fill(1, a - 1 + inset, b + inset)
+  for (const [a, b] of course.sheets) strandEnd.fill(b + inset, a - 1 + inset, b + inset)
+  const trace = new T.CatmullRomCurve3(ca.slice(0, ca.length - inset).map((p, i) => {
+    if (!i || i === last || helix[i] || track.section(residues[i]).bridge) return p
     return p.clone().multiplyScalar(0.5).addScaledVector(ca[i - 1], 0.25).addScaledVector(ca[i + 1], 0.25)
-  }))
-  const steps = Math.min(8, Math.floor(4000 / last))
-  const rows = last * steps + 1 + 16
+  }), closed)
+  const steps = clamp(Math.floor(4000 / last), 1, 8)
+  const rows = last * steps + 1 + 2 * tails
   const position = new Float32Array(rows * SIDES * 3)
   const deck = new Float32Array(position.length), profile = new Float32Array(position.length)
+  const bridge = new Float32Array(rows * SIDES)
   const indices = []
   const center = new V(), side = new V(), normal = new V(), tangent = new V()
   const point = new V(), frame = makeFrame(), road = makeFrame()
   for (let k = 0; k < rows; k++) {
-    const s = (k - 8) / steps
+    const s = (k - tails) / steps
     const u = clamp(s, 0, last)
     const i = Math.round(u), j = Math.min(last - 1, Math.floor(u))
-    const d = s < 0 ? T.MathUtils.lerp(-15 * track.step, residues[0], k / 8) : s > last
+    const d = s < 0 ? T.MathUtils.lerp(gridStartIndex(track) * track.step, residues[0], k / 8) : s > last
       ? T.MathUtils.lerp(track.length + 11 * track.step, residues[last], (rows - 1 - k) / 8)
       : T.MathUtils.lerp(residues[j], residues[j + 1], u - j)
     track.frame(d, 0, 0, frame)
@@ -49,6 +79,8 @@ function ribbon(track, ca) {
     const thick = alpha || beta ? 4.8 : 9
     const cap = Math.sqrt(Math.max(0, 1 - ((s - u) * steps / 8) ** 2))
     const span = track.sample(d, 'span'), offset = track.sample(d, 'offset')
+    const crossing = track.section(d).bridge
+    const distance = closed ? Math.min(d, track.length - d) : d
     for (let a = 0; a < SIDES; a++) {
       const x = Math.cos(a * TAU / SIDES), y = Math.sin(a * TAU / SIDES)
       const idx = k * SIDES + a
@@ -58,46 +90,53 @@ function ribbon(track, ca) {
       // At map scale exaggerate the width a little, except on the grid
       // where the actual starting line comes into view.
       track.frame(d, offset + x * span, 1.45 * y, road)
-      point.copy(road.pos).sub(frame.pos).multiplyScalar(1 + 0.72 * smooth(20, 180, d))
+      point.copy(road.pos).sub(frame.pos).multiplyScalar(1 + 0.72 * smooth(20, 180, distance))
         .add(frame.pos).toArray(deck, idx * 3)
       profile[idx * 3] = d / track.length
       profile[idx * 3 + 1] = x
       profile[idx * 3 + 2] = s !== u ? 0 : alpha ? 1 : beta ? -1 : 0
+      bridge[idx] = crossing ? 1 : 0
       if (k) {
         const next = k * SIDES + (a + 1) % SIDES
         indices.push(idx - SIDES, next - SIDES, idx, idx, next - SIDES, next)
       }
     }
   }
+  if (closed) position.copyWithin(position.length - SIDES * 3, 0, SIDES * 3)
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(position, 3))
   geo.setAttribute('deck', new T.BufferAttribute(deck, 3))
   geo.setAttribute('profile', new T.BufferAttribute(profile, 3))
+  geo.setAttribute('bridge', new T.BufferAttribute(bridge, 1))
   geo.setIndex(indices)
   return geo
 }
 
 // A light sweeps from the C-terminus back to the starting grid. Shade the
 // moving surface itself so twists and turns keep their depth as they unfold.
-function paint(length) {
+function paint(track) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { sweep: { value: 0 }, lengthM: { value: length } },
+    uniforms: { sweep: { value: 0 }, lengthM: { value: track.length }, circuit: { value: track.closed } },
     vertexShader: `
       attribute vec3 deck, profile;
+      attribute float bridge;
+      uniform bool circuit;
       uniform float sweep;
       varying vec3 vProfile, view;
-      varying float change;
+      varying float change, crossing;
       void main() {
         vProfile = profile;
-        change = smoothstep(0., .24, sweep + clamp(profile.x, 0., 1.) - 1.);
+        crossing = bridge;
+        float progress = circuit ? 1.-abs(2.*profile.x-1.) : clamp(profile.x, 0., 1.);
+        change = smoothstep(0., .24, sweep + progress - 1.);
         vec4 mv = modelViewMatrix * vec4(mix(position, deck, change), 1.);
         view = mv.xyz;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       varying vec3 vProfile, view;
-      varying float change;
+      varying float change, crossing;
       uniform float lengthM;
       void main() {
         vec3 n = normalize(cross(dFdx(view), dFdy(view)));
@@ -114,6 +153,7 @@ function paint(length) {
         float dash = 1.-smoothstep(.10,.18,abs(fract(dist/25.)-.5));
         vec3 pavement = mix(vec3(.13,.18,.38), color, .13+.62*(helix+sheet));
         color = mix(color, pavement, change);
+        color = mix(color, vec3(.16, 1., .42), crossing);
         color *= .34 + .55*smoothstep(-.4,.62,lit) + .21*smoothstep(.57,.61,lit);
         color += vec3(.7,.82,1.) * (rim*.29 + gloss*.46);
         color += change * (edge * vec3(1.,.57,.14) + dash * (1.-smoothstep(.05,.13,abs(vProfile.y))) * vec3(.7,.9,1.));
@@ -132,8 +172,9 @@ export class Flyover {
     this.target = new V()
     const ca = track.course.ca.map(p => new V(...p).multiplyScalar(SCALE))
     this.fold = new T.Sphere().setFromPoints(ca)
+    if (track.structure) this.structure = fullStructure(track.structure)
     this.direction = this.target.subVectors(this.grid.pos, this.fold.center).dot(this.grid.right) < 0 ? -1 : 1
-    this.model = new T.Mesh(ribbon(track, ca), paint(track.length))
+    this.model = new T.Mesh(ribbon(track, ca), paint(track))
     this.model.frustumCulled = false
     this.scene.add(this.model)
     this.still = still
@@ -148,12 +189,18 @@ export class Flyover {
 
   // Use the shared clock, including for a guest who arrives during the orbit.
   view(chase, time) {
-    const { grid, fold, target, camera, still } = this
-    const t = clamp(time + COUNTDOWN + FLYOVER, 0, FLYOVER)
+    const { grid, fold, target, camera, still, structure } = this
+    const t = time + COUNTDOWN + FLYOVER
+    // Three seconds of full structure, then a short dissolve in place.
+    // Only after isolation do we reframe the circuit and dive to the grid.
+    this.reveal = structure ? smooth(-0.6, 0, t) : 1
+    const wide = structure && !still ? 1 - smooth(0, 1.45, t) : 0
     const { aspect, fov } = chase
     const angle = Math.atan(Math.tan(T.MathUtils.degToRad(fov / 2)) * Math.min(aspect, 1))
-    const outer = (fold.radius + 32) * 1.25 / Math.sin(angle)
-    const turn = still ? 0 : smooth(-1, 5.2, t)
+    const fit = 1.25 / Math.sin(angle)
+    const extent = wide ? T.MathUtils.lerp(fold.radius, structure.bounds.radius, wide) : fold.radius
+    const outer = (extent + 32) * fit
+    const turn = still ? 0 : smooth(-1, 5.2, t) - 0.26 * smooth(0, -STRUCTURE_TIME, t)
     const zoom = still ? 0 : smooth(2.15, 5.35, t)
     const yaw = this.direction * (1.94 - 1.94 * turn)
     const pitch = 0.35 + 0.42 * Math.sin(turn * Math.PI)
@@ -164,6 +211,7 @@ export class Flyover {
     const distance = Math.exp(T.MathUtils.lerp(radius, Math.log(15), zoom))
     const offset = (1 - dive) * Math.min(1, distance / (fold.radius + 1))
     target.copy(grid.pos).lerp(fold.center, offset)
+    if (wide) target.lerp(structure.bounds.center, wide)
     camera.aspect = aspect
     camera.fov = fov
     camera.far = Math.max(640, outer * 3)
@@ -181,6 +229,18 @@ export class Flyover {
     camera.position.lerp(chase.position, settle)
     camera.quaternion.slerp(chase.quaternion, settle)
     camera.updateMatrixWorld()
+    if (this.reveal < 1) {
+      const { light, bounds } = structure
+      const overview = structure.camera.copy(camera)
+      // Reduced motion dissolves between two fixed frames.
+      if (still) {
+        const distance = (bounds.radius + 32) * fit
+        overview.position.sub(target).setLength(distance).add(bounds.center)
+        overview.far = distance * 3
+        overview.updateProjectionMatrix()
+      }
+      light.position.set(-0.45, 0.75, 0.9).applyQuaternion(camera.quaternion)
+    }
     this.detail = smooth(3.12, 3.92, t)
     // On wide screens the trailing rows pass below the camera before
     // the chase view takes over. A taller or static view never passes them.
@@ -196,30 +256,42 @@ export class Flyover {
       renderer.render(world.distant, world.horizon)
       renderer.clearDepth()
     }
-    // Dissolve the finished image, not the individual triangles. Only
-    // allocate the second view during the brief handoff to the real road.
-    if (this.detail < 1) {
-      if (this.detail > 0) {
+    const ribbonView = ({ scene, camera }) => {
+      sky()
+      renderer.render(this.veil, this.screen)
+      renderer.render(scene, camera)
+    }
+    // Both dissolves share one render target. Fading the complete image
+    // keeps the front and back faces of a chain from showing through.
+    const revealing = this.reveal < 1
+    const blend = revealing ? this.reveal : this.detail
+    if (blend < 1) {
+      if (blend > 0) {
         const { width, height } = renderer.domElement
         const scale = Math.min(1, 1280 / Math.max(width, height))
         this.image.setSize(Math.round(width * scale), Math.round(height * scale))
         renderer.setRenderTarget(this.image)
       }
-      sky()
-      renderer.render(this.veil, this.screen)
-      renderer.render(this.scene, this.camera)
-      if (!this.detail) return
+      ribbonView(revealing ? this.structure : this)
+      if (!blend) return
       renderer.setRenderTarget(null)
     }
-    sky()
-    renderer.render(world.scene, this.live)
-    if (this.detail < 1) {
-      this.transition.material.opacity = 1 - this.detail
+    if (revealing) ribbonView(this)
+    else {
+      sky()
+      renderer.render(world.scene, this.live)
+    }
+    if (blend < 1) {
+      this.transition.material.opacity = 1 - blend
       renderer.render(this.transition, this.screen)
     }
   }
 
   dispose() {
+    if (this.structure) {
+      for (const part of this.structure.scene.children) part.geometry?.dispose()
+      this.structure.material.dispose()
+    }
     this.model.geometry.dispose()
     this.model.material.dispose()
     this.veil.geometry.dispose()

@@ -26,7 +26,7 @@ test('Themes are stable local IDs with a valid panorama crop', () => {
   assert.equal(new Track(2, courses[0]).theme.id, 'winter-observatory')
 })
 
-test('A portable track preserves the route and pickups across themes and drops unrelated data', async () => {
+test('A portable track preserves pickups within a theme family and drops unrelated data', async () => {
   const json = trackJSON({ ...sample, file: 'private PDB', racers: [1, 2], sky: 'external' })
   const opened = await readTrackFile(new Blob([json]))
   assert.deepEqual(opened, sample)
@@ -34,11 +34,34 @@ test('A portable track preserves the route and pickups across themes and drops u
   const original = new Track(0)
   const restored = new Track(courses.length, opened)
   assert.notEqual(restored.theme, original.theme)
+  assert.equal(restored.theme.element, original.theme.element)
   assert.equal(restored.length, original.length)
   assert.deepEqual(restored.residues, original.residues)
   assert.deepEqual(restored.helices, original.helices)
   assert.deepEqual(restored.sheets, original.sheets)
   assert.deepEqual(restored.items, original.items)
+})
+
+test('Version 1 tracks without residue markers derive the variant from the saved theme', async () => {
+  const { traits, ...legacy } = sample
+  for (const element of ['slide', 'ragged']) {
+    const theme = themes.find(t => t.element === element).id
+    const course = { ...legacy, theme }
+    const file = { format: 'protein-cart-track', version: 1, course }
+    const opened = await readTrackFile(new Blob([JSON.stringify(file)]))
+    assert.deepEqual(JSON.parse(trackJSON(opened)), file)
+    const track = new Track(courses.length, opened)
+    if (element === 'slide') {
+      assert.ok(track.slides.length)
+      for (const slide of track.slides) {
+        assert.deepEqual(slide.cuts, [])
+        assert.deepEqual(slide.goods, [])
+      }
+    } else {
+      assert.ok(track.raggedHelices.length)
+      for (const h of track.raggedHelices) assert.deepEqual(h.goods, [])
+    }
+  }
 })
 
 test('A maximum size route fits the track file and WebSocket limits', async () => {
@@ -78,5 +101,5 @@ test('Unknown themes and malformed files cannot be applied or saved', async () =
   await assert.rejects(read({ ...data, format: 'other' }), /track file/)
   await assert.rejects(read({ ...data, course: { ...sample, helices: [[1, 500]] } }), /boundaries/)
   await assert.rejects(readTrackFile(new Blob(['{'])), /track file/)
-  await assert.rejects(readTrackFile(new Blob([' '.repeat(65537)])), /64 KiB/)
+  await assert.rejects(readTrackFile(new Blob([' '.repeat(2 * 1024 * 1024 + 1)])), /2 MiB/)
 })

@@ -2,8 +2,8 @@ import * as T from 'three'
 import { Batch, halo, rot, unlit } from './art.js'
 import { buffers, jets } from './race.js'
 import { racerModel } from './rivals.js'
-import { foldMesh, ribbonPainter } from './fold-mesh.js'
-import { TAU, clamp } from './track.js'
+import { cartoon, foldMesh } from './fold-mesh.js'
+import { TAU } from './track.js'
 
 const V = T.Vector3
 const cache = new Map()
@@ -102,57 +102,6 @@ function decode(buffer) {
   return { chains, surfaces, details }
 }
 
-// Sweep a flattened ribbon along helical C-alpha arcs and a round tube through turns.
-function cartoon(chain, low, index, scheme, thickness) {
-  const { path, ss } = chain
-  const geo = new T.BufferGeometry()
-  const colors = [], positions = [], faces = []
-  const curve = new T.CatmullRomCurve3(path)
-  const count = (path.length - 1) * (path.length > 650 ? (low ? 1 : 2) : (low ? 2 : 5))
-  const sides = low ? 6 : 10
-  const p = curve.getPoints(count)
-  const side = new V(0, 0, 1)
-  const palette = scheme ?? ['#ff286d', '#ff2940', '#ff8b07', '#4b40ff', '#0beded', '#942cff', '#ff1c55', '#ffcd09']
-  let stage = index
-  for (let i = 0; i <= count; i++) {
-    const progress = i / count * (path.length - 1)
-    const k = Math.round(progress)
-    const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(count, i + 1)]
-    const tangent = c.clone().sub(a).normalize()
-    const axis = b.clone().sub(a).cross(c.clone().sub(b)).normalize()
-    if (axis.dot(side) < 0) axis.negate()
-    if (axis.lengthSq() > 0) side.lerp(axis, ss[k] ? 0.62 : 0.18)
-    side.projectOnPlane(tangent).normalize()
-    if (!side.lengthSq()) side.set(0, 1, 0).projectOnPlane(tangent).normalize()
-    const normal = new V().crossVectors(tangent, side)
-    const weight = j => ss[clamp(j, 0, ss.length - 1)] ? 1 : 0
-    const f = (weight(k - 1) + weight(k) * 2 + weight(k + 1)) / 4
-    if (i && ss[k] && !ss[k - 1] && Math.round((i - 1) / count * (path.length - 1)) !== k) stage++
-    // Custom ribbons start white so the painter can reuse this shading for every color.
-    const color = new T.Color(thickness ? 0xffffff
-      : ss[k] ? palette[stage % palette.length] : '#ffecc0')
-    for (let j = 0; j < sides; j++) {
-      const t = TAU * j / sides
-      const w = Math.cos(t) * (0.034 + 0.054 * f) * (thickness ?? 1)
-      const h = Math.sin(t) * (0.034 - 0.016 * f) * (thickness ?? 1)
-      const v = b.clone().addScaledVector(side, w).addScaledVector(normal, h)
-      positions.push(v.x, v.y, v.z)
-      const shade = 1 - f * Math.pow(Math.abs(Math.cos(t)), 9) * 0.29
-      colors.push(color.r * shade, color.g * shade, color.b * shade)
-      if (i) {
-        const u = i * sides + j, next = i * sides + (j + 1) % sides
-        faces.push(u - sides, next - sides, u, u, next - sides, next)
-      }
-    }
-  }
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  if (thickness) geo.userData.paint = ribbonPainter(chain, geo.attributes.color, sides)
-  geo.setIndex(faces)
-  geo.computeVertexNormals()
-  return geo
-}
-
 function buildBody(info, index, low, { chains, surface, details, thickness }) {
   const group = new T.Group()
   for (const [i, chain] of chains.entries()) {
@@ -212,13 +161,13 @@ function makeEngines(type, low) {
   const key = type * 2 + Number(low)
   if (hardware.has(key)) return hardware.get(key)
   const hull = new Batch(), lights = new Batch()
-  const accent = ['#16608d', '#b53036', '#66339d', '#006859', '#9d2648'][type]
-  const trim = ['#ed9c42', '#ffb74f', '#dc558b', '#68ffd0', '#ffcc3e'][type]
+  const accent = ['#16608d', '#b53036', '#66339d', '#006859', '#9d2648', '#982337'][type]
+  const trim = ['#ed9c42', '#ffb74f', '#dc558b', '#68ffd0', '#ffcc3e', '#ffb352'][type]
   const plasma = jets[type].color
   const exits = []
   for (const sign of [-1, 1]) {
     const x = sign * 1.13, y = -0.06
-    const r = [0.335, 0.377, 0.228, 0.46, 0.205][type]
+    const r = [0.335, 0.377, 0.228, 0.46, 0.205, 0.48][type]
     const at = (u, v, w) => new V(x + sign * u, y + v, w)
     const panel = (a, b, c, d, color) => hull.quad(at(...a), at(...b), at(...c), at(...d), color)
     if (type === 3) {
@@ -232,6 +181,13 @@ function makeEngines(type, low) {
       for (const s of [-1, 1]) {
         panel([0.16, 0, -0.8], [0.77, s * 0.6, 0.85], [0.45, s * 0.31, 0.66], [0.15, 0, 0.37], accent)
         hull.rod(trim, at(0.21, 0, -0.76), at(0.77, s * 0.6, 0.85), 0.049, 0.014, 5)
+      }
+    } else if (type === 5) {
+      // Armored rails brace the octagonal exhaust above and below.
+      for (const s of [-1, 1]) {
+        hull.box(accent, x + sign * 0.28, y + s * 0.39, -0.07, 0.35, 0.26, 1.48)
+        hull.box(trim, x + sign * 0.28, y + s * 0.39, 0.68, 0.35, 0.26, 0.07)
+        hull.rod(steel, at(0.42, s * 0.39, -0.62), at(0.42, s * 0.39, 0.54), 0.075)
       }
     } else {
       const tip = type === 1 ? 0.93 : 0.78
@@ -247,7 +203,7 @@ function makeEngines(type, low) {
       : type === 2 ? [[0, -0.225], [0, 0.225]] : [[0, 0]]
     for (const [u, v] of pods) {
       const cx = x + sign * u, cy = y + v
-      const slices = type === 3 ? (low ? 16 : 32) : (low ? 9 : 16)
+      const slices = type === 5 ? 8 : type === 3 ? (low ? 16 : 32) : (low ? 9 : 16)
       const point = (z, radius, i) => new V(cx + Math.cos(i * TAU / slices) * r * radius,
         cy + Math.sin(i * TAU / slices) * r * radius, z)
       function band(z, radius, z2, radius2, color, batch = hull) {
@@ -258,6 +214,19 @@ function makeEngines(type, low) {
         }
       }
       exits.push([cx, cy, r])
+      if (type === 5) {
+        band(-1, 0, -1, 0.65, ink)
+        band(-1, 0.65, -0.82, 1, steel)
+        band(-0.82, 1, -0.66, 1.07, accent)
+        band(-0.66, 1.07, -0.58, 1.07, trim)
+        band(-0.58, 1.07, 0.26, 1.14, i => i % 2 ? metal : steel)
+        band(0.26, 1.14, 0.56, 1.14, accent)
+        band(0.56, 1.14, 0.8, 1, ink)
+        band(0.8, 1, 0.8, 0.81, i => i % 2 ? trim : plasma)
+        band(0.8, 0.81, 0.7, 0.64, metal)
+        band(0.7, 0.64, 0.7, 0, '#fffdf1', lights)
+        continue
+      }
       if (type === 3) {
         band(-0.56, 0.7, -0.51, 0.98, trim)
         band(-0.51, 0.98, -0.31, 1.04, accent)

@@ -1,6 +1,6 @@
 # Grand Prix and course libraries
 
-Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#random-cup) in the lobby. Switch between **Standard** and **Wild folds** to change all four proteins in the selected cup. Each set visits all 16 themes once, in the same order. No protein appears in both sets. Everyone can browse the rotating previews. The host chooses **Use** to replace the current order or **Keep first race only** to return to a single sprint.
+Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#random-cup) in the lobby. Switch between **Standard**, **Wild folds** and **Disulfides** to change all four proteins in the selected cup. Each set visits all 16 themes once, in the same order. The 48 courses use different PDB entries. Distances below assume three laps for circuits. Everyone can browse the rotating previews. The host chooses **Use** to replace the current order or **Keep first race only** to return to a single race.
 
 | Set | Cup | First | Second | Third | Fourth | km |
 | --- | --- | --- | --- | --- | --- | ---: |
@@ -12,8 +12,14 @@ Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#ra
 | Wild folds | Orbit Cup | Milk Run | Aquaporin Locks | Crystallin Lens | Papain Slalom | 32.77 |
 | Wild folds | Helix Cup | TIM Barrel | OmpA Ramparts | GFP Glow | Carbonic Curves | 43.30 |
 | Wild folds | Prism Cup | Porin Passage | Transducin Wheel | Pectate Spiral | Fibronectin Run | 68.33 |
+| Disulfides | Lantern Cup | Crambin Crescent | Albumin Arch | Lipase Crossing | Barley Braids | 18.49 |
+| Disulfides | Orbit Cup | Ovalbumin Oval | Brazzein Belt | BPTI Eclipse | RNase Triple Twist | 28.59 |
+| Disulfides | Helix Cup | Peroxidase Tide | Antibody Alley | Elastase Switchback | Copper Coil | 42.55 |
+| Disulfides | Prism Cup | Lactalbumin Links | Trypsin Turnpike | Transferrin Twin | Thaumatin Halo | 72.24 |
 
 ![The Wild Prism Cup in the second set](../theme_preview/course-sets/wild-prism.jpg)
+
+Each Disulfides cup race begins with a three-second view of all observed protein chains. The rest of the structure fades away over 0.6 seconds, leaving the circuit in place before the camera moves in.
 
 The [opening flyover](../theme_preview/course-sets/fly.jpg) shows the fold, its name and what it does. The same note appears [while you wait at the finish](../theme_preview/course-sets/wait.jpg) and stays on the [score sheet](../theme_preview/course-sets/standings.jpg). These notes describe the named proteins. The road sometimes covers only the domain or chain available in the linked structure.
 
@@ -23,15 +29,16 @@ All these courses also work as single races and in custom series. Use **My track
 
 - First place earns one point per kart in that heat. Each following finisher receives one fewer. With four karts, finishing second earns three points. A DNF earns zero.
 - [Overall standings](../theme_preview/standings.jpg) show the latest place and time, points earned, running total and the gap to the leader. Arrows mark changes in the overall order. Equal totals use the latest race order, including progress for unfinished karts.
-- The host can press **Next race** or wait 12 seconds. Joining mid-series lets you watch. Reconnect in the same tab within eight seconds to recover your own seat.
+- After each race, the standings stay up for 30 seconds. When every human racer presses **Skip wait** below the rankings, the next race starts or everyone returns to the lobby. Joining mid-series lets you watch without voting. Reconnect in the same tab within eight seconds to recover your seat and vote.
+- Three cards highlight unusual stats from the latest race, including at least two different human drivers when possible. On narrow screens the cards appear below the rankings.
 - At the final gate, up to three drivers with points take the podium. **View podium** hides the score sheet. **Show standings** brings it back. If nobody scored, only the standings appear. Reduced motion keeps the camera and karts still.
-- The [20-second finale](../theme_preview/ceremony.mp4) uses the real karts and gear on the last course. In this staged Helix Cup example, Hemoglobin wins the last heat. GFP and Astra tie at 28 points, and GFP takes the crown by placing second ahead of Astra in third. The host can return to the lobby early. The track order stays ready for a replay and points reset.
+- The [20-second preview of the finale](../theme_preview/ceremony.mp4) uses the real karts and gear on the last course. In this staged Helix Cup example, Hemoglobin wins the last heat. GFP and Astra tie at 28 points, and GFP takes the crown by placing second ahead of Astra in third. Back in the lobby, the track order stays ready for a replay and points reset.
 
 ## Source chains and course measurements
 
-Each road uses all observed Cα positions from one author chain in the first model of the linked PDB entry. Some entries cover a domain, construct or variant of a larger protein. The numbers describe the playable trace. A missing terminus contributes no extra road.
+Each sprint uses all observed Cα positions from one author chain in the first model of the linked PDB entry. Some entries cover a domain, construct or variant of a larger protein. The numbers describe the playable trace. A missing terminus contributes no extra road.
 
-The game reads helix and sheet spans from mmCIF annotations. It counts every remaining position as loop. The baker rejects gaps longer than 4.2 Å between successive Cα positions. The three colors in a preview show each share of the whole trace. Distances include the grid, finish straight and compressed helix axes.
+The game reads helix and sheet spans from mmCIF annotations. It counts every remaining position as loop. The baker rejects gaps longer than 4.2 Å between successive Cα positions. Preview colors show the share of residues in each section. On circuits the two cysteines for each crossing count as bridge anchors. Sprint distances include the grid, finish straight and compressed helix axes.
 
 ### Standard
 
@@ -84,6 +91,49 @@ The second set allows 150–400 observed residues and has no balance requirement
 | Pectate Spiral | [1PLU · A](https://www.rcsb.org/structure/1PLU) | Shadow of M87 | 352 | 43 | 90 | 219 | 32.3% | 62.2% | 16.58 |
 | Fibronectin Run | [1FNF · A](https://www.rcsb.org/structure/1FNF) | Last Spectrum | 368 | 0 | 166 | 202 | 0.0% | 54.9% | 19.67 |
 
+### Disulfides
+
+Each lap follows one or more stretches of backbone. Read each row from left to right. A slash means a disulfide crossing. The last cysteine connects back to the first over the checkered bridge. Positions count observed Cα atoms from one on the author chain. A run with decreasing numbers follows the chain in reverse.
+
+| Course | PDB · chain | Default theme | Backbone runs | Cα | km per lap | km for 3 laps |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Crambin Crescent | [1CRN · A](https://www.rcsb.org/structure/1CRN) | Moonlit Valley | 3 → 40 | 38 | 1.37 | 4.12 |
+| Albumin Arch | [1AO6 · A](https://www.rcsb.org/structure/1AO6) | Glass Tide | 120 → 165 | 46 | 1.38 | 4.15 |
+| Lipase Crossing | [1TCA · A](https://www.rcsb.org/structure/1TCA) | Winter Observatory | 22 → 64 | 43 | 1.67 | 5.01 |
+| Barley Braids | [1LIP · A](https://www.rcsb.org/structure/1LIP) | Lava Caldera | 3 → 28 / 73 → 87 / 48 → 50 | 44 | 1.74 | 5.21 |
+| Ovalbumin Oval | [1OVA · A](https://www.rcsb.org/structure/1OVA) | Vesper Station | 73 → 120 | 48 | 2.06 | 6.17 |
+| Brazzein Belt | [1BRZ · A](https://www.rcsb.org/structure/1BRZ) | Silent Belt | 4 → 52 | 49 | 2.20 | 6.61 |
+| BPTI Eclipse | [5PTI · A](https://www.rcsb.org/structure/5PTI) | Midnight Transit | 5 → 55 | 51 | 2.39 | 7.18 |
+| RNase Triple Twist | [5RSA · A](https://www.rcsb.org/structure/5RSA) | Crown of Storms | 26 → 40 / 95 → 110 / 58 → 84 | 58 | 2.87 | 8.62 |
+| Peroxidase Tide | [1HCH · A](https://www.rcsb.org/structure/1HCH) | Nuclear Tides | 11 → 91 | 81 | 2.78 | 8.33 |
+| Antibody Alley | [1CLY · H](https://www.rcsb.org/structure/1CLY) | Golgi Narrows | 22 → 96 | 75 | 3.71 | 11.14 |
+| Elastase Switchback | [1QNJ · A](https://www.rcsb.org/structure/1QNJ) | Crista Cathedral | 127 → 184 / 214 → 194 | 79 | 3.66 | 10.99 |
+| Copper Coil | [2C9V · A](https://www.rcsb.org/structure/2C9V) | Polymerase Drift | 57 → 146 | 90 | 4.03 | 12.09 |
+| Lactalbumin Links | [1A4V · A](https://www.rcsb.org/structure/1A4V) | Orchid Flood | 6 → 120 | 115 | 4.24 | 12.71 |
+| Trypsin Turnpike | [2PTN · A](https://www.rcsb.org/structure/2PTN) | Polysome Passage | 109 → 210 | 102 | 4.77 | 14.30 |
+| Transferrin Twin | [1A8E · A](https://www.rcsb.org/structure/1A8E) | Shadow of M87 | 116 → 135 / 329 → 192 | 158 | 6.22 | 18.66 |
+| Thaumatin Halo | [3AL7 · A](https://www.rcsb.org/structure/3AL7) | Last Spectrum | 9 → 204 | 196 | 8.86 | 26.58 |
+
+![All 16 bridge decks in play](../theme_preview/disulfides.jpg)
+
+Choose **PDB** to make a [circuit from a structure](../README.md#disulfide-circuits). On an imported chain, each disulfide spanning at least 25 positions is a route option. Combinations form simple loops, so a lap visits each selected residue once. Both directions and every crossed bridge are available as starting choices. The first 64 routes appear immediately. Use **Show more routes** for the next group.
+
+To try the route on the left, fetch **5RSA**, choose the **58 Cα** circuit and set **Start bridge** to **Cys 40–95**. Select **Reverse** to leave the gate toward residue 40. To draw four circuits like the ones on the right, open **Random Cup** and choose **Disulfides**. Use the circular arrow beside a race to replace just that protein.
+
+<img src="disulfide-course.jpg" width="270" alt="RNase A circuit in reverse with three disulfide crossings"> <img src="disulfide-draw.jpg" width="270" alt="Four disulfide races drawn from RCSB with a redraw button on each race">
+
+#### Search the archive
+
+[The search tool](../tools/find-disulfides.js) requests all experimental entries with reported disulfides from the [RCSB Search API](https://search.rcsb.org/) and reads their polymer connections from the [RCSB Data API](https://data.rcsb.org/). It keeps unique cysteine pairs in the same chain and symmetry copy with a sequence index difference of 25–199. Run it independently of the game.
+
+```sh
+node tools/find-disulfides.js --output .test-output/bridges.tsv --overwrite
+```
+
+The [27 December 2026 results](disulfide-bridges.tsv.gz) contain 267,326 candidate pairs across 48,647 PDB entries from 64,751 entries checked. The table uses mmCIF `label_asym_id` and `label_seq_id`. Give the output a `.tsv.gz` suffix for a compressed copy. Results change as the archive grows.
+
+Some deposits lack coordinates for part of the sequence. The baker and live draws check the observed trace again, require a continuous backbone on each run and keep the complete lap within 200 residues. Manual imports can exceed 200.
+
 ### The proteins
 
 | Protein | Source | In-game note |
@@ -120,6 +170,22 @@ The second set allows 150–400 observed residues and has no balance requirement
 | [Transducin β](https://www.rcsb.org/structure/1TBG) | Cow | This propeller-shaped subunit helps relay light signals in the retina. |
 | [Pectate lyase C](https://www.rcsb.org/structure/1PLU) | Erwinia chrysanthemi | It cuts chains of pectate that help hold plant cells together. |
 | [Fibronectin](https://www.rcsb.org/structure/1FNF) | Human | It helps cells attach to the network of proteins around them. |
+| [Crambin](https://www.rcsb.org/structure/1CRN) | Crambe hispanica | This tiny seed protein packs three disulfide bridges into just 46 residues. |
+| [Serum albumin](https://www.rcsb.org/structure/1AO6) | Human | Albumin carries fatty acids through the bloodstream. |
+| [Lipase B](https://www.rcsb.org/structure/1TCA) | Candida antarctica | This yeast enzyme can split the ester bonds in fats. |
+| [Lipid transfer protein](https://www.rcsb.org/structure/1LIP) | Barley | A pocket inside this barley protein can hold a lipid. |
+| [Ovalbumin](https://www.rcsb.org/structure/1OVA) | Chicken | Ovalbumin is the most abundant protein in chicken egg white. |
+| [Brazzein](https://www.rcsb.org/structure/1BRZ) | Pentadiplandra brazzeana | This small, sweet protein comes from the fruit of an African plant. |
+| [Trypsin inhibitor](https://www.rcsb.org/structure/5PTI) | Cow | This protein fits into the active site of trypsin and blocks it. |
+| [Ribonuclease A](https://www.rcsb.org/structure/5RSA) | Cow | This enzyme from the pancreas cuts RNA into shorter pieces. |
+| [Horseradish peroxidase](https://www.rcsb.org/structure/1HCH) | Horseradish | This plant enzyme uses hydrogen peroxide to oxidize other molecules. |
+| [Antibody fragment](https://www.rcsb.org/structure/1CLY) | Mouse and human | The heavy and light chains together form a binding site at the tip of an antibody. |
+| [Pancreatic elastase](https://www.rcsb.org/structure/1QNJ) | Pig | This digestive enzyme can break down the stretchy protein elastin. |
+| [Superoxide dismutase](https://www.rcsb.org/structure/2C9V) | Human | This human enzyme uses copper to help clear reactive superoxide. |
+| [α-Lactalbumin](https://www.rcsb.org/structure/1A4V) | Human | This milk protein helps another enzyme make lactose. |
+| [Trypsin](https://www.rcsb.org/structure/2PTN) | Cow | Trypsin helps digest proteins in the small intestine. |
+| [Transferrin](https://www.rcsb.org/structure/1A8E) | Human | Each of the two lobes of this blood protein can carry one iron ion. |
+| [Thaumatin](https://www.rcsb.org/structure/3AL7) | Thaumatococcus daniellii | Eight disulfide bridges help hold this intensely sweet fruit protein together. |
 
 PCNA Climb follows a [monomeric yeast PCNA variant](https://www.rcsb.org/structure/3GPN). The large DNA-bound polymerase and clamp in its scenery are a separate [human complex, 6TNY](https://www.rcsb.org/structure/6TNY). The [environment notes](themes/12-polymerase-drift.md) identify the measured and idealized parts.
 
@@ -127,7 +193,7 @@ PCNA Climb follows a [monomeric yeast PCNA variant](https://www.rcsb.org/structu
 
 Open [**Proteins**](../theme_preview/gameplay/protein-racers.jpg) or **CPU racers** in the lobby. Select a racer and drag the model to rotate it. Choose **Use setup** to equip the displayed kart, jets and buffer. To try the same protein with your current equipment, use the garage arrows.
 
-Flags mark the next CPU lineup. The host fills up to seven free seats, skipping proteins chosen by human players. The lineup rotates between events and stays together throughout a cup.
+Flags mark the next CPU lineup. The host fills up to 11 free seats, skipping proteins chosen by human players. The lineup rotates between events and stays together throughout a cup.
 
 | Kart preview | PDB · chains | Cα | Jets | Boost buffer | Driving profile |
 | --- | --- | ---: | --- | --- | --- |
@@ -158,14 +224,17 @@ The game ships with these assets and runs offline. To regenerate them, use the [
 src=$(mktemp -d)
 for id in 2A4V 3NTK 3FIQ 1EQ6 2CAR 2BJI 9JWR 1XM8 4PYH 1I7P 1Z4R 1MR3 3T7F 3GPN 5P21 1B9K \
           1MBN 1IES 1QU7 1C1G 1BEB 1J4N 1HK0 9PAP 8TIM 1BXW 1GFL 2CBA 2POR 1TBG 1PLU 1FNF \
+          1CRN 1AO6 1TCA 1LIP 1OVA 1BRZ 5PTI 5RSA 1HCH 1CLY 1QNJ 2C9V 1A4V 2PTN 1A8E 3AL7 \
           2HHB 4INS 1UBQ 1CLL 2VB1 1EZG 2POL 1AVD 1FHA 1U19 1SMD
 do
   curl -fL "https://files.rcsb.org/download/$id.cif" -o "$src/$id.cif" || break
 done
 node tools/bake-circuits.js --source "$src" --output public/assets/circuits.js --overwrite
+node tools/bake-disulfides.js --source "$src" --output public/assets/disulfides.js --overwrite
 python tools/bake_rivals.py --source "$src" --output public/assets/rivals --overwrite
 npm test
 npm run test:prix
+npm run test:disulfides
 ```
 
-[The course baker](../tools/bake-circuits.js) uses the same parsing and span rules as the import dialog. [The rival baker](../tools/bake_rivals.py) keeps chain breaks, chooses the highest occupancy copy of an atom and generates both levels of detail. The highlighted atoms follow the mmCIF component bonds and explicit links, including 50 heavy-atom connections per heme and all three insulin disulfides. The game serves the resulting drawing assets locally. [The cup definitions](../public/circuits.js) and [the driver list](../public/rivals.js) are shared by solo play and LAN rooms.
+The [sprint](../tools/bake-circuits.js) and [disulfide](../tools/bake-disulfides.js) bakers use the same parsing and span rules as the import dialog. [The rival baker](../tools/bake_rivals.py) keeps chain breaks, chooses the highest occupancy copy of an atom and generates both levels of detail. The highlighted atoms follow the mmCIF component bonds and explicit links, including 50 heavy-atom connections per heme and all three insulin disulfides. The game serves the resulting drawing assets locally. [The cup definitions](../public/circuits.js) and [the driver list](../public/rivals.js) are shared by solo play and LAN rooms.

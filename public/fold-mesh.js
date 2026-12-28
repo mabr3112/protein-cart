@@ -1,4 +1,5 @@
-import { Box3, BufferGeometry, Color, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
+import { Box3, BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
+import { clamp, TAU } from './track.js'
 
 // Face the long axis toward the two jets. Rotate the whole assembly together
 // so the handedness and the positions of separate chains are preserved.
@@ -112,6 +113,57 @@ export function ribbonPainter({ ss, offset, sequence }, colors, sides) {
     }
     colors.needsUpdate = true
   }
+}
+
+// Sweep a flattened ribbon along helical C-alpha arcs and a round tube through turns.
+export function cartoon(chain, low, index, scheme, thickness) {
+  const { path, ss } = chain
+  const geo = new BufferGeometry()
+  const colors = [], positions = [], faces = []
+  const curve = new CatmullRomCurve3(path)
+  const count = (path.length - 1) * (path.length > 650 ? (low ? 1 : 2) : (low ? 2 : 5))
+  const sides = low ? 6 : 10
+  const p = curve.getPoints(count)
+  const side = new Vector3(0, 0, 1)
+  const palette = scheme ?? ['#ff286d', '#ff2940', '#ff8b07', '#4b40ff', '#0beded', '#942cff', '#ff1c55', '#ffcd09']
+  let stage = index
+  for (let i = 0; i <= count; i++) {
+    const progress = i / count * (path.length - 1)
+    const k = Math.round(progress)
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(count, i + 1)]
+    const tangent = c.clone().sub(a).normalize()
+    const axis = b.clone().sub(a).cross(c.clone().sub(b)).normalize()
+    if (axis.dot(side) < 0) axis.negate()
+    if (axis.lengthSq() > 0) side.lerp(axis, ss[k] ? 0.62 : 0.18)
+    side.projectOnPlane(tangent).normalize()
+    if (!side.lengthSq()) side.set(0, 1, 0).projectOnPlane(tangent).normalize()
+    const normal = new Vector3().crossVectors(tangent, side)
+    const weight = j => ss[clamp(j, 0, ss.length - 1)] ? 1 : 0
+    const f = (weight(k - 1) + weight(k) * 2 + weight(k + 1)) / 4
+    if (i && ss[k] && !ss[k - 1] && Math.round((i - 1) / count * (path.length - 1)) !== k) stage++
+    // Custom ribbons start white so the painter can reuse this shading for every color.
+    const color = new Color(thickness ? 0xffffff
+      : ss[k] ? palette[stage % palette.length] : '#ffecc0')
+    for (let j = 0; j < sides; j++) {
+      const t = TAU * j / sides
+      const w = Math.cos(t) * (0.034 + 0.054 * f) * (thickness ?? 1)
+      const h = Math.sin(t) * (0.034 - 0.016 * f) * (thickness ?? 1)
+      const v = b.clone().addScaledVector(side, w).addScaledVector(normal, h)
+      positions.push(v.x, v.y, v.z)
+      const shade = 1 - f * Math.pow(Math.abs(Math.cos(t)), 9) * 0.29
+      colors.push(color.r * shade, color.g * shade, color.b * shade)
+      if (i) {
+        const u = i * sides + j, next = i * sides + (j + 1) % sides
+        faces.push(u - sides, next - sides, u, u, next - sides, next)
+      }
+    }
+  }
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  if (thickness) geo.userData.paint = ribbonPainter(chain, geo.attributes.color, sides)
+  geo.setIndex(faces)
+  geo.computeVertexNormals()
+  return geo
 }
 
 export function foldMesh(protein, low) {

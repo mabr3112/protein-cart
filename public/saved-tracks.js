@@ -1,7 +1,8 @@
-import { checkedCourse } from './course.js'
+import { checkedCourse, MAX_TRACK_BYTES } from './course.js'
 
 const FORMAT = 'protein-cart-track'
-const VERSION = 1
+// Older games would silently drive a lap as a sprint. Keep v1 for sprints.
+const version = course => course?.route ? 2 : 1
 
 // Persist just the recipe for rebuilding the road, including the resolved sky
 // even on a built-in course. Never save a raw structure, room or race state.
@@ -11,15 +12,15 @@ function savedCourse(course) {
 }
 
 export function trackJSON(course) {
-  return JSON.stringify({ format: FORMAT, version: VERSION, course: savedCourse(course) })
+  return JSON.stringify({ format: FORMAT, version: version(course), course: savedCourse(course) })
 }
 
 export async function readTrackFile(file) {
-  if (file.size > 64 * 1024) throw new Error('Track files must be 64 KiB or smaller.')
+  if (file.size > MAX_TRACK_BYTES) throw new Error('Track files must be 2 MiB or smaller.')
   let data
   try { data = JSON.parse(await file.text()) } catch { /* report the same error for non-track files */ }
   if (data?.format !== FORMAT) throw new Error('Choose a Protein Cart track file (.pc-track.json).')
-  if (data.version !== VERSION) throw new Error('This game cannot read that track file version.')
+  if (data.version !== version(data.course)) throw new Error('This game cannot read that track file version.')
   return savedCourse(data.course)
 }
 

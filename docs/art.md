@@ -1,8 +1,43 @@
 # Environment art
 
-Each of the 16 environments has an original opaque panorama and a square paving texture. All 32 are local WebP files. The first 14 pairs were generated from scratch with the built-in `image_gen` tool. The two newest briefs came with their own paintings and tiles. The game renders the lettering, scenery models, roadway geometry, karts, engine effects and interface separately.
+Each of the 16 environments has an original opaque panorama, a square paving texture, a disulfide bridge deck and a special surface. All 64 are local WebP files. The first 14 pairs were generated from scratch with the built-in `image_gen` tool. The two newest briefs came with their own paintings and tiles. The game renders the lettering, scenery models, roadway geometry, karts, engine effects and interface separately.
 
 See the [race environment guide](themes/README.md) for the fourteen numbered briefs, road integration, score format and comparison shots. The [gallery review](themes/review.md) and [soundtrack notes](themes/soundtrack.md) give the theme IDs and measurements.
+
+## β-slides and ragged helices
+
+The [race lineup](../theme_preview/variants/lineup.jpg) pairs each sky with its own 512 × 512 WebP in [public/assets/variants](../public/assets/variants). The textures use a darker, quieter palette so the open edges, prizes and rising spikes stand out. The [prompt set](../theme_preview/variants/PROMPTS.md) includes the three comparison themes, their night treatments and the remaining thirteen tiles.
+
+The `element` field in [themes.js](../public/themes.js) selects one family. [track-elements.js](../public/track-elements.js) calculates cut profiles, crest stations, pickups and collision surfaces. [element-art.js](../public/element-art.js) uses those stations to build the actual paving, underside, fractured rims, warning collars and moving spikes. [slide-traces.js](../public/slide-traces.js) anchors twin strips to the road behind each grounded kart. The local [track trials](../theme_preview/variants/README.md) render the same meshes.
+
+## Disulfide bridge decks
+
+Each environment has its own 512 × 512 WebP deck in `public/assets/bridges/`. The bridge mesh reads the tile for the current theme, including when a player changes the scenery on an imported track. The cables, sulfur spheres, illuminated edges and gate are geometry.
+
+These 16 tiles were generated from scratch with the built-in `image_gen` tool. For the exact prompt for each tile, join the following opening, its motif in the table and the closing paragraph with single spaces. Each output was encoded as WebP with `cwebp -resize 512 512 -q 81 -m 6`.
+
+Use case: stylized-concept. A game-ready square 1:1 seamless repeatable floor texture map for the deck of a fantasy hover-racing bridge. Single flat opaque surface, straight down orthographic, edge-to-edge without perspective.
+
+| File | Motif |
+| --- | --- |
+| `moonlit-valley.webp` | Moonlit Valley. Deep cobalt slate slabs, paired interwoven brass crescents and golden stars set in flush walnut planks, with narrow teal enamel seams. |
+| `glass-tide.webp` | Glass Tide. Translucent sapphire sea ice mosaic, large cut shards and layered frosted turquoise wave fans joined with copper, a few pale peach reflections. |
+| `winter-observatory.webp` | Winter Observatory. Frosted steel-blue tiles engraved with fine circular astrolabe arcs, very small inlaid eight-pointed silver stars and icy mint facets. |
+| `caldera-of-bells.webp` | Lava Caldera. Charred, cool black basalt pavers jointed with molten tangerine veins and angular hammered bronze bands, lava glow inside cracks only. |
+| `vesper-station.webp` | Vesper Station. Indigo orbital dock armor, copper trapezoid panels with clipped corners, small antique white recessed rivets and amber solar cells. |
+| `silent-belt.webp` | Silent Belt. Ochre meteorite iron slabs, darker slate regolith flecks and round shallow impact pits, brushed brass cross plates, weathered terracotta. |
+| `midnight-transit.webp` | Midnight Transit. Dark aubergine lacquer tiles, overlapping eclipsed purple discs edged with fine brass coronas, magenta and tiny rose-gold star points. |
+| `crown-of-storms.webp` | Crown of Storms. Mulberry and storm blue ceramic inlaid with stylish swirling cloud curls and pale cyan traces of lightning, fine white gold outlines. |
+| `nuclear-tides.webp` | Nuclear Tides. Periwinkle and dark indigo translucent membrane panels, octagonal iris pores studded with small lilac beads and floating golden threads embedded in glass. |
+| `golgi-narrows.webp` | Golgi Narrows. Bottle green enamel surface of overlapping rounded jade and turquoise scales with parallel coral-pink folded ribbons and tiny honey orbs set into brass. |
+| `crista-cathedral.webp` | Crista Cathedral. Layered undulating copper pleats, deeply shaded teal folds, inset mint pearls along gilded ridges, like finely pleated cloisonne. |
+| `polymerase-drift.webp` | Polymerase Drift. Deep petrol blue and oxidized copper plates with paired braided pale turquoise and brass double helices running vertically, dusty rose short crosspieces. |
+| `orchid-flood.webp` | Orchid Flood. Dark jade leaf ceramic tilework with inlaid pale rose orchid petals and curving gold vines, tiny opal dew drops. |
+| `polysome-passage.webp` | Polysome Passage. Deep malachite mosaic with branching meandering mint chains of softly rounded mismatched coral and moss-green bead pairs, sunken bronze outlines. |
+| `shadow-of-m87.webp` | Shadow of M87. Almost black gunmetal violet tiles carved with elliptical ember rings, fiery orange and copper orbital eddies, sparse copper sparks. |
+| `last-spectrum.webp` | Last Spectrum. Faceted midnight prism glass with seven thin continuous jewel-colored ribbons running vertically in rainbow order, interrupted by offset black crystal diamonds with amber edging. |
+
+Make a lovely handcrafted early-2000s console game tile, bold geometric pattern with medium sized details, crisp beveled inlay, chunky hand painted gouache shading, softly worn edges. Repeat motifs across the surface. Keep the middle slightly quieter to read a kart on it. Flat even diffuse light, rich mid-dark values with selective bright accents, no global gradient, no vignette. Seamless tile across both axes. No illustration of an actual bridge, vehicles, scenery, side rails, obstacles, arrows, typography, logos, frames, or borders.
 
 ## Moonlit valley
 

@@ -132,6 +132,7 @@ kbd{font:inherit;color:#c5dbe2;padding:1px 5px;border:1px solid #71869988;border
 #extras :is(button,a){display:flex;align-items:center;gap:7px;color:var(--gold);padding:10px 0;white-space:nowrap}
 #extras :is(#garage,#overdrive){color:var(--aqua)}
 #extras #cupAlbum{color:#ffe0a5}
+#extras #trials{grid-column:1/-1;justify-content:center}
 @media(min-width:951px) and (max-width:1110px){
   #extras :is(button,a){font-size:14px;gap:5px}
 }
@@ -160,14 +161,14 @@ dialog [hidden]{display:none}
   #extras{display:flex;border:0;gap:12px;margin:0;padding:0}
   #extras :is(button,a){font-size:14px;gap:5px}
 }
-@media(max-width:763px){
+@media(max-width:850px){
   aside{flex-wrap:wrap}
-  #extras{gap:0;order:1;width:100%;border-top:1px solid #bd975844}
+  #extras{gap:0;order:1;width:100%;border-top:1px solid #bd975844;justify-content:space-between}
   #extras :is(button,a){padding:9px 5px;gap:6px;font-size:clamp(13px,3.8vw,16px)}
   #mobile{max-width:56vw;font-size:15px;padding:6px}
   #brand img{width:min(23vw,84px)}
 }
-@media(max-width:455px){
+@media(max-width:580px){
   #extras{display:grid;grid-template-columns:1fr 1fr}
   #extras :is(button,a){justify-content:center;padding:7px}
 }
@@ -201,6 +202,9 @@ dialog [hidden]{display:none}
       </button>
       <a id="overdrive" href="overdrive/selected/index.html" title="Try the race HUD, rocket boosts and sound effects">
         <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg><span>Boost &amp; HUD</span>
+      </a>
+      <a id="trials" href="variants/index.html" title="Compare three grades and explore the 16 race themes">
+        <svg viewBox="0 0 24 24"><path d="M2 5h4c4 0 8 12 13 12h3M2 10h4c4 0 8 12 13 12M14 3l7 7m-5 0h5V5"/></svg><span>Track trials</span>
       </a>
     </nav>
     <select id="mobile" aria-label="Race theme"></select>

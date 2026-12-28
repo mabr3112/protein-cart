@@ -1,6 +1,6 @@
 import { rng } from './random.js'
 
-export const MEGA_TIME = 1
+export const DOUBLE_TAP_TIME = 0.3
 export const MEGA_COST = 5
 // Scale both ends of the swept hitbox and the visible fireball together.
 // The shooter's 12 m safety radius is independent of the projectile.
@@ -17,8 +17,14 @@ export const TELE_DIVE = 0.3
 export const TELE_STUN = 2.6
 export const MEGA_STUN = 1.82
 export const AUTO_TIME = 8
+export const GLYCINE_TIME = 20
+export const TESTOSTERONE_TIME = 10
+export const IPTG_TIME = 20
+export const ATP_TIME = 1.65
+export const SHIELD_BOOST_TIME = 2
+export const SULFUR_TIME = 5
 export const GRAVITY_TIME = 8
-export const GRAVITY_FACTOR = 1.4
+export const GRAVITY_FACTOR = 1.6
 export const SHOT_SPEEDS = { oxygen: 155, mega: 99.2, insulin: 148, tele: 210 }
 
 // Each column totals 100 before filtering. The front defends, the pack
@@ -27,17 +33,20 @@ export const rewards = {
   single:  { name: 'Lipid', color: '#ffc964', front: 28, middle: 6, back: 1 },
   triple:  { name: 'Triple lipid', color: '#ffac50', front: 17, middle: 6, back: 1 },
   sugar:   { name: 'Sugar', color: '#a2f771', front: 9, middle: 12, back: 15 },
-  shield:  { name: 'Shield', color: '#5dffee', front: 39, middle: 20, back: 5 },
-  heme:    { name: 'Heme', color: '#ff746d', front: 7, middle: 11, back: 4 },
-  insulin: { name: 'Insulin', color: '#ff86d3', front: 0, middle: 18, back: 3 },
-  tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 28 },
-  iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, middle: 8, back: 21 },
+  shield:  { name: 'Shield', color: '#5dffee', front: 37, middle: 14, back: 2 },
+  testosterone: { name: 'Testosterone', color: '#ff9250', front: 2, middle: 6, back: 8 },
+  heme:    { name: 'Heme', color: '#ff746d', front: 7, middle: 11, back: 2 },
+  insulin: { name: 'Insulin', color: '#ff86d3', front: 0, middle: 11, back: 1 },
+  c14:     { name: 'C14', color: '#ffdb52', front: 0, middle: 7, back: 2 },
+  tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 24 },
+  iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, middle: 8, back: 17 },
   gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, middle: 9, back: 3 },
+  glycine: { name: 'Glycine – backbone only', color: '#63fff5', front: 0, middle: 0, back: 5, comeback: true },
   tele:    { name: 'Telepathic shot', color: '#69bbff', front: 0, middle: 0, back: 5, comeback: true },
   super:   { name: 'Super boost', color: '#ffeb92', front: 0, middle: 0, back: 14, comeback: true },
 }
 
-export function rollReward(racers, p, random, tankFull = false) {
+export function rollReward(racers, p, random, tankFull = false, fullRails = false) {
   let ahead = 0, gap = 0, target = false
   for (const q of racers) {
     if (q === p) continue
@@ -51,7 +60,8 @@ export function rollReward(racers, p, random, tankFull = false) {
   let total = 0
   const pool = []
   for (const [kind, { front, middle, back, comeback: rare }] of Object.entries(rewards)) {
-    if ((rare && !comeback) || (kind === 'sugar' && tankFull) || (kind === 'tele' && !target)) continue
+    if (kind === 'glycine' && fullRails) continue
+    if ((rare && !comeback) || (kind === 'sugar' && tankFull) || (!target && (kind === 'tele' || kind === 'c14'))) continue
     const weight = position <= 0.5 ? front + (middle - front) * position * 2
       : middle + (back - middle) * (position * 2 - 1)
     if (!weight) continue
@@ -67,24 +77,31 @@ export function rollReward(racers, p, random, tankFull = false) {
 export function placeBoxes(track, items, seed) {
   const { residues, length, course } = track
   const random = rng(seed ^ 0x51b0ce5)
-  // Give even a fast kart a run-up. The race clock also gates every box
-  // for the first ten seconds, including launches with stacked boosts.
-  const opening = BOX_START * 62
+  // Give even a fast kart a run-up. The race clock gates ordinary rows
+  // for ten seconds. Suspended cases belong to their specific gaps.
+  const opening = track.closed ? 0 : BOX_START * 62
   if (residues.at(-1) < opening) return
   const count = Math.max(1, Math.round(length / 520 - 0.25))
   const spacing = (length - opening) / (count - 0.25)
   const slots = Array.from({ length: count }, () => [])
+  const ramps = new Set(items.filter(o => o.kind === 'ramp').map(o => o.ca))
   for (let i = 0; i < residues.length; i++) {
+    const ca = i + 1
     const trait = course.traits?.[i] ?? '-'
-    const hurdle = trait === 'P'
     let d = residues[i]
-    if (d < opening || trait === 'G' || track.section(d).pinch) continue
+    if (d < opening || trait === 'G' || ramps.has(ca)) continue
+    const { pinch, bridge, tube, slide, ragged } = track.section(d)
+    if (pinch || bridge || slide || ragged) continue
     // Separate fallback boxes from native pickups on a busy Cα.
-    const busy = !hurdle && ('CDEVLIT'.includes(trait) || track.section(d).tube === 1)
-    if (busy && residues[i + 1]) d += Math.min(9, (residues[i + 1] - d) * 0.35)
-    if (track.section(d).pinch) continue
+    const hurdle = trait === 'P'
+    const busy = !hurdle && ('CDEVLIT'.includes(trait) || tube === 1)
+    if (busy && residues[i + 1]) {
+      d += Math.min(9, (residues[i + 1] - d) * 0.35)
+      const next = track.section(d)
+      if (next.pinch || next.slide || next.ragged || next.bridge) continue
+    }
     const slot = Math.min(count - 1, Math.floor((d - opening) / spacing + 0.25))
-    slots[slot].push({ d, ca: i + 1, hurdle, busy })
+    slots[slot].push({ d, ca, hurdle, busy })
   }
 
   // Score adjacent rows together. An earlier fallback can then move out
@@ -115,9 +132,16 @@ export function placeBoxes(track, items, seed) {
   while (site.d) {
     const { d, ca, hurdle } = site
     const offset = track.sample(d, 'offset')
-    const pitch = Math.min(5.2, track.sample(d, 'span') / 2)
-    for (let lane = 0; lane < 4; lane++) {
-      items.push({ d, ca, hurdle, kind: 'box', x: offset + (lane - 1.5) * pitch, halfWidth: pitch / 2 })
+    const width = 2 * track.sample(d, 'span')
+    const height = hurdle ? 4.26 : 1.85
+    // Inside a tube, raised cases sit on a smaller circle than the road.
+    // Reserve room for the corners as the cases turn.
+    const minPitch = 3.8 / (1 + Math.min(0, track.sample(d, 'curvature')) * height)
+    const lanes = Math.max(1, Math.min(6, Math.floor(width / minPitch)))
+    const pitch = Math.min(Math.max(5.2, minPitch), width / lanes)
+    for (let lane = 0; lane < lanes; lane++) {
+      const x = offset + (lane - (lanes - 1) / 2) * pitch
+      items.push({ d, ca, hurdle, kind: 'box', x, height, halfWidth: pitch / 2 })
     }
     site = site.prev
   }

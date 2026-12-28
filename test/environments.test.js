@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { courses } from '../public/circuits.js'
+import { courses, customSlot } from '../public/circuits.js'
 import { bases } from '../public/assets/bases.js'
 import { doubleHelix, readComplex } from '../public/environments/duplex.js'
 import { readSurfaces } from '../public/environments/surfaces.js'
@@ -11,7 +11,7 @@ import { raceScore, raceScores } from '../public/scores/index.js'
 import { fanfare } from '../public/scores/podium.js'
 import { Sound } from '../public/sound.js'
 import { parseStructure, courseFromChain } from '../public/structure.js'
-import { MENU_THEME, themes } from '../public/themes.js'
+import { courseTheme, MENU_THEME, themes } from '../public/themes.js'
 import { Track } from '../public/track.js'
 
 const asset = name => readFileSync(new URL('../public/assets/' + name, import.meta.url))
@@ -33,20 +33,36 @@ test('Every setting has its own road and portrait crop', () => {
 })
 
 test('Each theme has two distinct race arrangements in the same meter', () => {
-  for (const field of ['title', 'style']) {
-    assert.equal(new Set(songs.map(song => song[field])).size, themes.length * 2)
-  }
+  // Nuclear Tides and Golgi Narrows have different tracks titled Undertow.
+  assert.equal(new Set(songs.map(song => song.title + ' ' + song.bpm)).size, songs.length)
+  assert.equal(new Set(songs.map(song => song.style)).size, songs.length)
   for (const theme of themes) {
     const original = raceScore(theme.id, 'original')
     const alt = raceScore(theme.id, 'overdrive')
     assert.equal(raceScore(theme.id), alt)
     assert.equal(original, raceScores[theme.id])
     assert.equal(alt.beats ?? 4, original.beats ?? 4)
+    if (alt.file) {
+      assert.equal(alt.duration, 180)
+      assert.ok(asset(alt.file + '.mp3').length > 0)
+      assert.notEqual(alt.fallback, original)
+      continue
+    }
     assert.ok(alt.bpm > original.bpm && alt.bpm <= original.bpm * 1.12, theme.name)
     assert.notDeepEqual(alt.bars.slice(0, 8), original.bars.slice(0, 8), theme.name)
     assert.notEqual(alt.play, original.play)
   }
   assert.throws(() => raceScore(MENU_THEME, 'oops'), /Unknown race mix/)
+})
+
+test('Only Moonlit Valley and Golgi Narrows use the Horizon recordings', () => {
+  assert.deepEqual(songs.filter(song => song.file).map(s => [s.title, s.bpm, s.file]), [
+    ['Solar Wind', 160, 'music/solar-wind'], ['Undertow', 176, 'music/undertow'],
+  ])
+  assert.equal(raceScore('moonlit-valley').title, 'Solar Wind')
+  assert.equal(raceScore('golgi-narrows').title, 'Undertow')
+  assert.equal(raceScore('nuclear-tides', 'original').bpm, 138)
+  assert.equal(raceScore('polysome-passage').title, 'Frameshift')
 })
 
 test('Changing the local mix follows the race clock and leaves other cues alone', () => {
@@ -86,7 +102,12 @@ test('A late spectator can change mixes during a pause without losing the race c
   assert.ok(times[2] >= 35 && times[2] < 36)
 })
 
-test('All themes round-trip on every built-in and an imported PDB without changing the race', async () => {
+test('Every theme round-trips the route and rebuilds its own track variant', async () => {
+  const families = ['ragged', 'slide'].map(element => themes.filter(t => t.element === element))
+  assert.deepEqual(families.map(group => group.length), [8, 8])
+  const spans = track => track.helices.map(h => [h.start, h.end, h.inside, h.radius])
+  const slopes = track => track.slides.map(s => [s.first, s.last, s.start, s.end, s.grade,
+    s.cuts.map(c => [c.ca, c.start, c.end, c.hole, c.large, c.side])])
   const text = courses[0].ca.slice(0, 27).map((v, i) => {
     const kind = ['GLY', 'LYS', 'PRO', 'VAL'][i % 4]
     return 'ATOM  ' + String(i + 1).padStart(5) + '  CA  ' + kind + ' B' + String(i + 8).padStart(4) +
@@ -97,22 +118,37 @@ test('All themes round-trip on every built-in and an imported PDB without changi
   assert.equal(imported.traits[0], 'G')
   assert.equal(imported.traits[2], 'P')
   for (const [i, course] of [...courses, imported].entries()) {
-    const baseline = new Track(i, course)
+    // Scenery can change within a family without moving its pads or rewards.
+    const [ragged, slide] = families.map(([theme]) => new Track(i, { ...course, theme: theme.id }))
+    assert.equal(ragged.length, slide.length)
+    assert.deepEqual(ragged.residues, slide.residues)
+    assert.deepEqual(ragged.sheets, slide.sheets)
+    assert.deepEqual(spans(ragged), spans(slide))
+    assert.equal(ragged.slides.length, 0)
+    assert.equal(slide.raggedHelices.length, 0)
     for (const theme of themes) {
-      const file = new Blob([trackJSON({ ...course, theme: theme.id })])
-      const track = new Track(courses.length, await readTrackFile(file))
+      const recipe = { ...course, theme: theme.id }
+      const restored = await readTrackFile(new Blob([trackJSON(recipe)]))
+      assert.deepEqual(restored, recipe, course.name + ' / ' + theme.name)
+      assert.equal(courseTheme(restored, customSlot), theme)
+
+      // Rebuild one alternate per family and the short import in every theme.
+      if (course !== imported && !families.some(group => theme === group[1])) continue
+      const baseline = theme.element === 'ragged' ? ragged : slide
+      const track = new Track(customSlot, restored)
       assert.equal(track.theme, theme)
-      assert.equal(track.course.traits, course.traits)
       assert.equal(track.length, baseline.length)
-      for (const key of ['residues', 'helices', 'sheets', 'pads', 'items']) {
-        assert.deepEqual(track[key], baseline[key], theme.name + ' ' + key)
+      for (const key of ['residues', 'helices', 'sheets', 'pads', 'items', 'raggedHelices']) {
+        assert.deepEqual(track[key], baseline[key], course.name + ' / ' + theme.name + ' / ' + key)
       }
+      assert.deepEqual(slopes(track), slopes(baseline), course.name + ' / ' + theme.name)
     }
   }
 })
 
 test('Run the real sequencer through the end of each cue and over the loop boundary', () => {
-  for (const song of [...songs, fanfare]) {
+  for (const cue of [...songs, fanfare]) {
+    const song = cue.fallback ?? cue
     const tick = 60 * (song.beats ?? 4) / song.bpm / song.steps
     const steps = song.bars.length * song.steps
     let notes = 0, drums = 0
@@ -137,12 +173,16 @@ test('Run the real sequencer through the end of each cue and over the loop bound
   }
 })
 
-test('The 9R9O model keeps the message, transfer RNA and nascent peptide in register', () => {
-  const { chains, traces } = readSurfaces(Uint8Array.from(asset('ribosome.bin')).buffer, 2)
+function assertSurfaces(chains) {
   for (const { points, faces } of chains) {
     assert.ok(points.length && points.every(Number.isFinite))
     assert.ok(faces.length && faces.every(i => 3 * i < points.length))
   }
+}
+
+test('The 9R9O model keeps the message, transfer RNA and nascent peptide in register', () => {
+  const { chains, traces } = readSurfaces(Uint8Array.from(asset('ribosome.bin')).buffer, 2)
+  assertSurfaces(chains)
   const { message, transfer, peptide } = traces
   assert.deepEqual([message.length, transfer.length, peptide.length], [7, 76, 17])
   assert.ok(message[0][0] < message.at(-1)[0])
@@ -154,10 +194,7 @@ test('The 9R9O model keeps the message, transfer RNA and nascent peptide in regi
 test('The polymerase model keeps the blocked primer and the incoming nucleotide separate', () => {
   const { chains, dna } = readComplex(Uint8Array.from(asset('polymerase.bin')).buffer)
   assert.equal(chains.length, 7)
-  for (const { points, faces } of chains) {
-    assert.ok(points.length && points.every(Number.isFinite))
-    assert.ok(faces.length && faces.every(i => 3 * i < points.length))
-  }
+  assertSurfaces(chains)
   assert.equal(dna.bound.length, 23)
   assert.equal(dna.bound[0][1][0], 'C')
   assert.equal(dna.tail.at(-1)[0] + dna.incoming[0], 'AT')

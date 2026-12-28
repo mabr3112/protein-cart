@@ -78,7 +78,7 @@ const pursuit = riff([0, 2, 5, 6, 9, 11, 14, 16], [
   [gm, 62, 62, 58, 55, 62, 65, 63], [eb, 62, 63, 67, 70, 69, 67, 63],
   [dm, 65, 65, 64, 62, 57, 62, 65], [a, 64, 61, 58, 57, 55, 52, 61],
 ])
-const overdrive = {
+const switchback = {
   title: 'Switchback', style: 'Reverse bass', bpm: 168, steps: 16, echo: [3, 0.13], gain: 0.637,
   bars: [...pursuit, ...reply, ...hook, ...pursuit, ...breakdown, ...reply, ...pursuit,
     ...hook.slice(0, 4), ...pursuit.slice(4)],
@@ -112,7 +112,10 @@ const overdrive = {
 }
 
 export const race = {
-  overdrive,
+  overdrive: {
+    title: 'Solar Wind', style: 'Hard trance', bpm: 160, steps: 16,
+    file: 'music/solar-wind', duration: 180, gain: 1, fallback: switchback,
+  },
   title: 'Redline', style: 'Hardbass', bpm: 160, steps: 16,
   bars: [...hook, ...reply, ...climb, ...hook, ...breakdown, ...climb, ...hook, ...hook.slice(0, 4),
     [bb, [[0, 70, 6], [6, 69, 2], [8, 65, 4], [12, 62, 4]]],

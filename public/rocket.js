@@ -1,10 +1,16 @@
-// One sound per jet, in the same order as race.js.
+// Steady loops and their auditioned playback rates at idle and full throttle.
+const bigBlock = { name: 'Big Block', file: '01-big-block', min: 0.57, max: 1.52 }
+const singularity = { name: 'Singularity', file: '02-singularity', min: 0.74, max: 1.58 }
+const earthmover = { name: 'Earthmover', file: '04-earthmover', min: 0.69, max: 1.36 }
+
+// Boost and motor pairings in the same order as race.js.
 export const rockets = [
-  { name: 'Atlas + Ratchet', file: 'atlas-ratchet' }, // Ion Comet
-  { name: 'Quasar', file: 'quasar' },                 // Solar Flare
-  { name: 'Twin Coils', file: 'twin-coils' },         // Plasma Twin
-  { name: 'Maglev', file: 'maglev' },                 // Vortex Ring
-  { name: 'Bit Rocket', file: 'bit-rocket' },         // Pulse Trio
+  { name: 'Atlas + Ratchet', file: 'atlas-ratchet', motor: bigBlock }, // Ion Comet
+  { name: 'Quasar', file: 'quasar', motor: bigBlock },                 // Solar Flare
+  { name: 'Twin Coils', file: 'twin-coils', motor: singularity },      // Plasma Twin
+  { name: 'Maglev', file: 'maglev', motor: earthmover },               // Vortex Ring
+  { name: 'Bit Rocket', file: 'bit-rocket', motor: singularity },      // Pulse Trio
+  { name: 'Backfire', file: 'backfire', motor: earthmover },           // Ironclad
 ]
 
 // Keep the attack and shutdown outside the loop. Crossfade the last 90 ms

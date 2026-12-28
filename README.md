@@ -2,7 +2,7 @@
 
 **[Play solo in your browser](https://mabr3112.github.io/protein-cart/)** · **[Download the game](https://github.com/mabr3112/protein-cart/releases/latest)** · [Set up from source](#set-up-from-source)
 
-Race along a protein backbone alone or with up to seven friends on one local network. Strap jets to a RiffDiff retro-aldolase or [fly your own protein](#race-your-own-protein) from the N-terminus to the C-terminus. Pick one of 32 Grand Prix circuits, enter a four-race cup, or build a series from PDB IDs, local structures and saved tracks. Lysozyme Sprint and T4 Overdrive are also available under **Classics**.
+Race along a protein backbone alone or with up to 11 friends on one local network. Strap jets to a RiffDiff retro-aldolase or [fly your own protein](#race-your-own-protein) on a sprint or a [disulfide circuit](#disulfide-circuits). Pick one of 48 Grand Prix tracks, enter a four-race cup, or build a series from PDB IDs, local structures and saved tracks. Lysozyme Sprint and T4 Overdrive are also available under **Classics**.
 
 ![Protein Cart title screen with RAD29](docs/title.jpg)
 
@@ -10,7 +10,7 @@ Race along a protein backbone alone or with up to seven friends on one local net
 
 ## Play solo
 
-Choose **Play**, pick a course and press **Start race**. Set **CPU racers** to zero for a time trial. Use the garage arrows to try six RADs and [16 more protein racers](docs/circuits.md#cpu-racers) with your current equipment. Open **Proteins** to inspect a kart and choose **Use setup** to take its jets and buffer too. Flags show the CPU lineup. You need a browser with WebGL 2 and a keyboard or touchscreen.
+Choose **Play**, pick a course and press **Start race**. CPUs fill the grid to 12 racers by default. Choose a smaller number under **CPU racers**, or set it to zero for a time trial. Use the garage arrows to try six RADs and [16 more protein racers](docs/circuits.md#cpu-racers) with your current equipment. Open **Proteins** to inspect a kart and choose **Use setup** to take its jets and buffer too. Flags show the CPU lineup. You need a browser with WebGL 2 and a keyboard or touchscreen.
 
 The browser edition runs each race in its own tab. Once your browser has cached the site, you can reopen it offline while the cache lasts. Local structure files and library draws work offline. Looking up a PDB ID or drawing from RCSB requires internet access. Reloading ends a solo race. Use **My tracks → Download** to transfer saved tracks between editions.
 
@@ -41,14 +41,16 @@ To refresh an installation, close the game and run `Setup.cmd --overwrite` or `s
 ### Racing with friends
 
 - Enter your name in the **You** row. Pick a racer with **Proteins**, the arrows or the RAD swatches, or choose **Upload** for your own structure. Drag the model to inspect the fold. Choose jets and click the flask to cycle buffers.
-- The multiplayer lobby shows each player's racer and ready status above the chat. Type a message and press **Enter** or **Send**. The expand button next to **Send** gives the list and chat more space. Tap it again to bring back race setup. The room keeps up to 50 messages in memory until everyone leaves.
-- The host selects the course and CPU count. Choose **CPU level**, **Track level** and **Race speed** independently. Choose zero CPUs for a time trial or a race with friends. Human drivers get priority over CPUs at the eight-kart limit.
+- The multiplayer lobby shows each player's racer and ready status above the chat. Type a message and press **Enter** or **Send**. The expand button beside the bell gives the list and chat more space. Tap it again to bring back race setup. The room keeps up to 50 messages in memory until everyone leaves.
+- Ring the **bell** beside **Send** to get the other racers’ attention. When you’re alone, you hear the bell yourself. In solo play it sits beside **My tracks**. You can ring once every three seconds. Open the speaker menu and check **Mute lobby bell** to keep the visual notice without the chime.
+- The host selects the course and can lower the CPU count. By default, CPUs fill any open spots on the 12-kart grid. Choose **CPU level**, **Track level** and **Race speed** independently. Choose zero CPUs for a time trial or a race with friends. Human drivers get priority over CPUs at the 12-kart limit.
 - Choose **Single Race**, **Grand Prix** or **Random Cup** above the course. The gold highlight shows the active format. **Single Race** keeps just the first course in the current order.
-- Open **My tracks** to save the lobby course or load a route. Click its scenery thumbnail to change the environment. With **+ PDB**, you can pick a theme before fetching an ID or opening a local structure. The preview keeps your choice when you change chains or residue ranges.
-- Guests press **Ready**. The host presses **Start race**. Each heat opens with a 5.5-second flyover. The protein ribbon unfolds into the course, then the camera settles behind your kart for **3, 2, 1**. Your device’s reduced-motion setting replaces the orbit with a steady view and a fade to the grid.
-- Join mid-race with **Watch**. Tap **Next kart** or use your steering or jump keys to switch views. A free seat is reserved for you when the series returns to the lobby. With eight human racers, spectators can still watch and return to the title when the lobby reopens.
+- Open **My tracks** to save the lobby course or load a route. Click its scenery thumbnail to change the environment. With **PDB**, you can pick a theme before fetching an ID or opening a local structure. The preview keeps your choice when you change chains or residue ranges.
+- In **Single Race**, the dice beside **PDB** draw a protein from RCSB. Check the preview and pick a chain and range. Choose **Random** to draw again or **Use course** to race. For an offline draw use **My tracks → Random**.
+- Guests press **Ready**. The host presses **Start race**. On the 16 Disulfides cup courses, the full protein cartoon appears for three seconds, then fades to just the circuit. Every course has a 5.5-second flyover. The protein ribbon unfolds into the course, then the camera settles behind your kart for **3, 2, 1**. Your device’s reduced-motion setting replaces the orbit with a steady view and a fade to the grid.
+- Join mid-race with **Watch**. Tap **Next kart** or use your steering or jump keys to switch views. A free seat is reserved for you when the series returns to the lobby. With 12 human racers, spectators can still watch and return to the title when the lobby reopens.
 - Reloading the same tab recovers a seat for eight seconds. If the host leaves, the next player takes over.
-- The clock stops at the checkered line. Watch your kart [boost through the arch](theme_preview/gameplay/finish.mp4) before following the next driver. The classics have a four-minute limit and a 35-second cutoff after the first finish. Longer courses extend those limits. At the end of the series, the host can return everyone to the lobby or wait 20 seconds for the automatic return.
+- The clock stops at the checkered line. Watch your kart [boost through the arch](theme_preview/gameplay/finish.mp4) before following the next driver. The classics have a four-minute limit and a 35-second cutoff after the first finish. Longer courses extend those limits. Everyone stays on the results screen for 30 seconds before the next race or the return to the lobby. To leave early together, all human racers press **Skip wait** below the rankings. Spectators and CPUs have no vote.
 
 ![Multiplayer lobby with the racers, ready status, chat and race setup](docs/lobby.jpg)
 
@@ -78,21 +80,35 @@ Up to four lobbies can run at once. Set `MAX_LOBBIES` to a number from 1 to 16 t
 
 ## Grand Prix
 
-Open **Grand Prix** in the lobby. Switch between **Standard** and **Wild folds** for two versions of the Lantern, Orbit, Helix and Prism cups. Both sets visit the same 16 themes in the same order. Wild folds starts with short, helical courses and ends with a 19.67 km run across four fibronectin repeats.
+Open **Grand Prix** in the lobby. Choose **Standard**, **Wild folds** or **Disulfides** for the Lantern, Orbit, Helix and Prism cups. All three sets visit the same 16 themes in the same order. Wild folds starts with short, helical courses and ends with a 19.67 km run across four fibronectin repeats.
 
-Each cup shows four rotating tracks, their environments, distances and residue counts. The color bars show helices, sheets and loops. The points preview updates with the size of the grid. The protein name and function appear in the preview, on the starting flyover, while you wait for other drivers to finish and on the standings.
+Each cup shows four rotating tracks, their environments, distances and residue counts. The color bars show helices, sheets, loops and any bridge anchors. The points preview updates with the size of the grid. The protein name and function appear in the preview, on the starting flyover, while you wait for other drivers to finish and on the standings.
+
+To replace a race, choose **PDB** on its card. Enter an ID, open a local file or choose a saved track. **Replace race** updates the preview. You can change several races before choosing **Use custom Grand Prix** to share all four. Close the preview to discard your edits. Reopen **Grand Prix** to see the shared lineup.
 
 The host chooses **Use** on a cup, waits for guests to ready up, then presses **Start Grand Prix**. Selecting a cup replaces the current order. Open the cup again to change it or **Keep first race only**. See [cup orders, protein sources and measurements](docs/circuits.md).
 
 ![Four protein tracks in the Helix Cup](theme_preview/helix-cup.jpg)
 
+### Disulfide circuits
+
+Choose **Grand Prix → Disulfides** for 16 closed tracks on 16 new proteins. Start with **Crambin Crescent** in the Lantern Cup. The gate sits halfway across a disulfide bridge. Cross it to complete a lap. The gate shows the next lap number, then **FINISH** on the final lap. Green sections on the map mark bridges. Each of the [16 themes has its own bridge deck](theme_preview/disulfides.jpg).
+
+Circuits default to **3 laps**. Once a circuit is in the race order, the host can choose **1–9 laps** in the lobby. The setting applies to every circuit in that series. Sprints still have one finish line. The distance shown in the lobby and cup preview includes all laps.
+
+For a single draw, select **PDB → Random disulfide circuit**. The game finds a suitable protein at RCSB and selects a bridge and direction. You can change both before racing.
+
+For your own circuit, open **PDB** and load a structure such as [5RSA](https://www.rcsb.org/structure/5RSA). Select a chain marked **S–S**. Under **Race route**, choose a single bridge or a combination. Try **Reverse** under **Direction** or change the **Start bridge** on a combined route. The preview lists each stretch of backbone in driving order. **Show more routes** reveals further combinations on proteins with many bridges.
+
 ### Random Cup
 
 Choose **Random Cup** to draw four proteins from the [RCSB Protein Data Bank](https://www.rcsb.org/) and four different random themes. Review the models and distances, then choose **Use Random Cup** and **Start Random Cup**. You can redraw or close the preview without changing the lobby. **From library** draws from matching built-in tracks and works offline.
 
-To edit one race, open **Random Cup** and use the controls under the protein name. **↻ Redraw** replaces only that protein. Choose **From RCSB** or **From library**. The theme stays the same. To change just the scenery, pick a theme from the dropdown. Themes used by the other three races are unavailable. Choose **Use Random Cup** to share the changes with everyone, or close the preview to discard them.
+To edit one race, open **Random Cup** and use the controls under the protein name. **↻ Redraw** replaces only that protein. Choose **From RCSB** or **From library**. The theme stays the same. Choosing **PDB ID or file** lets you pick a protein outside the draw rules and turns the lineup into a custom Grand Prix. To change just the scenery, pick a theme from the dropdown. Themes used by the other three races are unavailable. Choose **Use Random Cup** to share the changes with everyone, or close the preview to discard them.
 
-Each chain has 150–500 observed residues. Helices and sheets must each make up 30–70% of their combined residue count. Loops still form part of the track. For example, 60 helix, 40 sheet and 100 loop residues give a 60/40 split on a 200-residue course.
+Choose **Disulfides** in the draw menu for four circuits. Every selected bridge joins cysteines 25–199 positions apart, counting along the observed chain. A single bridge gives 26–200 residues including both ends. The same limits apply to the built-in Disulfides cups.
+
+In **Sprints**, each chain has 150–500 observed residues. Helices and sheets must each make up 30–70% of their combined residue count. Loops still form part of the track. For example, 60 helix, 40 sheet and 100 loop residues give a 60/40 split on a 200-residue course.
 
 Only the host contacts RCSB. To keep downloads small, the [Search API](https://search.rcsb.org/) query selects experimental entries with one model and at most 18,000 deposited atoms. The game samples across the index, then checks the specific chain and its annotations in the downloaded mmCIF. The host shares the four accepted tracks with seated players. Everyone gets the same order, scenery and points rules.
 
@@ -100,7 +116,7 @@ Only the host contacts RCSB. To keep downloads small, the [Search API](https://s
 
 ### Make your own series
 
-The host chooses the first course and presses **+ Add race** underneath it for each additional sprint. Select **Tracks** or **PDB ID or file**, choose the theme and press **Add to series**. Use ↑ and ↓ to change the order. The list scrolls and accepts repeat courses, including the same structure in different environments. Editing the list clears guest readiness.
+The host chooses the first course and presses **+ Add race** underneath it for each additional sprint or circuit. Select **Tracks** or **PDB ID or file**, choose the theme and press **Add to series**. Use ↑ and ↓ to change the order. The list scrolls and accepts repeat courses, including the same structure in different environments. Editing the list clears guest readiness.
 
 **Start series** keeps the same racers and equipment through the last heat. Custom series and preset cups use the same scoring and awards.
 
@@ -108,7 +124,9 @@ The host chooses the first course and presses **+ Add race** underneath it for e
 
 The grid has two staggered lanes. The first kart starts front left and the second starts half a row back on the right. Each later race reverses the previous heat's finish order, including CPU racers. The winner starts last. Drivers who didn't finish start ahead of the finishers, with the least distance covered first.
 
-The winner earns one point per kart in that heat. Each following finisher gets one fewer point. A DNF earns zero. The [scoreboard](theme_preview/standings.jpg) shows each driver's latest finish, points earned, total, gap to the leader and places gained or lost. The latest race breaks points ties. The host can press **Next race** or wait 12 seconds.
+The winner earns one point per kart in that heat. Each following finisher gets one fewer point. A DNF earns zero. The [scoreboard](theme_preview/standings.jpg) shows each driver's latest finish, points earned, total, gap to the leader and places gained or lost. The latest race breaks points ties. The countdown and **Skip wait** button show the remaining time and votes.
+
+Three cards beside the standings highlight unusual performances from that heat. A sugar binge can earn **Prediabetic**, repeated falls **Organ donor**, and a string of slams **Flatline**. The cards feature at least two different human racers when available. On a narrow screen, scroll below the standings to see them.
 
 The last track hosts a [crowning ceremony](theme_preview/ceremony.mp4) for the top three drivers who scored. Use **View podium** to hide the standings. Returning to the lobby clears the scores and keeps the track order for a replay. Save individual tracks to keep them after the room empties.
 
@@ -116,18 +134,18 @@ The last track hosts a [crowning ceremony](theme_preview/ceremony.mp4) for the t
 
 | Key | Action |
 | --- | --- |
-| W or ↑ | Accelerate |
-| S or ↓ | Brake |
-| A / D or ← / → | Tap to adjust your line or hold to turn. Release to keep your new heading. |
-| 1 | Tap to fire one O₂. Hold for 1 s and release to fire a mega shot using five O₂. |
+| ↑ or Num 8, W | Accelerate |
+| ↓ or Num 5, S | Brake |
+| ← / → or Num 4 / 6, A / D | Tap to adjust your line or hold to turn. Release to keep your new heading. |
+| 1 | Tap to fire one O₂. Double-tap within 0.3 s to fire a mega shot using five O₂. |
 | 2 | Use the first queued item. With an empty queue, drop a collected lipid. |
 | Shift | Tap halfway through **2** for the strongest free rocket start. After **GO**, tap to spend one boost unit, even without throttle. |
 | Alt | Hold while turning to drift. Release on gold for stage I or on pink for stage II. |
-| Space | Jump over proline walls, slicks, oxygen shots or another kart |
+| Space | Jump over obstacles or slam down near the peak of a β-sheet ramp jump |
 | Esc | As host, pause or resume the race for everyone. As a guest, open or close your own menu. |
 | M / F | Toggle sound / fullscreen |
 
-On touchscreens hold **Go** and use the steering arrows. Hold **Drift** while steering. Tap the red O₂ button to shoot or hold and release to fire a mega shot. The button next to it shows your active item. Tap the lightning bolt to boost or **Jump** to hop. Sound starts after the first interaction.
+On touchscreens hold **Go** and use the steering arrows. Hold **Drift** while steering. Tap the red O₂ button to shoot or double-tap it for a mega shot. The button next to it shows your active item. Tap the lightning bolt to boost or **Jump** to hop. Sound starts after the first interaction.
 
 In solo play or as the LAN host, press **Esc** or tap the pause button to stop the race, including the countdown and audio. Close the menu to resume. Guests and spectators can change their own settings while the host controls the pause.
 
@@ -155,13 +173,21 @@ The mirror at the top shows the track behind you. The name, color and distance i
 
 **Jumping.** A jump normally reaches 3.9 m in about 0.36 seconds and lands after about 0.72 seconds, even on a tunnel ceiling. Press Jump again in the last 0.15 seconds to launch as soon as you touch down. Holding it gives just one jump. Stay low for O₂, sugar and ATP. A jump over a purple slick always reaches the shield badge, even at the top of the arc.
 
-On **blind bends**, gold guardrails catch the kart on either side. You can slide along a rail at speed, even after a bump. Helix entrances and the unfolding exit stay open. Aim for the turquoise lines. Once you reach the flat ribbon, rails protect both sides for three residues or until the next helix approach. Lamps and signs are scenery.
+**β-sheet ramps.** Look for cyan arrows across the gold road. Each ordinary sheet gets one ramp at its first phenylalanine (F), tyrosine (Y) or tryptophan (W), if it has one. Ramp centers vary across the middle 60% of the road and stay in the same lane on each lap. Drive up the ramp for a free boost and a high jump. On Lysozyme Sprint the first ramp is at Phe3.
+
+**Slam.** Tap **Space** or your Jump key during the 0.28-second green window near the peak. The timer counts down in seconds at every speed. On touchscreens, **Jump** changes to **Slam** and lights up. You keep your speed through the dive and get an extra one-second boost on landing. The slam hits rivals within 12 m directly beneath or behind your landing, including airborne karts below the height where you started the dive. A shield can block it.
+
+**Slam protection.** From the start of the dive until one second after landing, you’re immune to rival slams. You can smash through pink slam walls and yellow C14 walls, pass fixed proline barriers and cross lipid slicks at full speed. The first successful slam on each sheet raises a pink wall across the track 10 m behind the landing. It lasts 30 seconds unless someone smashes it. Later drivers can still slam for a hit and a boost. Without slam protection, jump the wall like a proline.
+
+On **blind bends**, gold guardrails catch the kart on either side. Sliding along any rail cuts your maximum speed by 10%, including during a boost. Steer clear to regain full speed. Most helix entrances and unfolding exits stay open. Aim for the turquoise lines. Once you reach the flat ribbon, rails protect both sides for three residues or until the next helix approach. Lamps and signs are scenery.
+
+**Boomer** adds rails along every exposed edge. At every level, a loop with three or more consecutive glycines gets rails along the entire run. Above 30% loop content, the game guards a growing share of loop positions, up to every loop on an all-loop track. A seeded draw (42) favors glycines and tight turns and gives every racer the same layout.
 
 On **open edges**, your kart's center can skim up to 1.2 m beyond the curb. Farther out, you have 0.32 seconds to steer back. If you're already moving back toward the road, you get another 0.12 seconds to finish the recovery. Crossing 3 m beyond the edge while grounded triggers a fall immediately. A fall sets you back 32 m.
 
 **Steering.** To change lanes, tap toward the lane, then tap the other way to straighten up. If the two keys overlap, the most recent press wins. The wheel takes a moment to reverse, so start your correction a little early. Steer through bends even on the sides of a cylinder. Boosts soften steering per metre, even when you stack a pad, a drift and Shift.
 
-**[Windschatten](theme_preview/gameplay/windschatten.jpg).** Follow the same moving racer for three seconds. Stay within 36 m behind them and 3 m to either side. A blue meter fills as you follow. When it turns gold you get 30% more acceleration and 10% more top speed, without spending boost. Pull out to pass and the bonus lasts another 1.5 seconds. Falling or tumbling cancels it.
+**[Windschatten](theme_preview/gameplay/windschatten.jpg).** Follow the same moving racer for one second. Stay within 36 m behind them and 3 m to either side. When the blue meter turns gold, wind streaks sweep past your kart. You get 30% more acceleration and 10% more top speed without spending boost. Pull out to pass and the bonus lasts another 1.5 seconds. Falling or tumbling cancels it.
 
 **Incoming oxygen.** Line up before firing. Regular shots acquire rivals within 4.5 m to either side and can steer sideways at up to 6.75 m/s. Only the driver in the line of fire hears the warning. Beeps start up to 0.82 seconds before impact and rise in pitch and speed. Jump as they speed up. A close-range shot gives less warning. Adjust the alert with **Shots & impacts**.
 
@@ -193,7 +219,9 @@ The colored strip counts residues in helices, sheets and loops. If a chain has n
 
 Local files stay on your device. **Fetch PDB** sends the ID to RCSB. In solo play the racer stays in your tab. In multiplayer, **Use racer** shares the label, scaled Cα trace, helix/sheet pattern, orientation and colors with the host, other drivers and spectators. The game leaves out the sequence, atom records and filename.
 
-**Size.** A 200-residue racer has 100% mass. A 50-residue protein accelerates about 9% faster than a 500-residue one. In an ordinary side bump the lighter one gets about 1.6 times the sideways kick. The larger one keeps about 4.5 percentage points more speed after an oxygen or proline hit. Going beyond 500 residues gives at most another 3.3% mass. Every racer has the same collision width.
+**Racer mass.** The purple bar shows your protein and jets together in Race-Daltons (RD). Hover over it to see how much speed you keep on impact. A 200-residue racer weighs 1.00 RD with standard jets or 1.10 RD with Vortex Ring. The extra mass reduces sideways knockback and raises the speed you keep from 52% to 53% on an O₂ hit, ram or slam, and from 34% to 35% on a wall hit. Mass has no effect on tumble duration.
+
+**Size.** With the same standard jets, a 50-residue protein accelerates about 9% faster than a 500-residue one. In an ordinary side bump the lighter one gets about 1.6 times the sideways kick. The larger one keeps about 4.5 percentage points more speed after an oxygen or proline hit. Going beyond 500 residues gives at most another 3.3% mass. Every racer has the same collision width.
 
 **Shape.** More sheet among the structured residues means tighter turns, faster boost regeneration and slightly less top speed. From all helix to all sheet, the full difference is 5% in speed and 12% in steering rate. A fold with only loops gets the midpoint. Uploads start with the same base values regardless of the previous stock choice. The preview and garage show top speed in residues per second (res/s) using your current jets and the average spacing between residues on the selected track.
 
@@ -203,15 +231,18 @@ The [RAD garage](theme_preview/gameplay/rad-speed.jpg) shows top speed in **res/
 
 Use the arrows or tap the jet and flask symbols to cycle equipment. **Jet speed** shows the engine contribution alone. Try the wide green Vortex Ring turbines for a faster start with a heavy protein, or the three narrow Pulse Trio nozzles on each side to gain straight-line speed with a sheet-rich fold.
 
-Each jet has its own boost sound. [Try the jets with the race HUD](theme_preview/overdrive/selected/index.html) or [listen to all five](theme_preview/rocket-boosts.mp3) in table order, three seconds each. Adjust **Rocket boost** in the sound menu to change their volume independently of the engines.
+**Ironclad** has the highest top speed and adds 0.30 RD. It takes longer to accelerate and needs more room to turn. A standard RAD with Ironclad keeps 55% of its speed after a hit and 37% after hitting a wall.
 
-| Jet | Speed | Handling | Acceleration | Boost sound |
-| --- | ---: | ---: | ---: | --- |
-| Ion Comet | 100% | 100% | 100% | Atlas + Ratchet |
-| Solar Flare | 106% | 85% | 100% | Quasar |
-| Plasma Twin | 94% | 117% | 100% | Twin Coils |
-| Vortex Ring | 97% | 108% | 106% | Maglev |
-| Pulse Trio | 103% | 93% | 100% | Bit Rocket |
+The motor pitch follows your speed. Hover over the jet icon to see its motor and boost sound. Adjust **Engines** and **Rocket boost** separately in the sound menu. [Listen to the first five boosts](theme_preview/rocket-boosts.mp3) in table order or [hear Ironclad's Backfire](public/assets/rockets/backfire.mp3).
+
+| Jet | Speed | Handling | Acceleration | Added mass | Motor | Boost sound |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Ion Comet | 100% | 100% | 100% | — | Big Block | Atlas + Ratchet |
+| Solar Flare | 106% | 85% | 100% | — | Big Block | Quasar |
+| Plasma Twin | 94% | 117% | 100% | — | Singularity | Twin Coils |
+| Vortex Ring | 99% | 108% | 106% | 0.10 RD | Earthmover | Maglev |
+| Pulse Trio | 103% | 93% | 100% | — | Singularity | Bit Rocket |
+| Ironclad | 110% | 78% | 90% | 0.30 RD | Earthmover | Backfire |
 
 The bar to the right of your speed starts with one boost. Each press spends a whole cell. Tap again to extend the burst. Holding the key only spends the first cell. The garage shows your full refill time. Every buffer takes 40 seconds on an all-helix racer, 30.8 seconds at an even split and 25 seconds on an all-sheet racer. Each extra 10 percentage points of sheet among the helices and sheets adds 6% of the base refill rate. A sugar restores one whole cell. The flask appears in the garage and its color carries over to the afterburner.
 
@@ -243,6 +274,7 @@ The host sets one level for the whole series. It also applies to single races an
 
 | Level | Loop bend | Loop and sheet width | Proline clearance | Helix exit |
 | --- | ---: | ---: | ---: | --- |
+| Boomer | 80% | 100% | 1.85 m | Easy exits with continuous rails. |
 | Easy | 80% | 100% | 1.85 m | The whole cylinder opens into the road. |
 | Medium | 90% | 95% | 2.20 m | Aim between the amber guides. |
 | Hard | 100% | 95% | 2.55 m | Aim between the amber guides. |
@@ -253,20 +285,39 @@ On Medium and Hard, aim for the turquoise lane. The amber guides spread from the
 | --- | --- |
 | Loop | The ribbon is 24.79 m wide on Easy. Floating gold arrows show the next turn over a crest. Downward arrows mean a straight drop. |
 | Gold β-sheet | The road opens to 44.59 m on Easy and flares near the arrowhead. Choose a pickup lane or pass a rival. |
-| Red α-helix | Choose reachable pads on the outer cylinder or inside wall. The exit sign points toward the outgoing road even when it is hidden. In the last 120 m, follow the turquoise arrows and straighten up between the lines. A double stripe marks where the cylinder starts to open. |
+| Red α-helix | Choose reachable pads on the outer cylinder or inside wall. Outer cylinders have 20% more radius than in v1.3.0. The exit sign points toward the outgoing road even when it is hidden. In the last 120 m, follow the turquoise arrows and straighten up between the lines. A double stripe marks where the cylinder starts to open. |
 
 Both kinds of helix limit steering to about 26.6° from the track axis. Even on full lock, you travel at least two metres forward for each metre you steer around the cylinder. Gold pads preserve your heading and slide. At Medium race speed, every jet gets the same 10 m/s kick and 20 m/s extra top speed for 0.85 s. Chaining pads refreshes the timer. Pads and ATP share one pickup boost. Line up the exit before you take the last pad. Shift still works on top of a pad.
 
 ![Following the turquoise guide lines toward the helix exit](docs/tunnel.jpg)
+
+### Theme-specific sections
+
+The [race lineup](theme_preview/variants/lineup.jpg) shows all 16 surfaces. Each theme uses one of the two new elements wherever the fold supports it. **My tracks** previews the actual selection for a built-in or imported course.
+
+| Section | Themes |
+| --- | --- |
+| β-slide | Vesper Station, Midnight Transit, Orchid Flood, Crista Cathedral, Golgi Narrows, Last Spectrum, Polymerase Drift, Shadow of M87 |
+| Ragged helix | Moonlit Valley, Winter Observatory, Glass Tide, Silent Belt, Crown of Storms, Lava Caldera, Nuclear Tides, Polysome Passage |
+
+**β-slide.** A sheet with a clear approach and a bend at the exit can become a slide, roughly once per 75 residues. The camera lifts at the lip of the 40% descent and levels out before the bend. The road widens by 15%. Speed rises by 38%. Both regular and drift steering lose half their authority. The nose lifts about 6.5° above level at full slope, and the skids leave twin traces along the deck.
+
+Boosts carry over the lip. Manual boosts, IPTG boosts and drift releases add 80% of their usual extra speed and acceleration on the slope, with the same cost and duration. Press **1** to shoot O₂ or double-tap **1** with five rounds for a mega shot, even in midair.
+
+Jump through the center of the ragged openings for their rewards or take the intact rim. Asparagine and glutamine normally leave wide holes, up to two thirds of the road, with an item box overhead. Threonine leaves a smaller hole with a shield. Serine and cysteine carry O₂ ammo. Charged D, E, K, R, H and aromatic F, Y, W tear off a side of the road. Missing the pavement drops you through it and gives you a longer run-up to try again. Even personal rails leave broken edges open.
+
+**Ragged helix.** The course uses roughly one ragged helix per 50 residues where there are enough suitable outer cylinders. Each keeps its diameter. A raised crest starts just past the top, giving you time before the first crossing. Driving across it costs 20% of your current speed. Two spikes advance one plate every second around each 14-plate turn. Six of the twelve open plates carry O₂. Jump through the O₂ to keep your speed and steer around the spikes, which are too tall to clear. Sugar appears at S, T, N, Q and Y. L and V offer one-hit shields at road level. There are no boost pads or slicks on this stretch.
+
+### Ordinary road pickups and hazards
 
 | Object | Effect |
 | --- | --- |
 | Red O₂ pair | Glutamate gives three lanes and aspartate gives two. Each pickup adds one shot up to seven. A hit slows an opponent for 1.65 s. |
 | Gold β-D-glucose | Each threonine offers one sugar that refills one boost unit. |
 | Green ATP molecule | Appears in gaps between residues and gives an immediate 1.65 s burst. |
-| Floating lipid | Isoleucine gives a lipid with a purple head and two gold tails. Carry up to three in reserve. When the item queue is empty, press **2** to drop one. Allow 0.8 s between drops. Each slick catches the first rival to drive over it or disappears after 10 seconds. Your own drops are harmless to you. |
-| Purple lipid slick | Shields neither stop slicks nor lose a charge to them. All slicks take 10% of your speed and make you slide for 1.4 s. Jump through the badge over a permanent valine or leucine slick for a one-hit shield lasting 5 s. A stronger shield stays in place. |
-| Yellow [sulfur burst](theme_preview/drift/sulfur.jpg) | On an outer helix, cysteine spills [yellow sulfur from one ring segment](theme_preview/gameplay/sulfur.png) across a quarter of the cylinder. Elsewhere, avoid a twisting column up to 35% of the road width. Even in midair, contact costs 10% speed, makes you slip for 1.4 s and blurs the road for 5 s. A shield blocks all three effects and shatters, even with charges left. |
+| Floating lipid | Isoleucine gives a lipid with a purple head and two gold tails. Carry up to three in reserve. When the item queue is empty, press **2** to drop one. Allow 0.8 s between drops. The first rival to drive over a drop clears it, even on autopilot. You can drive over your own drops without clearing them. Unused drops vanish after 10 seconds. |
+| Purple lipid slick | Shields neither stop slicks nor lose a charge to them. All slicks take 10% of your speed and make you slide for 1.4 s. Jump through the badge over a permanent valine or leucine slick for a one-hit shield lasting 5 s. If either shield is active, you also gain 10% speed for 2 s. Another badge restarts the boost timer. A stronger shield stays in place. |
+| Yellow [sulfur burst](theme_preview/drift/sulfur.jpg) | In a tunnel, a yellow column spans the diameter and turns once every six seconds. Dodge both ends. On an outer helix, cysteine spills [yellow sulfur from one ring segment](theme_preview/gameplay/sulfur.png) across a quarter of the cylinder. Elsewhere, avoid a twisting column up to 35% of the road width. Even in midair, contact costs 10% speed, makes you slip for 1.4 s and blurs the road for 5 s. A shield blocks all three effects and shatters, even with charges left. |
 | Gold Cα chevrons | Boost along your chosen line for 0.85 s. |
 | Proline | Jump the striped barrier. An unshielded hit costs a standard kart 66% of its speed on every level, up from 44%. The wall spans the whole road, even inside a helix. Follow the gold section over a Cα pad to earn its boost in midair. |
 | Glycine | Mint diamond tiles mark a short, shifting bottleneck on a loop or β-sheet. Helices keep their radius. |
@@ -275,40 +326,47 @@ The game uses the wwPDB Chemical Component Dictionary models for [β-D-glucopyra
 
 ## Item boxes
 
-The first ten seconds are clear of item boxes. After that, look for four floating brass cases about every ten seconds at Medium cruising speed. Jump for the rows above proline walls. Gaps without a suitable proline get a row on another residue, clear of glycine. You can collect one case per row. Each case returns after two seconds.
+Regular rows open after ten seconds. Look for up to six floating brass cases side by side about every ten seconds at Medium cruising speed. Narrow sections have fewer cases so they stay spaced apart. Jump for the rows above proline walls. Gaps without a suitable proline get a row on another residue, clear of glycine. You can collect one case per row. A large β-slide opening has a single airborne case, even early in a short import. Each case returns after two seconds.
 
-The [item reel](theme_preview/overdrive/selected/reel-150.jpg) spins halfway down the right side, above the **Next** slot. In **Settings** or the **Esc** menu, choose **Item reel size** to switch between 150% (default) and 200%. The [bottom strip](theme_preview/overdrive/selected/dashboard.jpg) shows oxygen and lipids on the left, speed in the middle and boost on the right. Your active and queued items sit just above the boost bar.
+The item reel spins for 0.93 seconds halfway down the right side, then locks in the winning symbol and name. In **Settings** or the **Esc** menu, choose **Item reel size** to switch between 150% (default) and 200%. The bottom strip shows oxygen and lipids on the left, speed in the middle and boost on the right. Your active item appears as a symbol directly above speed. The smaller symbol beside it shows what comes next. Dots show how many drops a triple lipid has left. The stack on the left shows seconds remaining and a shrinking bar for each timed effect. Shield time and charges stay on the dashboard.
 
 **Sugar, full tanks, shields, heme, IPTG and super boost apply immediately** and leave both inventory slots alone. Press **2** to use the oldest carried item. A third carried item replaces the oldest.
 
 | Item | How to use it |
 | --- | --- |
-| Heme | Instantly loads three O₂, even above seven. With at least five rounds, hold **1** for 1 s and release to fire a mega shot. The fireball homes in at 99.2 m/s. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
-| Telepathic shot | Flies over the field and hovers above first place for 1.5 s. Start a fresh boost in the first 0.1 s of the dive to dodge it. A held key, a jump and a shield cannot stop it. |
-| Shield | Blocks up to three hits for 10 s. Both shields stop regular shots, mega shots and insulin darts. A sulfur burst consumes the whole shield. Lipids still make you slip. |
+| Heme | Instantly loads three O₂, even above seven. With at least five rounds, double-tap **1** to fire a mega shot. The fireball homes in at 99.2 m/s. Jump as the alarm speeds up. A shooter within 12 m of impact also gets hit. |
+| Telepathic shot | Flies over the field and hovers above first place for 1.5 s. Start a fresh boost in the first 0.1 s of the dive to dodge it. The dive bypasses shields. Testosterone armor blocks it. |
+| Shield | Blocks up to three hits for 10 s. Both shields stop regular shots, mega shots, insulin darts, slams and ram damage. A ram still pushes you sideways. A sulfur burst consumes the whole shield. Lipids still make you slip. |
 | IPTG | Use Boost freely for 20 s. Hold the button for continuous thrust. |
 | Sugar | Immediately restores one cell up to your normal capacity. A full tank takes sugar out of the draw. |
-| Full tank | Immediately adds a whole tank to your current charge. Blue cells show the surplus. Only this item can overfill the tank. |
-| Insulin | Fire a pink dart that empties the target's boost tank, including any surplus. |
+| Full tank | Immediately adds a whole tank to your current charge. Blue cells show the surplus. |
+| Insulin | A hit transfers the target’s entire fuel supply to you, including surplus, and adds one bonus bar even if the target was empty. Your tank can overfill. |
 | Triple lipid | Drop three slicks, one tap per slick. Remaining drops stay together in one slot. |
 | Lipid | Drop one slick behind you. |
+| Testosterone | Press **2** for 10 s of copper armor, 20% more speed and 50% more acceleration. Ram a rival to shove them aside and deal one hit per contact. Armor stops shots, slams, rams and sulfur without using shield charges. Smash through walls and slicks at full speed. |
+| Glycine – backbone only | Press **2** to raise cyan guardrails for 20 s. They catch only your kart. Boomer already has continuous rails, so this item stays out of the draw. |
 | Super boost | Autopilot immediately takes over for 8 s, accelerates and guides you through bends and over hurdles. |
-| [Centrifuge](theme_preview/gameplay/centrifuge.png) | Press **2** to raise gravity by 40% for every rival for 8 s. Only affected drivers see the violet edges and timer. Their jumps are lower and shorter, so jump closer to a hurdle. |
+| C14 | Press **2** to mutate a residue ahead of the nearest racer in front. The yellow proline wall spans the road for 30 s. Jump over it or smash it with a slam or Testosterone. You keep C14 if there’s no one ahead or too little room to jump. |
+| Centrifuge | Press **2** to raise every rival’s gravity by 60% for 8 s. Only affected drivers see the violet spirals and 1.6 g timer. Jumps launched during the effect get a 20% height bonus to offset some of the extra gravity. They peak at about 2.93 m, so jump closer to the wall. |
 
-A [mega shot sends a kart tumbling](theme_preview/gameplay/mega-tumble.mp4) for 1.82 seconds. A telepathic shot lasts 2.6 seconds. Hold the throttle to drive away the instant you land. The charge bar appears beside your ammo when you have five O₂. Watch the [gameplay preview with sound effects](theme_preview/width/gameplay.mp4) or see the [desktop](theme_preview/width/desktop.jpg), [phone](theme_preview/width/phone.jpg) and [landscape phone](theme_preview/width/landscape.jpg) layouts.
+Breaking a slam or C14 wall clears the road for everyone. A slam or armor also clears a rival’s dropped lipid. Permanent prolines and slicks stay in place for the next kart. Using a second Testosterone restarts its timer. Centrifuge and falls still affect armored drivers.
 
-Item boxes use your position when you open them. The leader usually gets shields or lipids. At the midpoint, the base odds are 30% speed (12% sugar, 10% full tank, 8% IPTG), 32% defense (20% shield, 6% lipid, 6% triple lipid) and 38% combat (11% heme, 18% insulin, 9% centrifuge). A full tank removes sugar from the draw and the remaining weights scale to 100%. Drivers at the back get more sugar, full tanks, IPTG and super boosts. Odds change gradually between positions. Finishers still count ahead of you. Super boosts and telepathic shots require a spot in the last third and a gap of at least 260 m to the leader. A telepathic shot also needs an opponent still racing ahead.
+[Watch a Vortex Ring racer draft, ram a rival and smash through a C14 wall](theme_preview/gameplay/vortex-ring.mp4). Listen for the Maglev boost just before impact.
+
+A [mega shot sends a kart tumbling](theme_preview/gameplay/mega-tumble.mp4) for 1.82 seconds. A telepathic shot lasts 2.6 seconds. Hold the throttle to drive away the instant you land. With five or more O₂, the fire key lights up and a single shot waits 0.3 seconds for a second tap. With fewer rounds, a tap fires immediately. Watch the [gameplay preview with sound effects](theme_preview/width/gameplay.mp4) or see the [desktop](theme_preview/width/desktop.jpg), [phone](theme_preview/width/phone.jpg) and [landscape phone](theme_preview/width/landscape.jpg) layouts.
+
+Item boxes use your position when you open them. The leader usually gets shields or lipids. At the midpoint, the base odds are 30% speed (12% sugar, 10% full tank, 8% IPTG), 32% defense (14% shield, 6% Testosterone, 6% lipid, 6% triple lipid) and 38% combat (11% heme, 11% insulin, 7% C14, 9% centrifuge). Testosterone has a base chance of 2% in first place, 6% mid-pack and 8% at the back. A full tank removes sugar from the draw and the remaining weights scale to 100%. Drivers at the back get more sugar, full tanks, IPTG and super boosts. Odds change gradually between positions. Finishers still count ahead of you. Glycine, super boosts and telepathic shots require a spot in the last third and a gap of at least 260 m to the leader. C14 and telepathic shots both need an opponent still racing ahead.
 
 ## The proteins
 
-The [Standard library](docs/circuits.md#standard) pairs each theme with one distinct PDB chain. Its 16 routes have 156–293 observed residues. Each has 30–70% helix among the structured residues and at most 40% loop overall. [Wild folds](docs/circuits.md#wild-folds) adds 16 chains of 153–368 residues. Try a 281-residue helix on Tropomyosin Spire, a β-barrel on OmpA Ramparts or 62% loops on Pectate Spiral. The two classics below use chain A.
+The [Standard library](docs/circuits.md#standard) pairs each theme with one distinct PDB chain. Its 16 routes have 156–293 observed residues. Each has 30–70% helix among the structured residues and at most 40% loop overall. [Wild folds](docs/circuits.md#wild-folds) adds 16 chains of 153–368 residues. Try a 281-residue helix on Tropomyosin Spire, a β-barrel on OmpA Ramparts or 62% loops on Pectate Spiral. [Disulfides](docs/circuits.md#disulfides) adds 16 closed circuits, including four routes with multiple bridges. The two classics below use chain A.
 
-The game smooths the Cα trace, shortens each helical axis and uses a moving local coordinate frame to keep the ribbon continuous. Each helical Cα gets one pad, with angular spacing taken from the trace. Outside cylinders have an 8.36 m radius. Where the route has clearance, half the helices become tunnels with an 11.88 m radius. Distances include the grid and finish straight.
+The game smooths the Cα trace, shortens each helical axis and uses a moving local coordinate frame to keep the ribbon continuous. Each ordinary helical Cα gets one pad, with angular spacing taken from the trace. At default width, outside cylinders have a 13.04 m radius. Where the route has clearance, half the helices become tunnels with a 15.44 m radius. Sprint distances include the grid and finish straight. A circuit reuses the same stretch of road for the grid and the finish.
 
 | Course | Source | Residues | Helices | Pads | Distance |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Lysozyme Sprint | [1LYZ, hen egg-white lysozyme](https://www.rcsb.org/structure/1LYZ) | 129 | 4 | 35 | 4.87 km |
-| T4 Overdrive | [168L, T4 lysozyme](https://www.rcsb.org/structure/168L) | 164 | 10 | 107 | 5.40 km |
+| Lysozyme Sprint | [1LYZ, hen egg-white lysozyme](https://www.rcsb.org/structure/1LYZ) | 129 | 4 | 19 | 4.87 km |
+| T4 Overdrive | [168L, T4 lysozyme](https://www.rcsb.org/structure/168L) | 164 | 10 | 72 | 5.40 km |
 
 The roster uses the six highest kcat/KM values among the 30 parent fits in the local RiffDiff figure data. Higher kcat gives higher top speed. Lower KM gives stronger acceleration. Logarithmic scaling compresses the range to keep the race competitive. Your jets modify the kart's base speed and turning rate.
 
@@ -325,9 +383,11 @@ The models come from the RiffDiff design files mapped by `rad_names_mapping.csv`
 
 ## Build a course from a protein
 
-1. As host, select **+ PDB** beside **Course**. Enter a PDB ID such as `1LYZ` or `168L` and press Enter. Your browser requests the mmCIF from the [RCSB file service](https://www.rcsb.org/docs/programmatic-access/file-download-services). This step needs internet access. You can also open a local PDB, ENT, CIF or mmCIF file. Both paths accept up to 64 MiB.
-2. Select a protein chain from the first model. The first and last Cα positions count from 1 along the available trace, including insertion codes. Pick 3–1,024 positions. For a longer chain, select the part to race.
+1. As host, select **PDB** beside **Course**. Enter a PDB ID such as `1LYZ` or `168L` and press Enter. Your browser requests the mmCIF from the [RCSB file service](https://www.rcsb.org/docs/programmatic-access/file-download-services). This step needs internet access. You can also open a local PDB, ENT, CIF or mmCIF file. Both paths accept up to 64 MiB.
+2. Select a protein chain from the first model. The first and last Cα positions count from 1 along the available trace, including insertion codes. Pick 3–1,024 positions for a sprint or use **Race route** for a [disulfide circuit](#disulfide-circuits).
 3. Check the rotating preview, distance and speed pad count. Enter a course name and select a theme. Choose **Save track** to keep it for later, **Download** to take it elsewhere or **Use course** to race it now.
+
+A manually imported circuit can use any same-chain disulfide whose endpoints are at least 25 positions apart. There is no upper residue limit for the lap. The preview warns you above 200 residues. The original 64 MiB structure limit and a 2 MiB limit on the selected track data still apply. The game recognizes PDB SSBOND and mmCIF disulfide records. It can also detect a pair of cysteine sulfur atoms 1.8–2.3 Å apart. Cα coordinates alone cannot establish a bond.
 
 The browser reads coordinates and helix and sheet annotations locally. For alternate positions it prefers the highest occupancy. On an unannotated chain, a shape heuristic estimates sections for gameplay. Missing portions are bridged between available Cα atoms. Very large gaps, duplicate points or a path that folds exactly back on itself may require a smaller selection.
 
@@ -339,27 +399,30 @@ Open **My tracks** in the lobby. The first entry is the course that was in the l
 
 - **Save track** keeps a copy in this browser on this game address. Guests can save the current course too. A new name or theme lets you **Save copy** without replacing the original. **Delete** removes only the chosen local copy after confirmation.
 - **Download** writes a portable `.pc-track.json` file. On a different computer, browser, host address or port, select **My tracks → Open file**. Preview it, then choose **Save track** to add it to that browser. Browser saves use IndexedDB. Clearing site data or closing a private session can remove them. Download any course you want to keep long term.
-- **Theme** pairs any protein with any of 16 environments. Each changes the sky, scenery, paving, lamps, start and finish arches, and race music. The route, driving physics and item rows stay the same. Lysozyme Sprint starts in Moonlit Valley. T4 Overdrive and new structure imports start at Winter Observatory.
+- **Theme** pairs any protein with any of 16 environments. Each changes the sky, scenery, paving, lamps, start and finish arches, and race music. The theme determines which [special sections](#theme-specific-sections) can appear. The chain and bridge route stay the same. Lysozyme Sprint starts in Moonlit Valley. T4 Overdrive and new structure imports start at Winter Observatory.
 - **Use course** applies the selection to the room. Only the host can do this. A new custom course replaces the previous custom slot and clears readiness. The room forgets this slot when the last seat leaves. Saved copies survive.
 
-Save files contain the course name, structure and chain label, selected Cα coordinates, helix and sheet ranges, markers for residues that affect racing, and the theme ID. These markers determine pickups and hazards for everyone in the race. Older saves still load. To add sulfur bursts to a custom track saved before cysteine markers were included, import the original structure again.
+Save files contain the course name, structure and chain label, selected Cα coordinates, helix and sheet ranges, markers for residues that affect racing, and the theme ID. These markers determine pickups and hazards for everyone in the race. Circuit files also keep the chosen route, start bridge and direction. Lap count belongs to the room. Older sprint saves still load. Reimport the original structure to restore any missing residue markers, including R, K and H for broken slide edges.
 
 The original file stays in the browser. The selected coordinates reveal the fold. Only share a file or use a course with people who may see that structure. The server keeps queued recipes in memory. Racers and spectators receive the custom course and can keep copies. Your private library stays on your device.
 
 ## Preview the themes
 
+Open [Track trials](theme_preview/variants/index.html) for the [16-theme lineup](theme_preview/variants/index.html#lineup), 12 silent runs and the [20%, 30% and 40% grade comparison](theme_preview/variants/grades.jpg). Run `npm start -- --local --variants` and follow **Track previews** to drive any section or take over a guided run.
+
 Open [theme_preview/index.html](theme_preview/index.html) locally to compare the original 14 environments and hear their music. Use ← and → to switch themes and ↑ and ↓ to change views. Choose **Last Spectrum** for rainbow loops and β-sheets, **Lava Caldera** for the lava falls or **Polymerase Drift** for a close look at the DNA and [human polymerase δ complex](https://www.rcsb.org/structure/6TNY).
 
 Select **Race reel** to [watch one sprint across all 14 themes](theme_preview/race-reel.mp4). The edited preview changes scenery on the beat. In a race your theme stays with you to the finish. **Garage** opens the [desktop](theme_preview/garage.jpg) and [phone](theme_preview/garage-phone.jpg) equipment previews. **Grand Prix** opens the Helix Cup film, all four cup menus, seven CPU kart previews and the scoreboards.
 
-[Boost & HUD](theme_preview/overdrive/selected/index.html) plays the same overtake with either reel size and any of the five jets. In [Race effects](theme_preview/overdrive/effects/index.html), **In game · 7** plays the seven selected sounds. Compare the three takes for each cue with the original. Star favorites and use **My picks** to replay or copy them. Both pages work offline.
+[Boost & HUD](theme_preview/overdrive/selected/index.html) plays the same overtake with either reel size and any of the original five jets. In [Race effects](theme_preview/overdrive/effects/index.html), **In game · 7** plays the seven selected sounds. Compare the three takes for each cue with the original. Star favorites and use **My picks** to replay or copy them. Both pages work offline.
 
 The [theme guide and fourteen art briefs](docs/themes/README.md) include [Polysome Passage](docs/themes/13-polysome-passage.md), where ribosomes translate a shared messenger RNA, and [Shadow of M87](docs/themes/14-shadow-of-m87.md), inspired by the Event Horizon Telescope image. Both appear in the Prism Cup. The [review notes](docs/themes/review.md) document the original gallery.
 
-Generate a comparison sheet of the same eight in-game views on the two classics, or render a full music cue with a local Chrome installation.
+Use a local Chrome installation to render the two classics, a [bridge approach](theme_preview/disulfides.jpg) or a full music cue. With `--bridge`, the preview uses that theme’s Disulfides circuit. Add `--circuit-at` to choose a distance in metres along the lap.
 
 ```sh
 node tools/preview-theme.js --theme moonlit-valley --output .test-output/pc-valley.jpg --overwrite
+node tools/preview-theme.js --theme caldera-of-bells --bridge --output .test-output/pc-bridge.jpg --overwrite
 node tools/preview-theme.js --theme last-spectrum --circuit-at 6820 --output .test-output/pc-atg7.jpg --overwrite
 node tools/preview-theme.js --theme winter-observatory --output .test-output/pc-winter.jpg --overwrite
 node tools/preview-music.js --theme polymerase-drift --output .test-output/pc-counterstrand.wav --overwrite
@@ -380,19 +443,21 @@ npm start
 Open [the local game](http://127.0.0.1:8080). Stop it with Ctrl+C. Use `PORT=8081 npm start` to change the port or `npm start -- --local` to restrict access to this computer. The setup launcher runs a separate snapshot. [Release instructions](docs/release.md) cover the standalone packages and GitHub Pages.
 
 - `npm test` exercises the physics, molecular assets, theme registry, portable track files, lobby, server and real WebSocket connections.
-- `npm run test:hud` checks the dashboard, inventory, rear-view mirror and both reel positions and sizes in Chrome. It renders all seven race effects and tests the five jets through ignition, sustained boost and release.
+- `npm run test:hud` checks the dashboard, inventory, rear-view mirror and both reel positions and sizes in Chrome. It renders all seven race effects, checks all three motor loops at speed and tests all six jets through ignition, sustained boost and release.
 - `npm run test:racers` tests private previews, local files, PDB lookup with a fixture, rotation, colors, chain selection, equipment, flask tips and two-player racing through the podium on desktop and touch screens.
-- `node test/racer-balance.js` races eight sizes on all 34 courses. Each size takes every grid slot once per course, with the same mix of AI drivers, jets, buffers and secondary structures.
-- `npm run test:browser` runs two independent Chrome clients and a spectator with a temporary local server. It exercises the garage meters, simultaneous boost and drift controls, the start helper, shared item rows, charged shots, shield hits, targeted warnings, helix exit cues, touch input, the QR invite, pickups, jumping, the mirror, course import, local saves, file transfer, deletion, reconnection, results, rematches and host transfer. Set `CHROME_PATH` to select a custom Chrome executable.
+- `node test/racer-balance.js` races eight sizes on all 50 courses. Each size takes every grid slot once per course, with the same mix of AI drivers, jets, buffers and secondary structures.
+- `npm run test:browser` runs two independent Chrome clients and a spectator with a temporary local server. It exercises the garage meters, simultaneous boost and drift controls, the start helper, shared item rows, double-tap mega shots, C14 walls, Centrifuge warnings, shield hits, targeted warnings, helix exit cues, touch input, the QR invite, pickups, jumping, the mirror, course import, local saves, file transfer, deletion, reconnection, results, rematches and host transfer. Set `CHROME_PATH` to select a custom Chrome executable.
 - `npm run test:browser -- --lan --full` uses both loopback and a private IP and drives a full race. Both browsers run on the host. The optional `--gpu` flag selects headless Vulkan on compatible Linux systems.
 - `npm run test:series` exercises two complete short races with lobby chat, ready status, equipment, key bindings, sound settings, paused developer tuning, themes, reordering and reconnection. Add `-- --online --lan --gpu` to use real RCSB coordinates over a private LAN with Vulkan. The default uses a local structure fixture.
 - `npm run test:prix` opens two Chrome clients, previews the cups and CPU models, then checks four fast-forwarded heats, points, the podium, music, reduced motion, reconnection and replay.
 - `npm run test:random` tests the theme gallery, a failed lookup, offline and RCSB draws, single-race edits, guest previews and all four heat transitions with local fixtures. Add `-- --online --lan --gpu` for live RCSB data and two browsers on the host’s LAN interface with Vulkan.
+- `npm run test:disulfides` checks a multi-bridge upload, the long-circuit warning, lap selection, a mid-race reconnect, finish timing, online draws with fixtures and an offline redraw across desktop and phone browsers.
 - `npm run test:themes` checks the saved music preference, races through every environment on a disposable server, switches mixes in each heat and checks rendering, boost and scoring with fast-forwarded finishes.
-- `node test/performance.js` samples five 5-second windows of an eight-kart sprint at a 1080p viewport in headless Chrome with Vulkan. Use `--theme winter-observatory` to compare backgrounds or `--readback` to disable GPU compositing on drivers that need it. The output includes the active graphics device and actual canvas resolution.
+- `npm run test:variants` checks the offline and local galleries, the level kart, sliding traces, jump pickups and recovery. It drives both surfaces with keyboard and touch controls.
+- `node test/performance.js` measures five 5-second windows of a 12-kart race in headless Chrome at 1080p. Use `--stress` for a crowded drive with a simulated CPU slowdown, `--full` for a complete race with items or `--effects` to compare Centrifuge and sulfur. The [driving performance audit](docs/performance.md) includes results and commands for changing the field size, course and graphics settings.
 - The Node server simulates at 60 Hz and sends snapshots at 20 Hz. Clients predict motion between updates. The renderer builds nearby road sections, instances collectibles and effects, uses smaller meshes for opponents and adjusts render resolution for slow frames. A small secondary camera refreshes the mirror at up to about 30 Hz.
 - `structure-worker.js` and `structure.js` read local structures. `course.js` and `protein.js` check course and racer data on both sides of the connection. `fold-mesh.js` builds racer surfaces in the browser. `track.js` handles every route, including the built-ins. `race.js` supplies shared driving physics and the server's item and collision rules.
-- **Night Watch** plays in the lobby. Moonlit Valley opens with **Redline** or **Switchback**. [Race scores](public/scores/index.js) use Web Audio and the race clock. See [music.js](public/music.js) for the instruments and [sound.js](public/sound.js) for the mixer, rocket and gameplay sounds.
+- **Night Watch** plays in the lobby. Overdrive plays **Solar Wind** in Moonlit Valley and **Undertow** in Golgi Narrows. [Race scores](public/scores/index.js) use Web Audio and the race clock. See [music.js](public/music.js) for playback and [sound.js](public/sound.js) for the mixer, rocket and gameplay sounds.
 - [Environment artwork and generation prompts](docs/art.md) cover all 16 skies, road textures and the models for Polymerase Drift, Polysome Passage and Shadow of M87.
 - The server caches its public assets at startup. Restart it after editing. Only game assets and selected library files are served.
 

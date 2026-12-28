@@ -1,11 +1,11 @@
-import { cupInfo, FINAL_SECONDS } from './circuits.js'
+import { cupInfo, RESULTS_SECONDS } from './circuits.js'
 import { describeProtein } from './protein-info.js'
 import { formatTime } from './client-race.js'
 import { racerModel } from './rivals.js'
 import { Podium } from './podium.js'
 
 const $ = id => document.getElementById(id)
-const ordinal = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
+const ordinal = place => ['1st', '2nd', '3rd'][place - 1] ?? place + 'th'
 
 function label(tag, value, cls) {
   const node = document.createElement(tag)
@@ -35,7 +35,7 @@ function rowFor(p, index, room, localId) {
   name.append(dot, label('span', p.name), label('small', model))
   const time = p.finish ? formatTime(p.finish, 3) : 'DNF'
   const heat = label('div', '', 'heat-place')
-  if (multi && p.place) heat.append(label('b', ordinal[p.place - 1]))
+  if (multi && p.place) heat.append(label('b', ordinal(p.place)))
   heat.append(label('span', time))
   row.append(pos, name, heat)
   if (multi) {
@@ -62,12 +62,15 @@ export class Results {
   }
 
   show(room, world, id, onError) {
-    const host = id === room.host
-    $('again').disabled = !host
-    $('again').textContent = host ? room.next ? 'Next race' : 'Back to lobby' : room.next ? 'Next race soon' : 'Waiting for host'
+    const drivers = room.lineup.filter(p => !p.bot)
+    const voted = room.skipped.includes(id)
+    const votes = drivers.length > 1 ? ' · ' + room.skipped.length + '/' + drivers.length : ''
+    $('again').hidden = !drivers.some(p => p.id === id)
+    $('again').disabled = voted
+    $('again').textContent = (voted ? 'Voted' : 'Skip wait') + votes
+    this.deadline = performance.now() + room.remaining
     if (this.series === room.series) return
     this.series = room.series
-    this.deadline = performance.now() + room.remaining
     this.next = room.next
     this.seconds = undefined
     const { course, theme } = world.track
@@ -96,13 +99,22 @@ export class Results {
       return col
     }))
     $('standings').replaceChildren(...room.standings.map((row, i) => rowFor(row, i, room, id)))
+    $('raceAwards').replaceChildren(...room.awards.map(award => {
+      const racer = room.standings.find(p => p.id === award.id)
+      const card = label('div', '', 'panel')
+      card.style.setProperty('--racer', racerModel(racer).color)
+      const icon = $('cupStamp').querySelector('svg').cloneNode(true)
+      icon.querySelector('use').setAttribute('href', '#ic-' + award.icon)
+      card.append(icon, label('strong', racer.name), label('b', award.title), label('span', award.detail))
+      return card
+    }))
     $('classification').scrollTop = 0
+    document.querySelector('.results-board').scrollTop = 0
     const tied = room.standings.some((r, i, all) => i > 0 && room.points[r.id] && room.points[r.id] === room.points[all[i - 1].id])
     $('tiebreak').hidden = !multi || !tied
     $('podium').hidden = !awards
-    $('nextRace').hidden = !multi
     if (awards) {
-      const elapsed = FINAL_SECONDS - room.remaining / 1000
+      const elapsed = RESULTS_SECONDS - room.remaining / 1000
       this.sound.mode('podium', elapsed)
       $('awardTitle').textContent = (cup?.name || 'Series') + ' champion'
       $('champion').textContent = winners[0].name

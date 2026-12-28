@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Drive a section · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="variants/drive.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="tags" hidden></div>
+  <main id="controls" hidden>
+    <header>
+      <a id="back" href="variants/index.html">‹ Gallery</a>
+      <span id="track"></span>
+      <button id="hold">Pause</button>
+      <button id="restart">Retry</button>
+    </header>
+    <div id="rail"><i></i></div>
+    <aside><div id="cue"></div><div id="stats"></div></aside>
+    <div id="center">
+      <strong id="source"></strong>
+      <h1 id="title"></h1><p id="tip"></p>
+      <button id="go">Drive</button> <button id="watch">Watch a run</button>
+    </div>
+    <button id="take" hidden>Take the wheel</button>
+    <footer>
+      <span>Auto throttle</span>
+      <span>← → steer</span>
+      <span>↓ brake</span>
+      <span>Alt drift</span>
+      <span>Space jump</span>
+      <span>Shift boost</span>
+      <span>1 fire O₂</span>
+      <span>R retry</span>
+      <span>Esc pause</span>
+    </footer>
+    <nav>
+      <button data-key="LEFT" aria-label="Left">◀</button>
+      <button data-key="RIGHT" aria-label="Right">▶</button>
+      <button data-key="BRAKE">Brake</button>
+      <button data-key="DRIFT">Drift</button>
+      <button data-key="FIRE" aria-label="Shoot oxygen">Fire</button>
+      <button data-key="BOOST">Boost</button>
+      <button data-key="JUMP">Jump</button>
+    </nav>
+  </main>
+  <div id="loading">Loading the course…</div>
+  <script type="module" src="variants/drive.js"></script>
+</body>
+</html>

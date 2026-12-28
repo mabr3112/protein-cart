@@ -15,7 +15,7 @@ The two title columns give quarter notes per minute. Style, length, integrated l
 
 | Environment | Original · BPM | Overdrive · BPM | Style | Seconds | LUFS | dBTP |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| Moonlit Valley | Redline · 160 | [Switchback](../../public/score.js) · 168 | Reverse bass | 91.4 | -16.9 | -3.5 |
+| Moonlit Valley | Redline · 160 | [Solar Wind](../../public/assets/music/solar-wind.mp3) · 160 | Hard trance | 180 | -17.0 | -6.6 |
 | Winter Observatory | Sidereal · 156 | [Perihelion](../../public/scores/winter-observatory.js) · 165 | Clockwork waltz | 87.3 | -16.9 | -4.5 |
 | Glass Tide | Iceblink · 172 | [Pressure Crack](../../public/scores/glass-tide.js) · 178 | Neurofunk | 86.3 | -17.0 | -3.5 |
 | Vesper Station | Night Shift · 130 | [Grid Failure](../../public/scores/vesper-station.js) · 142 | Italo Eurobeat | 94.6 | -16.9 | -2.4 |
@@ -26,13 +26,17 @@ The two title columns give quarter notes per minute. Style, length, integrated l
 | Orchid Flood | After the Rain · 126 | [Beneath the Canopy](../../public/scores/orchid-flood.js) · 138 | Tribal techno | 97.4 | -17.3 | -1.4 |
 | Crista Cathedral | Proton Pump · 146 | [The Pursuing Voice](../../public/scores/crista-cathedral.js) · 155 | Organ hard trance | 99.1 | -17.0 | -2.9 |
 | Nuclear Tides | Undertow · 138 | [Rip Current](../../public/scores/nuclear-tides.js) · 148 | Speed garage | 90.8 | -16.9 | -2.9 |
-| Golgi Narrows | Special Delivery · 134 | [Switchyard](../../public/scores/golgi-narrows.js) · 144 | Hard swing | 93.3 | -17.0 | -1.7 |
+| Golgi Narrows | Special Delivery · 134 | [Undertow](../../public/assets/music/undertow.mp3) · 176 | Atmospheric drum and bass | 180 | -17.1 | -6.7 |
 | Last Spectrum | Afterimage · 158 | [Blind Angle](../../public/scores/last-spectrum.js) · 166 | 7/8 hardbass | 91.1 | -16.9 | -2.3 |
 | Polymerase Drift | Counterstrand · 140 | [Reverse Read](../../public/scores/polymerase-drift.js) · 149 | Acid canon | 103.1 | -16.9 | -1.8 |
 | Polysome Passage | Reading Frame · 156 | [Frameshift](../../public/scores/polysome-passage.js) · 164 | Syncopated hardbass | 93.7 | -17.0 | -2.8 |
 | Shadow of M87 | Redshift · 148 | [Last Transmission](../../public/scores/shadow-of-m87.js) · 157 | Distorted half-time | 97.8 | -16.9 | -2.4 |
 
-Listen for the waltz against pairs of dotted beats in *Perihelion*, the cello closing in on the organ in *The Pursuing Voice*, and the two different groupings of seven eighths in *Blind Angle*. The answer in *Reverse Read* plays its pitches backward. The new arrangements draw on the game's own themes. All instruments and drums come from [Web Audio](../../public/music.js).
+Listen for the waltz against pairs of dotted beats in *Perihelion*, the cello closing in on the organ in *The Pursuing Voice*, and the two different groupings of seven eighths in *Blind Angle*. The answer in *Reverse Read* plays its pitches backward. [Web Audio](../../public/music.js) synthesizes the scores and plays two bundled Horizon recordings.
+
+Moonlit Valley uses *Solar Wind* and Golgi Narrows uses *Undertow* in Overdrive. Each recording loops every three minutes. If a browser cannot load a recording, it plays [Switchback](../../public/score.js) or [Switchyard](../../public/scores/golgi-narrows.js) respectively. The 138 BPM *Undertow* in Nuclear Tides is a separate composition.
+
+The [recording archive](../../theme_preview/music/archive/README.md) keeps the former Moonlit Valley and Polysome Passage MP3s for comparison.
 
 ## Listen and measure
 
@@ -46,7 +50,7 @@ node tools/preview-music.js --theme polysome-passage --mix overdrive --output .t
 ffmpeg -hide_banner -nostats -i .test-output/frameshift.wav -af ebur128=peak=true -f null -
 ```
 
-The measurements above use one full stereo loop at 44.1 kHz, before the music slider and master volume. The renderer starts two seconds before the loop boundary to include the previous phrase's echoes. The percussion uses synthesized noise, so peak readings vary a little between runs. All 32 loops rendered without clipping at both 44.1 and 48 kHz. The browser test switches mixes during every heat and checks the title against the running sequencer.
+The measurements use one full stereo loop before the music slider and master volume, at 48 kHz for the recordings and 44.1 kHz for the synthesized scores. The renderer starts two seconds before the loop boundary to include the previous phrase's echoes. The percussion uses synthesized noise, so peak readings vary a little between runs. The browser test switches mixes during every heat and checks the title, decoded recording length and loop setting where applicable.
 
 ## New environment checks
 
@@ -61,9 +65,9 @@ The [theme preview tool](../../tools/preview-theme.js) renders the same eight vi
 These runs used Chrome with Vulkan on an NVIDIA GeForce RTX 4070 Laptop GPU. The canvas stayed at 1920 × 1080 across all 15 samples. A repeat with the final M87 curb light and sky edge fade measured 59.2, 60.0, 60.0, 60.0 and 60.0 fps at that resolution. Earlier runs during other rendering jobs triggered the game's adaptive resolution, including in the valley. Run the benchmarks one at a time with other renders stopped.
 
 ```sh
-node test/performance.js --readback --theme moonlit-valley
-node test/performance.js --readback --theme polysome-passage
-node test/performance.js --readback --theme shadow-of-m87
+node test/performance.js --karts 8 --readback --theme moonlit-valley
+node test/performance.js --karts 8 --readback --theme polysome-passage
+node test/performance.js --karts 8 --readback --theme shadow-of-m87
 ```
 
 The motion check covered an outside roll, a tunnel ceiling, an edge jump, passing traffic, the mirror and boost. It included desktop, phone and wide views. Switching between both worlds on the two classics and an imported chain returned the renderer to the same geometry, texture and program counts after disposal. The placement check covered all 16 themes on 3-, 82- and 1,024-residue imports.

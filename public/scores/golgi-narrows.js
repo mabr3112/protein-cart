@@ -46,7 +46,7 @@ const detour = riff([1, 3, 5, 6, 9, 11, 12], [
   [halfDim, 60, 63, 66, 70, 66, 63], [gb, 61, 66, 70, 73, 70, 66],
   [f9, 66, 65, 63, 60, 57, 54], [f, 53, 57, 60, 63, 60, 57],
 ])
-const overdrive = {
+const switchyard = {
   title: 'Switchyard', style: 'Hard swing', bpm: 144, steps: 12, echo: [2, 0.115], gain: 0.66,
   bars: [...chute, ...detour, ...send, ...returnTrip, ...chute, ...hold.slice(4),
     ...hold, ...send.slice(0, 4), ...detour, ...chute, ...returnTrip.slice(4)],
@@ -78,7 +78,10 @@ const overdrive = {
 }
 
 export default {
-  overdrive,
+  overdrive: {
+    title: 'Undertow', style: 'Atmospheric drum and bass', bpm: 176, steps: 16,
+    file: 'music/undertow', duration: 180, gain: 1, fallback: switchyard,
+  },
   title: 'Special Delivery', style: 'Electro swing', bpm: 134, steps: 12, echo: [2, 0.125], gain: 0.736,
   bars: [...send, ...returnTrip, ...hold, ...send, ...hold, ...returnTrip],
   play(m, t, bar, n, [root, low, mid, high], line) {

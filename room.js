@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { Track, trackLevels, TRACK_BEND, TRACK_WIDTH } from './public/track.js'
 import { buffers, cars, DEFAULT_RACE_SPEED, defaultTuning, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
   rank, releaseControls, setKeys, STEP } from './public/race.js'
-import { courses, cups, customSlot, FINAL_SECONDS, pointsForPlace, randomCup } from './public/circuits.js'
-import { checkedDraw } from './public/random-cup.js'
+import { courses, cups, customSlot, pointsForPlace, randomCup, RESULTS_SECONDS } from './public/circuits.js'
+import { checkedDraw, CUP_SIZE } from './public/random-cup.js'
+import { raceAwards } from './public/awards.js'
 import { rivals } from './public/rivals.js'
 import { checkedCourse } from './public/course.js'
+import { DEFAULT_LAPS, MAX_LAPS } from './public/disulfides.js'
 import { checkedAppearance, checkedProtein } from './public/protein.js'
 import { courseTheme } from './public/themes.js'
 
@@ -41,11 +43,12 @@ export class Room {
     this.cup = undefined
     this.queueVersion++
     this.messages = []
-    this.bots = 3
+    this.botLimit = MAX_PLAYERS - 1
     this.difficulty = 1
     this.trackDifficulty = 0
     this.trackBend = trackLevels[this.trackDifficulty].bend
     this.trackWidth = TRACK_WIDTH.normal
+    this.laps = DEFAULT_LAPS
     this.raceSpeed = DEFAULT_RACE_SPEED
     this.tuning = defaultTuning
     this.lobby()
@@ -58,6 +61,7 @@ export class Room {
     this.leg = 0
     this.points = {}
     this.standings = []
+    this.awards = []
     this.resetGrid()
   }
 
@@ -78,17 +82,18 @@ export class Room {
     if (course !== this.track?.course || this.track.trackDifficulty !== this.trackDifficulty ||
         this.track.trackWidth !== this.trackWidth || this.track.trackBend !== this.trackBend) {
       this.track = prepared || this.buildTrack(course, this.course)
-    }
+    } else if (this.track.circuitLaps !== this.laps) this.track.setLaps(this.laps)
   }
 
   buildTrack(course, index = customSlot) {
-    return new Track(index, course, this.trackDifficulty, this.trackWidth, this.trackBend)
+    return new Track(index, course, this.trackDifficulty, this.trackWidth, this.trackBend, this.laps)
   }
 
   edited(prepared, cup) {
     this.resetGrid(prepared)
+    const keepCustom = this.cup === 'custom' && this.queue.length === CUP_SIZE
     this.cup = cup ?? cups.find(c => c.tracks.length === this.queue.length &&
-      c.tracks.every((track, i) => track === this.queue[i]))?.id
+      c.tracks.every((track, i) => track === this.queue[i]))?.id ?? (keepCustom ? 'custom' : undefined)
     this.queueVersion++
   }
 
@@ -114,10 +119,15 @@ export class Room {
     if (this.race) this.tickClients()
   }
 
+  // Human seats take priority without overwriting the host's CPU choice.
+  get bots() {
+    return Math.min(this.botLimit, MAX_PLAYERS - this.seats.length)
+  }
+
   // Rotate between events, keeping the opponents fixed across a cup.
   // A human can take any character without drawing its CPU double.
   botGrid() {
-    const count = Math.min(this.bots, MAX_PLAYERS - this.seats.length)
+    const count = this.bots
     const grid = []
     for (let i = 0; i < rivals.length && grid.length < count; i++) {
       const index = (this.nextRival + i) % rivals.length
@@ -133,12 +143,14 @@ export class Room {
       custom: custom && { name: custom.name, pdb: custom.pdb, revision: this.revision },
       bots: this.bots, botGrid: this.phase === 'lobby' ? this.botGrid() : undefined,
       difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
-      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, trackBend: this.trackBend,
+      raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, trackBend: this.trackBend, laps: this.laps,
       development: this.development, tuning: this.tuning,
       leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
       remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
+      skipped: this.phase === 'results' ? this.race.racers.filter(p => p.skipped).map(p => p.id) : undefined,
       points: this.phase === 'results' ? this.points : undefined,
       standings: this.phase === 'results' ? this.standings : undefined,
+      awards: this.phase === 'results' ? this.awards : undefined,
       seats: this.seats.map(p => ({ ...describe(p), ready: p.ready, online: !!p.client })),
       lineup: this.race?.racers.map(describe),
     }
@@ -154,10 +166,11 @@ export class Room {
       if (c.watching && this.phase === 'lobby') this.identify(c, null)
       if (c.player && this.phase === 'lobby') {
         if (c.queueVersion !== this.queueVersion) {
-          // A drawn cup has no local catalogue. Send its four previews once
+          // Drawn and edited cups have no local catalogue. Send the four previews once
           // to seated players, never on a race tick or to the title screen.
-          playlist ??= this.cup === randomCup.id ? this.queue : this.queue.map(course => ({
+          playlist ??= this.cup === randomCup.id || this.cup === 'custom' ? this.queue : this.queue.map(course => ({
             name: course.name, pdb: course.pdb, theme: courseTheme(course, courses.indexOf(course)).id,
+            ...(course.route && { circuit: true }),
           }))
           c.send({ type: 'playlist', tracks: playlist })
           c.queueVersion = this.queueVersion
@@ -188,6 +201,13 @@ export class Room {
     for (const c of this.clients) if (c.player || c.watching) c.send(tick)
   }
 
+  // Only racers from this heat vote. A reserved seat keeps its vote during
+  // reconnection, and a driver leaving can complete the remaining vote.
+  updateVotes() {
+    if (this.race.racers.every(p => p.bot || p.skipped)) this.advance()
+    else this.announce()
+  }
+
   leave(p) {
     if (this.seats[0] === p) this.paused = false
     if (p.client) p.client.player = null
@@ -195,6 +215,7 @@ export class Room {
     if (this.race) this.race.racers = this.race.racers.filter(r => r.id !== p.id)
     if (!this.seats.length) this.reset()
     else if (this.race && !this.race.racers.some(r => !r.bot)) this.lobby()
+    else if (this.phase === 'results') return this.updateVotes()
     this.announce()
     if (this.race && this.phase === 'racing') this.tickClients()
   }
@@ -301,10 +322,22 @@ export class Room {
       return
     }
     if (this.phase === 'results') {
-      if (msg.type === 'again' && host) this.advance()
+      if (msg.type !== 'again') return
+      const driver = this.race.racers.find(r => r.id === p.id)
+      if (!driver || driver.skipped) return
+      driver.skipped = true
+      this.updateVotes()
       return
     }
     switch (msg.type) {
+      case 'bell': {
+        if (p.nextBell > now) return
+        p.nextBell = now + 3000
+        const listeners = this.seats.filter(seat => seat !== p && seat.client)
+        if (!listeners.length) listeners.push(p)
+        for (const seat of listeners) seat.client.send({ type: 'bell', id: p.id, name: p.name })
+        return
+      }
       case 'chat': {
         if (typeof msg.text !== 'string') return
         const text = [...msg.text.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 240).join('')
@@ -370,6 +403,7 @@ export class Room {
         const changeCourse = validIndex(msg.course, this.tracks) && this.course !== msg.course
         const changeLevel = validIndex(msg.trackDifficulty, trackLevels) && this.trackDifficulty !== msg.trackDifficulty
         const changeSpeed = validIndex(msg.raceSpeed, raceSpeeds) && this.raceSpeed !== msg.raceSpeed
+        const changeLaps = Number.isInteger(msg.laps) && msg.laps >= 1 && msg.laps <= MAX_LAPS && msg.laps !== this.laps
         const changeWidth = this.development && Number.isInteger(msg.trackWidth) && msg.trackWidth !== this.trackWidth &&
           msg.trackWidth >= TRACK_WIDTH.min && msg.trackWidth <= TRACK_WIDTH.max
         let bend = changeLevel ? trackLevels[msg.trackDifficulty].bend : this.trackBend
@@ -380,25 +414,30 @@ export class Room {
         if (changeLevel) this.trackDifficulty = msg.trackDifficulty
         this.trackBend = bend
         if (changeSpeed) this.raceSpeed = msg.raceSpeed
+        if (changeLaps) this.laps = msg.laps
         if (changeWidth) this.trackWidth = msg.trackWidth
         if (changeCourse) this.edited()
-        else if (changeLevel || changeSpeed || changeWidth || changeBend) this.resetGrid()
-        if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.bots = msg.bots
+        else if (changeLevel || changeSpeed || changeWidth || changeBend || changeLaps) this.resetGrid()
+        if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.botLimit = msg.bots
         if (validIndex(msg.difficulty, difficulties)) this.difficulty = msg.difficulty
         break
       }
       case 'cup': {
         if (!host) return
-        if (msg.id === randomCup.id) {
+        if (msg.id === randomCup.id || msg.id === 'custom') {
           try {
             if (p.nextImport > now + 1350) throw new Error('Please wait a moment before loading another cup.')
             p.nextImport = Math.max(now, p.nextImport || 0) + 1200
-            const tracks = checkedDraw(msg.tracks)
+            const custom = msg.id === 'custom'
+            if (custom && (!Array.isArray(msg.tracks) || msg.tracks.length !== CUP_SIZE)) {
+              throw new Error('Choose four tracks for a custom Grand Prix.')
+            }
+            const tracks = custom ? msg.tracks.map(checkedCourse) : checkedDraw(msg.tracks)
             // Validate every road before committing, retain only the first.
             const first = this.buildTrack(tracks[0])
             for (const track of tracks.slice(1)) this.buildTrack(track)
             this.queue = tracks
-            this.edited(first, randomCup.id)
+            this.edited(first, msg.id)
           } catch (e) {
             return client.send({ type: 'cupError', message: e.message })
           }
@@ -470,6 +509,7 @@ export class Room {
   scoreHeat() {
     const before = new Map(this.standings.map(({ id }, i) => [id, i + 1]))
     const field = [...this.race.racers].sort(rank)
+    this.awards = raceAwards(field, this.track.raceLength)
     this.standings = field.map((p, i) => {
       const place = p.finish ? i + 1 : 0
       const earned = pointsForPlace(field.length, place)
@@ -499,7 +539,7 @@ export class Room {
     if (this.race.done) {
       this.phase = 'results'
       this.scoreHeat()
-      this.resetAt = now + 1000 * (this.leg + 1 < this.queue.length ? 12 : FINAL_SECONDS)
+      this.resetAt = now + 1000 * RESULTS_SECONDS
       this.announce()
     }
   }

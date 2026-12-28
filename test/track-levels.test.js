@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Track, trackLevels } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
 import { AIR_TIME, drive, JUMP_HEIGHT, KEY, Race, STEP } from '../public/race.js'
+import { assertClose } from './race-helpers.js'
 
 const roads = trackLevels.map((_, level) => new Track(0, undefined, level))
 const player = { id: 1, car: 0, jet: 0, buffer: 0 }
@@ -13,17 +14,17 @@ test('Loop bend increases from 80% to 90% to 100% without changing the backbone'
   assert.equal(easy.level.width, 1.05 * 1.1)
   assert.ok(hard.frames.some((f, i) => Math.abs(f.bank - natural.frames[i].bank) > 0.4))
   for (const [level, track] of roads.entries()) {
-    const bend = [80, 90, 100][level]
+    const bend = [80, 90, 100, 80][level]
     assert.equal(track.trackBend, bend)
     assert.equal(track.length, easy.length)
     assert.deepEqual(track.residues, hard.residues)
     for (const [i, f] of track.frames.entries()) {
       const base = easy.frames[i]
-      if (!f.tube) assert.ok(Math.abs(f.span - (level ? 0.95 : 1) * base.span) < 1e-8)
-      if (f.tube === 1) assert.ok(Math.abs(f.span - base.span) < 1e-8)
+      if (!f.tube) assertClose(f.span, (level === 1 || level === 2 ? 0.95 : 1) * base.span)
+      if (f.tube === 1) assertClose(f.span, base.span)
       const bank = natural.frames[i].bank
       const turn = hard.frames[i].bank - bank
-      assert.ok(Math.abs(f.bank - bank - turn * bend / 100) < 1e-8)
+      assertClose(f.bank - bank, turn * bend / 100)
       if (f.loop <= 0) assert.equal(turn, 0)
       assert.ok(f.pos.equals(hard.frames[i].pos))
     }
@@ -40,15 +41,15 @@ test('Lobby track width scales each surface once without changing the route or p
     assert.equal(track.length, base.length)
     for (const [i, f] of track.frames.entries()) {
       const standard = base.frames[i]
-      assert.ok(Math.abs(f.span - standard.span * factor) < 1e-8)
-      assert.ok(Math.abs(f.exitSpan - standard.exitSpan * factor) < 1e-8)
+      assertClose(f.span, standard.span * factor)
+      assertClose(f.exitSpan, standard.exitSpan * factor)
       assert.equal(f.heading, standard.heading)
     }
     for (const [i, h] of track.helices.entries()) {
       const original = base.helices[i]
       for (const [j, pad] of h.pads.entries()) {
-        assert.ok(Math.abs(pad.x / h.radius - original.pads[j].x / original.radius) < 1e-8)
-        assert.ok(Math.abs(pad.halfWidth - original.pads[j].halfWidth * factor) < 1e-8)
+        assertClose(pad.x / h.radius, original.pads[j].x / original.radius)
+        assertClose(pad.halfWidth, original.pads[j].halfWidth * factor)
       }
     }
   }
@@ -64,7 +65,7 @@ test('A far-side warning never resets a kart still on either kind of cylinder', 
         const warning = track.exitGuide(p.d, p.x)
         drive(p, track, STEP)
         assert.ok(p.d > helix.end)
-        assert.equal(!!warning.unsafe, !!track.trackDifficulty && Math.abs(side) > 0.5)
+        assert.equal(!!warning.unsafe, !!track.level.strictExit && Math.abs(side) > 0.5)
         assert.equal(p.fall, 0)
       }
     }
@@ -72,7 +73,7 @@ test('A far-side warning never resets a kart still on either kind of cylinder', 
 })
 
 test('An open helix lip leads onto three guarded residues, stopping at the next approach', () => {
-  for (const track of roads) for (const h of track.helices) {
+  for (const track of roads.filter(t => !t.level.fullRails)) for (const h of track.helices) {
     const start = h.end + h.exit
     const next = track.helices[track.helices.indexOf(h) + 1]
     const end = Math.min(track.residues[track.residue(start) + 2], next ? next.start - next.enter : Infinity)
@@ -103,9 +104,9 @@ test('Drive past the exit curb before falling or steer back during the opening',
           // takes you off it. On Medium and Hard, coasting is enough.
           // With the wider cylinder, start the recovery drift just before
           // the double stripe. On Easy deliberately drive out over the edge.
-          const steer = recover ? inward | KEY.DRIFT : track.trackDifficulty ? 0 : outward
+          const steer = recover ? inward | KEY.DRIFT : track.level.strictExit ? 0 : outward
           Object.assign(p, { d: helix.end - (recover ? 5 : 0.25), v: 50, keys: KEY.GAS | steer,
-            yaw: !track.trackDifficulty && !recover ? side * 0.12 : 0, x: side * 0.85 * Math.PI * helix.radius })
+            yaw: !track.level.strictExit && !recover ? side * 0.12 : 0, x: side * 0.85 * Math.PI * helix.radius })
           let crossed = false
           for (let i = 0; i < 60 && !p.fall && p.d < helix.end + helix.exit + 3; i++) {
             drive(p, track, STEP)
@@ -113,7 +114,7 @@ test('Drive past the exit curb before falling or steer back during the opening',
             if (p.fall) assert.ok(crossed && beyond > 0)
             crossed ||= beyond > 0
           }
-          assert.equal(!!p.fall, !recover)
+          assert.equal(!!p.fall, !recover && !track.level.fullRails)
           assert.ok(p.d > helix.end + helix.exit / 2)
         }
       }
@@ -138,7 +139,7 @@ test('A delayed fall packet cannot start the drop animation over the ribbon', ()
 test('Proline clearance rises at each level and the wall removes 66 percent of speed', () => {
   for (const track of roads) {
     const wall = track.items.find(item => item.kind === 'proline')
-    for (const [height, blocked] of [[0, true], [2, track.trackDifficulty > 0], [2.4, track.trackDifficulty > 1], [3.25, false]]) {
+    for (const [height, blocked] of [[0, true], [2, !!track.level.strictExit], [2.4, track.trackDifficulty === 2], [3.25, false]]) {
       const race = new Race(track, [player])
       const [p] = race.racers
       const jump = AIR_TIME / 2 * (1 - Math.sqrt(1 - height / JUMP_HEIGHT))

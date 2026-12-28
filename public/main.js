@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { courseOptions, courses, cupInfo, customSlot, randomCup } from './circuits.js'
 import { CupPicker, composition } from './cup-picker.js'
+import { describeRoute } from './disulfides.js'
 import { describeProtein } from './protein-info.js'
 import { Track, clamp } from './track.js'
 import { Overview } from './overview.js'
@@ -42,6 +43,9 @@ const lobby = new Lobby(send)
 const picker = new CupPicker((type, data) => {
   if (!online) return picker.shared('Reconnecting. Try again in a moment.')
   send(type, data)
+}, (slot, track) => {
+  importer.open(false, track, room.host === id, false, slot)
+  modal('importCourse')
 })
 const results = new Results(sound)
 let fold, custom
@@ -186,8 +190,19 @@ function send(type, extra) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, ...extra }))
 }
 
-function useCourse(course, append) {
+function backToCup() {
+  importer.clear()
+  picker.update(room, room.host === id, lobby.tracks)
+  modal('cupPicker')
+}
+
+function useCourse(course, append, slot) {
   if (!online) return importer.shared('Reconnecting. Try again in a moment.')
+  if (slot !== undefined) {
+    picker.custom = true
+    picker.replaceRace(slot, course, 'Protein changed')
+    return backToCup()
+  }
   // Reopening an unchanged course should leave the custom slot and ready
   // racers alone. Compare complete recipes since names need not be unique.
   const recipe = JSON.stringify(course)
@@ -219,6 +234,7 @@ function connect() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./offline.js').catch(error => console.warn('Offline play unavailable', error))
     visible('invite', false)
     visible('chatPanel', false)
+    $('myTracks').after($('ringBell'))
     socket = new Worker('./solo-worker.js', { type: 'module' })
     socket.onmessage = ({ data }) => receive(data)
     socket.onerror = () => {
@@ -365,6 +381,9 @@ function receive(msg) {
     lobby.history(msg.messages)
   } else if (msg.type === 'chat') {
     lobby.message(msg.message)
+  } else if (msg.type === 'bell') {
+    toast((msg.id === id ? 'You' : msg.name) + ' rang the lobby bell')
+    if (!$('muteBell').checked) sound.play('bell')
   } else if (msg.type === 'chatError') {
     toast('Sending too quickly. Try again in a moment.')
   } else if (msg.type === 'room') {
@@ -387,7 +406,7 @@ function receive(msg) {
     world.combat.emit(msg.events, time)
     if (room.phase === 'results') updateRoom()
   } else if (msg.type === 'full') {
-    toast('All eight seats are full.')
+    toast('All ' + MAX_PLAYERS + ' seats are full.')
     allowEntry(true)
   }
 }
@@ -413,6 +432,7 @@ function updateRoom() {
   if (custom && ((!self && !observer) || room.custom?.revision !== custom.revision)) replaceCourse(null)
   const course = courses[room.course] || custom?.course || room.custom
   const host = !!self && id === room.host
+  const seatCount = room.seats.length + ' / ' + MAX_PLAYERS
   settings.update(room, self?.id)
   if (!self && !observer) {
     racer.last = picked.protein = null
@@ -420,7 +440,7 @@ function updateRoom() {
     $('courseName').textContent = course.name
     const label = room.course === customSlot ? 'Custom' : 'Course ' + String(room.course + 1).padStart(2, '0')
     $('pdb').textContent = label + ' · ' + course.pdb
-    setStatus(room.seats.length ? room.seats.length + ' / 8 racers' : idleStatus())
+    setStatus(room.seats.length ? seatCount + ' racers' : idleStatus())
     $('joinLabel').textContent = room.phase === 'racing' ? 'Watch' : room.seats.length ? 'Join' : 'Play'
     return
   }
@@ -428,11 +448,11 @@ function updateRoom() {
   // Hold just the current preview and one WebGL world, even in a long series.
   if (fold?.track.course !== course || fold.track.trackDifficulty !== room.trackDifficulty ||
       fold.track.trackWidth !== room.trackWidth || fold.track.trackBend !== room.trackBend) {
-    fold = new Overview(new Track(room.course, course, room.trackDifficulty, room.trackWidth, room.trackBend))
+    fold = new Overview(new Track(room.course, course, room.trackDifficulty, room.trackWidth, room.trackBend, room.laps))
     const mix = composition(course)
     $('residueMix').replaceChildren(mix, mix.title)
     describeProtein($('proteinFact'), course)
-  }
+  } else if (fold.track.circuitLaps !== room.laps) fold.track.setLaps(room.laps)
   if (room.phase !== 'lobby' && room.series !== lastSeries) {
     lastSeries = room.series
     if (world?.track !== fold.track) {
@@ -478,7 +498,7 @@ function updateRoom() {
     if (racer.sharing && racer.picked.protein?.version !== self.protein.version) racer.shared()
   }
   showKart()
-  $('seatCount').textContent = solo ? '' : room.seats.length + ' / 8'
+  $('seatCount').textContent = solo ? '' : seatCount
   // Keep the editable row first and reuse the others to preserve focus and scroll.
   const seats = $('seats')
   let next = 1
@@ -505,18 +525,24 @@ function updateRoom() {
     badge.className = !player.online ? '' : lead ? 'host' : player.ready ? 'here' : ''
   }
   while (seats.childElementCount > next) seats.lastElementChild.remove()
-  const distance = (fold.track.length / 1000).toFixed(2) + ' km'
+  const distance = (fold.track.raceLength / 1000).toFixed(2) + ' km'
+  $('bridgeKey').hidden = !course.route
+  $('routeTip').textContent = course.route
+    ? 'Drag to rotate. Cross the checkered S–S bridge to complete each lap.'
+    : 'Drag to rotate. Race from N to C along the ribbon.'
   $('foldPdb').textContent = course.pdb + ' · ' + distance
   $('foldName').textContent = $('courseTitle').textContent = course.name
-  const stats = course.ca.length + ' residues · ' + fold.track.pads.length + ' pads'
+  const stats = course.ca.length + ' residues · ' + (course.route ? fold.track.lapLabel : fold.track.pads.length + ' pads')
   $('foldInfo').textContent = stats
   $('routeInfo').textContent = course.pdb + ' · ' + distance + ' · ' + stats + ' · ' + fold.track.theme.name
+  if (course.route) $('routeInfo').textContent += ' · ' + describeRoute(course.route)
   $('course').value = room.course
   visible('loadPdb', host)
+  visible('randomRace', host && room.total === 1)
   $('course').disabled = $('bots').disabled = !host
   const free = MAX_PLAYERS - room.seats.length
   $('bots').replaceChildren(...Array.from({ length: free + 1 }, (_, i) => new Option(String(i), i)))
-  $('bots').value = Math.min(free, room.bots)
+  $('bots').value = room.bots
   rivalView.update(room.botGrid)
   lobby.update(room, host)
   const waiting = host && room.seats.slice(1).some(p => !p.online || !p.ready)
@@ -658,6 +684,12 @@ function setupLobby() {
     importer.open(button !== 'loadPdb', fold.track, room.host === id, button === 'addRace')
     modal('importCourse')
   })
+  on('backToCup', backToCup)
+  on('randomRace', () => {
+    importer.open(false, fold.track, room.host === id)
+    modal('importCourse')
+    importer.random()
+  })
   $('bots').onchange = () => send('setup', { bots: Number($('bots').value) })
   $('name').onchange = () => {
     const name = $('name').value.trim()
@@ -702,7 +734,7 @@ function modal(view, section) {
     describeMenu()
   }
   for (const name of ['guide', 'share', 'gameMenu', 'overview', 'importCourse', 'importRacer', 'cupPicker', 'rivalView']) visible(name, name === view)
-  $('dialog').showModal()
+  if (!$('dialog').open) $('dialog').showModal()
   $('dialog').scrollTop = 0
   if (view === 'gameMenu') $('gameMenu').querySelector('.options').scrollTop = 0
 }

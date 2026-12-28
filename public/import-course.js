@@ -1,6 +1,9 @@
-import { courseOptions, customSlot } from './circuits.js'
+import { courseOptions, courses, customSlot } from './circuits.js'
+import { entryId } from './random-cup.js'
 import { checkedCourse, MAX_RESIDUES } from './course.js'
-import { courseFromChain } from './structure.js'
+import { circuitFromChain, courseFromChain } from './structure.js'
+import { readStructure } from './structure-reader.js'
+import { bridgeRoutes, describeRoute, MAX_CIRCUIT, reverseRoute, routeSize } from './disulfides.js'
 import { Overview } from './overview.js'
 import { Track } from './track.js'
 import { CUSTOM_THEME, getTheme, themes } from './themes.js'
@@ -10,11 +13,13 @@ const $ = id => document.getElementById(id)
 
 export class CourseImporter {
   constructor(submit) {
-    $('trackTheme').replaceChildren(...themes.map(t => new Option(t.name, t.id)))
+    const label = t => t.name + (t.element === 'slide' ? ' · β-slide' : ' · Ragged helix')
+    $('trackTheme').replaceChildren(...themes.map(t => new Option(label(t), t.id)))
     for (const theme of themes) {
       const tile = document.createElement('button')
       tile.type = 'button'
       tile.textContent = theme.name
+      tile.title = label(theme)
       tile.dataset.theme = theme.id
       tile.style.setProperty('--sky', 'url(' + theme.sky + ')')
       tile.style.setProperty('--focus', theme.focus * 100 + '%')
@@ -25,8 +30,17 @@ export class CourseImporter {
       $('themeGrid').append(tile)
     }
     $('savedList').before(...courseOptions(true))
-    $('sourceLibrary').onclick = () => this.open(true, this.current, this.host, this.append)
-    $('sourcePdb').onclick = () => this.open(false, this.current, this.host, this.append)
+    $('sourceLibrary').onclick = () => this.open(true, this.current, this.host, this.append, this.slot)
+    $('sourcePdb').onclick = () => this.open(false, this.current, this.host, this.append, this.slot)
+    $('randomProtein').onclick = () => this.random(false)
+    $('randomCircuit').onclick = () => this.random(true)
+    $('randomLibrary').onclick = () => {
+      const previous = this.preview?.track.course ?? this.current.course
+      const options = courses.filter(c => entryId(c) !== entryId(previous) && (!previous.route || c.route))
+      const next = options[Math.floor(Math.random() * options.length)]
+      $('savedTracks').value = 'builtin-' + courses.indexOf(next)
+      this.choose()
+    }
     $('pdbLookup').onsubmit = event => {
       event.preventDefault()
       const id = $('pdbId').value.trim().toUpperCase()
@@ -46,6 +60,9 @@ export class CourseImporter {
       this.load($('pdbFile').files[0])
     }
     $('chain').onchange = () => this.select()
+    $('routeChoice').onchange = () => this.selectRoute()
+    $('direction').onchange = $('startBridge').onchange = () => this.rebuild()
+    $('moreRoutes').onclick = () => this.addRoutes()
     for (const id of ['firstCa', 'lastCa']) $(id).oninput = () => {
       this.resetPreview()
       clearTimeout(this.timer)
@@ -56,21 +73,27 @@ export class CourseImporter {
       this.sharing = true
       this.controls()
       this.status('Sharing the course…')
-      submit(this.course(), this.append)
+      submit(this.course(), this.append, this.slot)
     }
     $('dialog').addEventListener('close', () => {
       if (!$('dialog').open) this.clear()
     })
   }
 
-  open(library, track, host, append = false) {
+  open(library, track, host, append = false, slot) {
     this.clear()
-    $('trackTheme').value = CUSTOM_THEME
+    this.slot = slot
+    $('trackTheme').value = slot === undefined ? CUSTOM_THEME : track.theme.id
     this.append = append
     this.library = library
     this.current = track
     $('editorTitle').textContent = append ? 'Add a race' : library ? 'My tracks' : 'Build a course'
     $('useCourse').textContent = append ? 'Add to series' : 'Use course'
+    $('backToCup').hidden = slot === undefined
+    if (slot !== undefined) {
+      $('editorTitle').textContent = 'Edit race ' + (slot + 1)
+      $('useCourse').textContent = 'Replace race ' + (slot + 1)
+    }
     $('trackSource').hidden = !host
     $('sourceLibrary').setAttribute('aria-pressed', library)
     $('sourcePdb').setAttribute('aria-pressed', !library)
@@ -88,17 +111,17 @@ export class CourseImporter {
     this.host = host
     $('useCourse').hidden = !host
     $('trackPrivacy').textContent = host
-      ? 'Saves stay in this browser. Racing shares the course name, theme, chain ID, Cα path, sections and Pro/Gly positions.'
+      ? 'Saves stay in this browser. Racing shares the name, theme, chain ID, selected Cα path, sections, residue markers and bridge route.'
       : 'Save in this browser or download a copy. Only the host can change the lobby course.'
     // Keep an open draft intact if the host switches courses as a guest saves.
-    const origin = this.current === track ? 'Lobby' : 'Previous course'
+    const origin = this.slot !== undefined ? 'Current race' : this.current === track ? 'Lobby' : 'Previous course'
     $('lobbyChoice').textContent = origin + ' · ' + this.current.course.name
     this.controls()
   }
 
   buildTrack(course, index = customSlot) {
-    const { trackDifficulty, trackWidth, trackBend } = this.current
-    return new Track(index, course, trackDifficulty, trackWidth, trackBend)
+    const { trackDifficulty, trackWidth, trackBend, circuitLaps } = this.current
+    return new Track(index, course, trackDifficulty, trackWidth, trackBend, circuitLaps)
   }
 
   shared(error) {
@@ -116,7 +139,15 @@ export class CourseImporter {
 
   edited() {
     // Choosing scenery during a fetch must leave its progress or error visible.
-    if (this.preview) this.status('')
+    if (this.preview) {
+      this.status('')
+      const { track, yaw, pitch } = this.preview
+      const theme = $('trackTheme').value
+      if (theme !== track.theme.id) {
+        this.drawCourse(this.buildTrack({ ...track.course, theme }), this.previewSource)
+        Object.assign(this.preview, { yaw, pitch })
+      }
+    }
     this.controls()
   }
 
@@ -124,8 +155,8 @@ export class CourseImporter {
     const busy = !!this.pending || this.sharing
     const ready = !!this.preview
     const saved = this.savedKey === JSON.stringify([$('customName').value, $('trackTheme').value])
-    for (const id of ['savedTracks', 'openTrack', 'pdbFile', 'pdbId', 'fetchPdb', 'sourceLibrary',
-      'sourcePdb', 'chain', 'firstCa', 'lastCa', 'customName', 'trackTheme']) {
+    for (const id of ['savedTracks', 'openTrack', 'pdbFile', 'pdbId', 'fetchPdb', 'sourceLibrary', 'randomProtein', 'randomLibrary',
+      'sourcePdb', 'randomCircuit', 'chain', 'firstCa', 'lastCa', 'customName', 'trackTheme', 'routeChoice', 'direction', 'startBridge', 'moreRoutes']) {
       $(id).disabled = busy
     }
     $('trackEditor').hidden = !ready
@@ -161,9 +192,11 @@ export class CourseImporter {
   }
 
   clear() {
-    this.worker?.terminate()
+    this.cancelRead?.()
     clearTimeout(this.timer)
-    this.worker = this.pending = this.data = this.file = this.current = null
+    this.cancelRead = this.pending = this.data = this.file = this.current = null
+    this.slot = undefined
+    this.routes = this.iterator = null
     this.sharing = this.library = false
     $('pdbId').value = $('pdbFile').value = $('trackFile').value = ''
     $('fileChoice').hidden = true
@@ -258,51 +291,105 @@ export class CourseImporter {
   }
 
   show(track, source) {
-    const { course } = track
-    this.preview = new Overview(track)
     if (this.library) {
-      $('customName').value = course.name
+      $('customName').value = track.course.name
       $('trackTheme').value = track.theme.id
     }
-    $('previewPdb').textContent = course.pdb
-    $('courseLength').textContent = (track.length / 1000).toFixed(2) + ' km'
-    $('courseStats').textContent = course.ca.length + ' Cα · ' + track.pads.length + ' pads'
-    const h = course.helices.length, s = course.sheets.length
-    $('courseSource').textContent = source || h + (h === 1 ? ' helix' : ' helices') + ' · ' + s + (s === 1 ? ' sheet' : ' sheets')
+    this.drawCourse(track, source)
     this.controls()
+  }
+
+  drawCourse(track, source) {
+    const { course } = track
+    this.preview = new Overview(track)
+    this.previewSource = source
+    $('previewPdb').textContent = course.pdb
+    $('courseLength').textContent = (track.raceLength / 1000).toFixed(2) + ' km'
+    $('courseStats').textContent = course.ca.length + ' Cα · ' + (track.closed ? track.lapLabel : track.pads.length + ' pads')
+    const slides = track.slides.length, ragged = track.raggedHelices.length
+    $('courseElement').textContent = slides ? slides + (slides === 1 ? ' β-slide' : ' β-slides') :
+      ragged ? ragged + (ragged === 1 ? ' ragged helix' : ' ragged helices') :
+      track.theme.element === 'slide' ? 'No qualifying β-slide' : 'No qualifying outer helix'
+    $('longCircuit').hidden = !track.closed || course.ca.length <= MAX_CIRCUIT
+    $('longCircuit').textContent = 'Over 200 residues. This circuit will be very, very long. You can reduce the lap count in the lobby.'
+    const h = course.helices.length, s = course.sheets.length
+    $('courseSource').textContent = track.closed ? (track.length / 1000).toFixed(2) + ' km per lap · ' +
+      course.route.length + (course.route.length === 1 ? ' bridge' : ' bridges') :
+      source || h + (h === 1 ? ' helix' : ' helices') + ' · ' + s + (s === 1 ? ' sheet' : ' sheets')
+  }
+
+  random(circuit = this.current.closed) {
+    const exclude = this.data?.pdb ?? entryId(this.current.course)
+    $('pdbFile').value = $('pdbId').value = ''
+    this.load({ type: 'randomProtein', exclude, circuit })
   }
 
   load(file) {
     if (!file) return
-    this.worker?.terminate()
+    this.cancelRead?.()
     clearTimeout(this.timer)
     this.resetPreview()
     this.data = null
     $('chainFields').hidden = true
-    this.status(typeof file === 'string' ? 'Loading ' + file + ' from RCSB…' : 'Reading the structure…')
-    const worker = this.worker = new Worker('./structure-worker.js', { type: 'module' })
-    worker.onerror = () => this.status('Could not read the file. Try a PDB or mmCIF file.')
-    worker.onmessage = ({ data }) => {
-      worker.terminate()
-      if (worker !== this.worker) return
+    const random = file.type === 'randomProtein'
+    this.status(random ? file.circuit ? 'Finding a disulfide circuit at RCSB…' : 'Finding a random protein at RCSB…' :
+      typeof file === 'string' ? 'Loading ' + file + ' from RCSB…' : 'Reading the structure…')
+    this.cancelRead = readStructure(file, data => {
       if (data.error) return this.status(data.error)
       this.data = data
-      $('customName').value = data.pdb + ' Sprint'
-      $('chain').replaceChildren(...data.chains.map(({ id, ca }, i) =>
-        new Option((id || 'Unnamed') + ' · ' + ca.length + ' Cα', i)))
+      if (random) $('pdbId').value = data.pdb
+      $('customName').value = this.autoName = data.pdb + ' Sprint'
+      $('chain').replaceChildren(...data.chains.map(({ id, ca, bridges }, i) =>
+        new Option((id || 'Unnamed') + ' · ' + ca.length + ' Cα' + (bridges.length ? ' · ' + bridges.length + ' S–S' : ''), i)))
       $('chainFields').hidden = false
-      this.select()
-    }
-    worker.postMessage(file)
+      if (data.selection) $('chain').selectedIndex = data.selection.index
+      this.select(data.selection?.bridge)
+    })
   }
 
-  select() {
+  select(bridge) {
     const chain = this.data.chains[$('chain').selectedIndex]
     $('firstCa').max = $('lastCa').max = chain.ca.length
     $('firstCa').value = 1
     $('lastCa').value = Math.min(chain.ca.length, MAX_RESIDUES)
-    $('rangeHelp').textContent = 'Positions count from 1 along the chain.' +
-      (chain.ca.length > MAX_RESIDUES ? ' Select up to ' + MAX_RESIDUES + ' positions per race.' : '')
+    this.iterator = bridgeRoutes(chain.bridges)
+    this.routes = [null]
+    $('routeChoice').replaceChildren(new Option('Sprint · select a range', 0))
+    $('routeFields').hidden = !chain.bridges.length
+    $('direction').value = 'forward'
+    if (chain.bridges.length) this.addRoutes()
+    if (bridge) {
+      const [a, b] = bridge
+      const choice = chain.bridges.findIndex(([u, v]) => u === Math.min(a, b) && v === Math.max(a, b)) + 1
+      while (this.routes.length <= choice && !$('moreRoutes').hidden) this.addRoutes()
+      $('routeChoice').selectedIndex = choice
+      if (a > b) $('direction').value = 'reverse'
+    }
+    this.selectRoute()
+  }
+
+  addRoutes() {
+    for (let i = 0; i < 64; i++) {
+      const { done, value: runs } = this.iterator.next()
+      $('moreRoutes').hidden = done
+      if (done) return
+      const spans = runs.map(([a], i) => {
+        const b = runs.at(i - 1)[1]
+        return Math.min(a, b) + '–' + Math.max(a, b)
+      })
+      const label = 'Circuit · ' + routeSize(runs) + ' Cα · ' + spans.join(' / ')
+      $('routeChoice').add(new Option(label, this.routes.length))
+      this.routes.push(runs)
+    }
+  }
+
+  selectRoute() {
+    const route = this.routes[$('routeChoice').selectedIndex]
+    for (const id of ['firstCa', 'lastCa']) $(id).parentElement.hidden = !!route
+    $('directionField').hidden = !route
+    $('gridBridge').hidden = !route || route.length === 1
+    $('startBridge').replaceChildren(...(route ?? []).map(([a], i) =>
+      new Option('Cys ' + route.at(i - 1)[1] + '–' + a, i)))
     this.rebuild()
   }
 
@@ -311,10 +398,34 @@ export class CourseImporter {
     if (!this.data) return
     const chain = this.data.chains[$('chain').selectedIndex]
     const first = $('firstCa').valueAsNumber, last = $('lastCa').valueAsNumber
+    const choice = $('routeChoice').selectedIndex
+    const runs = this.routes[choice]
     this.resetPreview()
     try {
-      const course = courseFromChain(this.data.pdb, chain, first, last)
-      this.show(this.buildTrack(course), chain.inferred ? 'Sections estimated from shape' : 'File annotations')
+      let course, name
+      if (runs) {
+        const grid = $('startBridge').selectedIndex
+        let route = [...runs.slice(grid), ...runs.slice(0, grid)]
+        const reverse = $('direction').value === 'reverse'
+        if (reverse) route = reverseRoute(route)
+        const gridLabel = route.length > 1 ? '.' + (grid + 1) : ''
+        const chainLabel = this.data.chains.length > 1 ? ' ' + chain.id : ''
+        const suffix = choice + gridLabel + (reverse ? ' R' : '')
+        const title = this.data.pdb + chainLabel
+        name = title + ' Circuit ' + suffix
+        if (name.length > 24) name = title.slice(0, 19 - suffix.length) + ' S–S ' + suffix
+        $('rangeHelp').textContent = describeRoute(route) + '. Positions start at 1 on this chain.'
+        course = circuitFromChain(this.data.pdb, chain, route, name)
+      } else {
+        name = this.data.pdb + ' Sprint'
+        $('rangeHelp').textContent = 'Positions count from 1 along the chain.' +
+          (chain.ca.length > MAX_RESIDUES ? ' Select up to ' + MAX_RESIDUES + ' positions per sprint.' : '') +
+          (chain.bridges.length ? ' Choose a circuit above to race laps.' : ' No same-chain disulfides 25 or more positions apart.')
+        course = courseFromChain(this.data.pdb, chain, first, last)
+      }
+      if ($('customName').value === this.autoName) $('customName').value = this.autoName = name
+      this.show(this.buildTrack({ ...course, theme: $('trackTheme').value }),
+        chain.inferred ? 'Sections estimated from shape' : 'File annotations')
     } catch (e) {
       this.status(e.message)
     }

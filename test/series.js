@@ -1,7 +1,7 @@
 // Two browsers on a temporary room. Use --online for a real RCSB lookup.
 // Otherwise serve the fixture through Playwright so the test works offline.
 import { strict as assert } from 'node:assert'
-import { chromium } from 'playwright-core'
+import { joinLobby, launchChrome, waitForRoom } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
 import { KEY } from '../public/race.js'
@@ -25,17 +25,8 @@ async function player(url, mobile) {
   if (!flags.has('--online')) await page.route('https://files.rcsb.org/download/1lyz.cif', route =>
     route.fulfill({ contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: fixture }))
   await page.goto(url)
-  await page.click('#join')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   return page
-}
-
-const until = async (fn, name) => {
-  const start = performance.now()
-  while (!fn()) {
-    if (performance.now() - start > 10000) throw new Error('Timeout waiting for ' + name)
-    await new Promise(resolve => setTimeout(resolve, 25))
-  }
 }
 
 async function start(host, guest) {
@@ -47,15 +38,15 @@ async function start(host, guest) {
 let browser
 try {
   if (flags.has('--lan')) assert.ok(urls[1])
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: flags.has('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
-      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome(flags.has('--gpu'))
   const a = await player(urls[0], false)
+  assert.equal(await a.inputValue('#bots'), '11')
+  await a.click('#ringBell')
+  await a.waitForSelector('#toast:visible:text("You rang the lobby bell")')
   const b = await player(urls[1] || urls[0], true)
   for (const page of [a, b]) {
     await page.waitForSelector('#seats .seat:nth-child(2)')
+    assert.equal(await page.inputValue('#bots'), '10')
     assert.ok(await page.isVisible('#chatText') && await page.isVisible('#settings'))
     assert.deepEqual((await page.locator('#seats .seat small').allTextContents()).sort(), ['Choosing', 'Host'])
     assert.deepEqual((await page.locator('#seats .seat span').allTextContents()).sort(), ['RAD29', 'RAD35'])
@@ -80,6 +71,8 @@ try {
   await b.click('#sendChat')
   await a.waitForFunction(() => document.getElementById('messages').childElementCount === 2)
   await b.click('#showChat')
+  await b.click('#ringBell')
+  await a.waitForSelector('#toast:visible:text("Comet rang the lobby bell")')
   await b.click('#start')
   await a.waitForSelector('#seats .here')
   assert.equal(await a.textContent('#seats .here'), 'Ready')
@@ -100,16 +93,19 @@ try {
   await b.click('#nextBuffer')
   await a.selectOption('#difficulty', '2')
   await a.selectOption('#bots', '0')
-  await until(() => room.seats[0].buffer === 1 && room.seats[1].buffer === 2 && room.difficulty === 2, 'equipment')
+  await waitForRoom(() => room.seats[0].buffer === 1 && room.seats[1].buffer === 2 && room.difficulty === 2, 'equipment')
   assert.equal(await a.getAttribute('#flask', 'data-molecule'), 'EPE')
   assert.equal(await b.getAttribute('#flask', 'data-molecule'), 'MPO')
   await a.click('#audio')
+  await a.check('#muteBell')
   await a.check('#raceMix input[value="original"]')
   for (const [i, id] of ['music', 'engine', 'boost', 'pickups', 'action', 'interface'].entries()) {
     await a.locator('#' + id + 'Volume').fill(String(i * 15))
   }
   await a.click('#resume')
   await a.click('#gear')
+  assert.equal(await a.textContent('#key-gas-0'), '↑')
+  assert.equal(await a.textContent('#key-gas-1'), 'W')
   await a.click('#key-gas-0')
   await a.keyboard.press('i')
   await a.click('#key-drift-0')
@@ -119,6 +115,8 @@ try {
   await a.waitForSelector('#lobby:visible')
   await a.click('#audio')
   assert.equal(await a.inputValue('#raceMix input:checked'), 'original')
+  assert.ok(await a.isChecked('#muteBell'))
+  assert.ok(!await b.isChecked('#muteBell'))
   assert.equal(await b.inputValue('#raceMix input:checked'), 'overdrive')
   assert.equal(await a.textContent('#key-gas-0'), 'I')
   assert.equal(await a.textContent('#key-drift-0'), 'Q')
@@ -145,7 +143,7 @@ try {
   await a.waitForFunction(() => document.getElementById('importStatus').textContent.includes('Saved to My tracks'))
   await a.click('#useCourse')
   await b.waitForFunction(() => document.getElementById('foldName').textContent === 'Short sprint')
-  assert.equal(room.queue[0].traits, '-V-G-')
+  assert.equal(room.queue[0].traits, 'KVFGR')
   assert.equal(room.queue[0].theme, 'glass-tide')
   assert.ok(await b.isHidden('#addRace'))
   await a.click('#addRace')
@@ -162,7 +160,7 @@ try {
     !document.getElementById('importStatus').textContent.startsWith('Sharing'))
   assert.ok(!await a.isVisible('#importCourse'), await a.textContent('#importStatus'))
   await a.click('[aria-label="Move race 3 up"]')
-  await until(() => room.queue[1].name === 'Bells', 'move')
+  await waitForRoom(() => room.queue[1].name === 'Bells', 'move')
   await a.click('[aria-label="Remove race 3"]')
   await b.waitForFunction(() => document.getElementById('trackOrder').childElementCount === 1)
   await a.click('[aria-label="Move race 2 up"]')
@@ -175,14 +173,17 @@ try {
   await start(a, b)
   await a.waitForFunction(() => document.getElementById('chargeBar').childElementCount === 3)
   await b.waitForFunction(() => document.getElementById('chargeBar').childElementCount === 5)
-  await a.keyboard.down('w')
+  await a.keyboard.down('ArrowUp')
   assert.equal(room.race.racers[0].keys, 0)
+  await a.keyboard.up('ArrowUp')
+  await a.keyboard.down('w')
+  await waitForRoom(() => room.race.racers[0].keys === KEY.GAS, 'secondary throttle')
   await a.keyboard.up('w')
   await a.keyboard.down('i')
   await a.keyboard.down('q')
-  await until(() => room.race.racers[0].keys === (KEY.GAS | KEY.DRIFT), 'new throttle and drift')
+  await waitForRoom(() => room.race.racers[0].keys === (KEY.GAS | KEY.DRIFT), 'new throttle and drift')
   await a.keyboard.press('Escape')
-  await until(() => room.paused && room.race.racers[0].keys === 0, 'host pauses and releases steering')
+  await waitForRoom(() => room.paused && room.race.racers[0].keys === 0, 'host pauses and releases steering')
   await b.waitForSelector('#pauseNotice:visible')
   const pausedTime = room.race.time
   await a.keyboard.up('q')
@@ -196,7 +197,7 @@ try {
   await a.locator('#tuneInertia').fill('140')
   await a.locator('#tuneSpeed').fill('125')
   await a.locator('#tuneHandling').fill('75')
-  await until(() => room.tuning.handling === 75, 'host tuning')
+  await waitForRoom(() => room.tuning.handling === 75, 'host tuning')
   assert.deepEqual(room.tuning, { inertia: 140, speed: 125, handling: 75 })
   assert.ok(room.race.racers.every(p => p.speedFactor === 1.25 && p.tuning.handling === 75))
   assert.match(await a.textContent('#mixInfo'), /Iceblink/)
@@ -208,20 +209,20 @@ try {
   assert.equal(room.paused, true)
   assert.equal(room.race.time, pausedTime)
   await a.click('#resume')
-  await until(() => !room.paused, 'host resumes')
+  await waitForRoom(() => !room.paused, 'host resumes')
   assert.equal(room.race.speedFactor, 1.25)
   await b.waitForSelector('#pauseNotice', { state: 'hidden' })
   await b.keyboard.press('Escape')
   await b.waitForSelector('#gameMenu:visible')
-  await until(() => room.race.time > pausedTime, 'guest menu leaves the race running')
+  await waitForRoom(() => room.race.time > pausedTime, 'guest menu leaves the race running')
   await b.keyboard.press('Escape')
   await a.click('#raceMenu')
-  await until(() => room.paused, 'pause button')
+  await waitForRoom(() => room.paused, 'pause button')
   await a.click('#resetTuning')
-  await until(() => room.race.speedFactor === 1, 'reset developer tuning')
+  await waitForRoom(() => room.race.speedFactor === 1, 'reset developer tuning')
   assert.deepEqual(room.tuning, { inertia: 100, speed: 100, handling: 100 })
   await a.keyboard.press('Escape')
-  await until(() => !room.paused, 'Escape resumes')
+  await waitForRoom(() => !room.paused, 'Escape resumes')
   for (let leg = 0; leg < 2; leg++) {
     await Promise.all([a, b].map(p => p.waitForSelector('#race:visible')))
     assert.equal(room.leg, leg)
@@ -241,8 +242,8 @@ try {
     assert.ok(race.racers.every(p => p.finish))
     assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
     assert.equal(Object.values(room.points).reduce((a, b) => a + b), 3 * (leg + 1))
-    assert.equal(await a.textContent('#again'), leg ? 'Back to lobby' : 'Next race')
-    await a.click('#again')
+    assert.equal(await a.textContent('#again'), 'Skip wait · 0/2')
+    await Promise.all([a, b].map(p => p.click('#again')))
   }
   await b.waitForSelector('#lobby:visible')
   assert.equal(room.queue[0].name, 'Short sprint')

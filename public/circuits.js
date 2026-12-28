@@ -1,18 +1,30 @@
 import { courses as classics } from './assets/molecules.js'
 import { standard, wild } from './assets/circuits.js'
+import { disulfides, structures } from './assets/disulfides.js'
 
 // Keep the two original indices stable for the title screen and the LAN host.
 // Only recipes are shared. The active race builds its road on demand.
-export const courses = [...classics, ...standard, ...wild]
+export const courses = [...classics, ...standard, ...wild, ...disulfides]
 export const customSlot = courses.length
-export const FINAL_SECONDS = 20
+export const RESULTS_SECONDS = 30
+
+// A new theme, a save or a Random Cup can copy the route. Match the trace
+// so an unrelated upload with the same PDB label cannot get the wrong intro.
+export function courseStructure(course) {
+  if (!course.route) return
+  for (const [source, chains] of structures) {
+    if (source === course) return chains
+    if (source.pdb !== course.pdb || source.ca.length !== course.ca.length) continue
+    if (source.ca.every((point, i) => point.every((x, j) => x === course.ca[i][j]))) return chains
+  }
+}
 
 // Places are one-based. Zero means the kart did not finish.
 export function pointsForPlace(field, place) {
   return place ? field - place + 1 : 0
 }
 
-// The badge and four environments stay in the same order in both sets.
+// The badge and four environments stay in the same order in all sets.
 const routes = [
   ['lantern', 'Lantern Cup', ['moonlit-valley', 'glass-tide', 'winter-observatory', 'caldera-of-bells']],
   ['orbit', 'Orbit Cup', ['vesper-station', 'silent-belt', 'midnight-transit', 'crown-of-storms']],
@@ -21,14 +33,15 @@ const routes = [
 ]
 
 export const cupSets = [
-  { id: 'standard', name: 'Standard', library: standard },
-  { id: 'wild', name: 'Wild folds', library: wild },
+  { id: 'standard', name: 'Standard', prefix: '', library: standard },
+  { id: 'wild', name: 'Wild folds', prefix: 'Wild ', library: wild },
+  { id: 'disulfide', name: 'Disulfides', prefix: 'Disulfide ', library: disulfides },
 ]
-export const cups = cupSets.flatMap(({ id: set, library }) =>
+export const cups = cupSets.flatMap(({ id: set, library, prefix }) =>
   routes.map(([badge, title, themes]) => ({
     set, badge, title,
     id: set === 'standard' ? badge : set + '-' + badge,
-    name: set === 'standard' ? title : 'Wild ' + title,
+    name: prefix + title,
     tracks: themes.map(theme => library.find(course => course.theme === theme)),
   })))
 

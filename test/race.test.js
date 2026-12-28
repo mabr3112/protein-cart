@@ -6,7 +6,8 @@ import { courses } from '../public/assets/molecules.js'
 import { rng } from '../public/random.js'
 import { Track, EDGE_LIMIT, INNER_RADIUS, makeFrame, RADIUS, wrap } from '../public/track.js'
 import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, jumpHeight, KART_SCALE, KEY, lateral, MAX_AMMO, buffers,
-  Race, STEP, drive, rank, setKeys, topSpeed, unpack } from '../public/race.js'
+  MAX_PLAYERS, Race, STEP, drive, gridStartIndex, rank, setKeys, topSpeed, unpack } from '../public/race.js'
+import { assertClose, straightTrack, tap, tick } from './race-helpers.js'
 
 const tracks = courses.map((c, i) => new Track(i))
 const first = tracks[0]
@@ -41,12 +42,13 @@ test('The six parent designs have a complete art file and monotonic stats', asyn
 })
 
 for (const track of tracks) {
-  test(track.course.pdb + ' has a continuous 3D ribbon and a pad for each helical Cα', () => {
+  test(track.course.pdb + ' has a continuous 3D ribbon and a pad for each ordinary helical Cα', () => {
     const { course, pads, residues, frames } = track
     assert.equal(residues.length, course.pdb === '1LYZ' ? 129 : 164)
-    assert.equal(pads.length, course.pdb === '1LYZ' ? 35 : 107)
-    assert.deepEqual(pads.map(p => p.ca), course.helices.flatMap(([a, b]) =>
-      Array.from({ length: b - a + 1 }, (_, i) => a + i)))
+    const helical = course.helices.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))
+    assert.equal(helical.length, course.pdb === '1LYZ' ? 35 : 107)
+    const ordinary = helical.filter(ca => !track.raggedHelices.some(h => ca >= h.first && ca <= h.last))
+    assert.deepEqual(pads.map(p => p.ca), ordinary)
     for (let i = 1; i < residues.length; i++) assert.ok(residues[i] > residues[i - 1])
     for (const pad of pads) {
       assert.equal(pad.d, residues[pad.ca - 1])
@@ -72,7 +74,7 @@ for (const track of tracks) {
     const temp = makeFrame()
     for (let d = -15; d < track.length + 20; d++) {
       track.frame(d, 1.7, 0.1, temp)
-      assert.ok(Math.abs(temp.rotation.length() - 1) < 0.00001)
+      assertClose(temp.rotation.length(), 1, 0.00001)
     }
   })
 
@@ -109,7 +111,9 @@ for (const track of tracks) {
     const rewards = track.items.filter(o => ['oxygen', 'sugar', 'lipid', 'lipidPickup'].includes(o.kind))
     for (const [i, trait] of [...track.course.traits].entries()) {
       const row = rewards.filter(o => o.ca === i + 1)
-      const kinds = trait === 'E' ? ['oxygen', 'oxygen', 'oxygen'] : trait === 'D' ? ['oxygen', 'oxygen'] :
+      const ragged = track.raggedHelices.some(h => i + 1 >= h.first && i + 1 <= h.last)
+      const kinds = ragged ? ('STNQY'.includes(trait) ? ['sugar'] : []) :
+        trait === 'E' ? ['oxygen', 'oxygen', 'oxygen'] : trait === 'D' ? ['oxygen', 'oxygen'] :
         trait === 'T' ? ['sugar'] : trait === 'I' ? ['lipidPickup'] : 'VL'.includes(trait) ? ['lipid'] : []
       assert.deepEqual(row.map(o => o.kind), kinds, trait + (i + 1))
       for (const [lane, o] of row.entries()) {
@@ -136,10 +140,11 @@ for (const track of tracks) {
     assert.deepEqual(new Track(track.index).items, track.items)
   })
 
-  test(track.course.pdb + ' supports a full eight-player sprint', () => {
-    const race = new Race(track, Array.from({ length: 8 }, (_, i) => ({
+  test(track.course.pdb + ' supports a full starting grid', () => {
+    const race = new Race(track, Array.from({ length: MAX_PLAYERS }, (_, i) => ({
       ...entry, id: i ? -i : 1, car: i % 6, bot: !!i,
     })), rng(42))
+    assert.ok(gridStartIndex(track) * track.step < race.racers.at(-1).d)
     for (let n = 0; n < 60 * 190 && !race.done; n++) {
       if (n % 4 === 0) setKeys(race.racers[0], KEY.GAS | steer(track, race.racers[0]))
       race.step()
@@ -169,7 +174,7 @@ test('Oxygen is shared, capped at seven, respawns and can be fired once per pres
   race.collect(b, shared.d - 0.1)
   assert.equal(a.ammo, 1)
   assert.equal(b.ammo, 0)
-  for (let i = 0; i < 180; i++) race.step()
+  tick(race, 180)
   b.x = shared.x // The collision has separated the two karts.
   race.collect(b, shared.d - 0.1)
   assert.equal(b.ammo, 1)
@@ -184,7 +189,7 @@ test('Oxygen is shared, capped at seven, respawns and can be fired once per pres
   b.v = a.v = 50
   a.x = b.x = 0
   a.fire = true
-  for (let i = 0; i < 24; i++) race.step()
+  tick(race, 24)
   assert.equal(a.ammo, 6)
   assert.ok(b.hit > 0)
   assert.ok(b.v < a.v)
@@ -214,7 +219,7 @@ test('The targeted kart gets a countdown, and jumping on the cue dodges an O₂ 
         warned = i
         assert.ok(target.incoming > 0.79 && target.incoming <= 0.82)
         const row = race.snapshot().racers[1]
-        assert.ok(Math.abs(unpack(row).incoming - target.incoming) < 0.006)
+        assertClose(unpack(row).incoming, target.incoming, 0.006)
       }
       previous = target.incoming
     }
@@ -279,7 +284,7 @@ test('Sugar is stored for Shift, ATP and pads fire immediately, lipids reduce gr
 test('Boost refills only in play. A press spends one whole unit even when held or released early', () => {
   const race = new Race(first, [entry])
   const [p] = race.racers
-  for (let i = 0; i < 120; i++) race.step()
+  tick(race, 120)
   assert.equal(p.charge, BOOST_UNIT)
   p.charge = 0
   for (let i = 0; i < BOOST_UNIT - 2; i++) drive(p, first, STEP)
@@ -303,8 +308,7 @@ test('Boost refills only in play. A press spends one whole unit even when held o
   assert.equal(p.charge, BOOST_UNIT * 2 + 61)
   for (let i = 0; i < 2; i++) {
     setKeys(p, 0)
-    setKeys(p, KEY.BOOST)
-    setKeys(p, 0)
+    tap(p, KEY.BOOST)
     drive(p, first, STEP)
   }
   const state = unpack(race.snapshot().racers[0])
@@ -339,9 +343,9 @@ test('Wrapping a cylinder is safe, missing a flat edge respawns behind', () => {
   p.v = 50
   p.keys = KEY.RIGHT
   p.x = Math.PI * first.section(p.d).radius - 0.2
-  for (let n = 0; n < 15; n++) race.step()
+  tick(race, 15)
   assert.ok(p.x < 0 && !p.fall)
-  assert.ok(Math.abs(wrap(p.x) - p.x) < 0.001)
+  assertClose(wrap(p.x, first.section(p.d).radius), p.x, 0.001)
   p.d = 700
   p.x = first.sample(p.d, 'offset') + first.sample(p.d, 'span') + EDGE_LIMIT + 0.6
   race.step()
@@ -395,15 +399,14 @@ test('Unsteered karts keep their bearing through a bend on every side of a helix
 })
 
 test('Unrolling a straight helix preserves the chosen fraction of the lane', () => {
-  const track = new Track(2, { name: 'Straight', pdb: 'Test', helices: [[5, 12], [20, 28]], sheets: [],
-    ca: Array.from({ length: 36 }, (_, i) => [0, 0, -i * 3.8]) })
+  const track = straightTrack(36, { helices: [[5, 12], [20, 28]] })
   for (const h of track.helices) {
     const [p] = new Race(track, [entry]).racers
     Object.assign(p, { d: h.end + 1, v: 40, keys: KEY.GAS })
     p.x = track.sample(p.d, 'span') / 2
     while (track.section(p.d).tube > 0.85) {
       drive(p, track, STEP)
-      assert.ok(Math.abs(p.x / track.sample(p.d, 'span') - 0.5) < 1e-6)
+      assertClose(p.x / track.sample(p.d, 'span'), 0.5, 1e-6)
     }
   }
 })
@@ -431,9 +434,11 @@ test('Even sustained drift and full boost carry the kart down either type of hel
 })
 
 test('A pad boosts along the chosen line without steering or cancelling the slide', () => {
-  for (const h of first.helices.slice(0, 2)) for (const sign of [-1, 1]) {
+  // Use the two long cylinders without a crest replacing either pad run.
+  const road = new Track(0, { ...first.course, theme: 'vesper-station' })
+  for (const h of road.helices.slice(0, 2)) for (const sign of [-1, 1]) {
     const pad = h.pads[1]
-    const race = new Race(first, [entry])
+    const race = new Race(road, [entry])
     const [p] = race.racers
     Object.assign(p, { d: pad.d, x: pad.x, v: 70, vx: 30 * sign, yaw: sign * HELIX_YAW, boosting: 1 })
     race.collect(p, p.d - 0.1)
@@ -443,14 +448,14 @@ test('A pad boosts along the chosen line without steering or cancelling the slid
     const snapshot = unpack(race.snapshot().racers[0])
     assert.equal(snapshot.pad, 0.85)
     assert.equal(snapshot.vx, 30 * sign)
-    drive(p, first, STEP)
-    assert.ok(Math.abs(p.d - pad.d - p.v * Math.cos(HELIX_YAW) * STEP) < 1e-8)
+    drive(p, road, STEP)
+    assertClose(p.d - pad.d, p.v * Math.cos(HELIX_YAW) * STEP)
     assert.ok(sign * p.vx > 30)
     setKeys(p, KEY.GAS | (sign === 1 ? KEY.LEFT : KEY.RIGHT))
-    for (let i = 0; i < 48; i++) drive(p, first, STEP)
+    for (let i = 0; i < 48; i++) drive(p, road, STEP)
     assert.ok(p.pad > 0 && sign * p.yaw < HELIX_YAW && sign * p.vx < 30)
     // At full lock the new steering can take just over a pad to reverse.
-    for (let i = 0; i < 6; i++) drive(p, first, STEP)
+    for (let i = 0; i < 6; i++) drive(p, road, STEP)
     assert.ok(sign * p.yaw < 0 && sign * p.vx < 0)
   }
 })
@@ -498,16 +503,16 @@ test('Jump is a single local-normal arc, clears hazards and ignores held keys', 
   race.time = 1
   const [p, q] = race.racers
   q.d = -50
-  setKeys(p, KEY.JUMP)
-  setKeys(p, 0)
-  for (let i = 0; i < AIR_TIME / (2 * STEP); i++) race.step()
+  tap(p, KEY.JUMP)
+  tick(race, Math.ceil(AIR_TIME / (2 * STEP)))
   const decoded = unpack(race.snapshot().racers[0])
-  assert.ok(Math.abs(jumpHeight(decoded) - 3.9) < 0.005)
-  assert.ok(Math.abs(8 * jumpHeight({ ...p, jump: AIR_TIME / 2 }) / AIR_TIME ** 2 - 1.5 * 8 * 3.25 / 0.8 ** 2) < 1e-8)
+  assertClose(jumpHeight(decoded), 3.9, 0.005)
+  const peak = jumpHeight({ ...p, jump: AIR_TIME / 2 })
+  assertClose(8 * peak / AIR_TIME ** 2, 1.5 * 8 * 3.25 / 0.8 ** 2)
   for (const h of first.helices) {
-    const pad = h.pads[1]
-    const ground = first.frame(pad.d, pad.x)
-    const air = first.frame(pad.d, pad.x, jumpHeight(decoded))
+    const d = (h.start + h.end) / 2, x = h.radius
+    const ground = first.frame(d, x)
+    const air = first.frame(d, x, jumpHeight(decoded))
     assert.ok(air.pos.sub(ground.pos).dot(ground.up) > 3.89)
   }
   for (const kind of ['oxygen', 'sugar', 'lipid', 'lipidPickup', 'pad', 'atp']) {

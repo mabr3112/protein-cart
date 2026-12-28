@@ -1,6 +1,6 @@
 // Exercise the real file picker, worker and multiplayer renderer in two tabs.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { joinLobby, launchChrome, waitForRoom } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { courses } from '../public/assets/molecules.js'
 import { buffers, cars, jets, raceSpeeds } from '../public/race.js'
@@ -34,8 +34,7 @@ async function player(phone) {
     if (msg.type === 'protein') sent.push(msg)
   }))
   await page.goto(game.urls[0])
-  await page.click('#join:enabled')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   await page.evaluate(async () => {
     const { Menu } = await import('./scenery.js')
     const show = Menu.prototype.show
@@ -65,6 +64,7 @@ async function choose(page, name, lines) {
 async function equip(page, label) {
   await page.fill('#racerLabel', label)
   const speed = await page.textContent('#racerSpeed')
+  const mass = await page.textContent('#racerMass')
   await page.click('#useRacer')
   await page.waitForSelector('#dialog:not([open])', { state: 'attached' })
   assert.equal(await page.textContent('#model'), label)
@@ -72,14 +72,13 @@ async function equip(page, label) {
   const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed)
   assert.equal(speed, expected.toFixed(1) + ' res/s')
   assert.equal(await page.textContent('#speedStat'), speed)
+  assert.equal(mass, (protein.mass + jets[jet].mass).toFixed(2) + ' RD')
+  assert.equal(await page.textContent('#massStat'), mass.replace(' RD', ' Race-Dalton'))
   assert.match(await page.textContent('#accelStat'), /m\/s²/)
 }
 
 try {
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome()
   const host = await player(false), guest = await player(true)
   // The garage reports cruising speed for the chosen track and engine.
   // A non-RAD fold must never inherit the profile's kinetics labels.
@@ -88,6 +87,7 @@ try {
     await host.waitForFunction(id => document.getElementById('model').textContent === id, car.id)
     const speed = room.track.residuesPerSecond(car.top * jets[0].speed)
     assert.equal(await host.textContent('#speedStat'), speed.toFixed(2) + ' res/s')
+    assert.equal(await host.textContent('#massStat'), '1.00 Race-Dalton')
     assert.match(await host.textContent('#kcatStat'), /^kcat .* s⁻¹$/)
     assert.match(await host.textContent('#accelStat'), /^KM .* µM$/)
   }
@@ -102,6 +102,7 @@ try {
   assert.equal(await host.textContent('#refillStat'), 'Refill 29s')
   assert.equal(await host.textContent('#kcatStat'), '')
   assert.equal(await host.textContent('#jetName'), jets[clamp.jet].name)
+  assert.equal(await host.textContent('#massStat'), (clamp.mass + jets[clamp.jet].mass).toFixed(2) + ' Race-Dalton')
   assert.equal(await host.textContent('#bufferName'), buffers[clamp.buffer].name)
   await host.click('#swatches button:first-child')
   await host.selectOption('#raceSpeed', '2')
@@ -109,6 +110,13 @@ try {
   await host.waitForFunction(speed => document.getElementById('speedStat').textContent === speed, fast.toFixed(2) + ' res/s')
   assert.equal(room.seats[0].rival, undefined)
   await host.selectOption('#raceSpeed', '1')
+  await host.click('#nextJet')
+  assert.equal(await host.textContent('#jetName'), 'Ironclad')
+  assert.equal(await host.textContent('#jetSpeedStat'), '110%')
+  assert.equal(await host.textContent('#massStat'), '1.30 Race-Dalton')
+  assert.match(await host.getAttribute('#massGauge', 'title'), /55%.*37%/)
+  assert.match(await host.getAttribute('#chooseJet', 'title'), /-10% acceleration.*Earthmover.*Backfire/)
+  assert.equal(await host.getAttribute('#jetIcon use', 'href'), '#jet-5')
   await host.click('#nextJet')
   await host.click('#prevBuffer')
   await host.click('#prevCar')
@@ -179,14 +187,21 @@ try {
   assert.deepEqual(await pose(host), fitted)
   await host.click('#prevJet')
   await host.click('#prevJet')
+  await host.click('#prevJet')
   await host.click('#prevBuffer')
   await host.click('#prevBuffer')
   assert.equal(await host.textContent('#jetName'), 'Vortex Ring')
+  assert.equal(await host.textContent('#jetSpeedStat'), '99%')
+  assert.match(await host.getAttribute('#chooseJet', 'title'), /Maglev/)
   assert.equal(await host.textContent('#bufferName'), 'MES')
   assert.equal(await host.textContent('#model'), 'Moon')
   await host.click('#swatches button:first-child')
   await host.waitForSelector('#uploadRacer:not(.equipped)')
   assert.equal(await host.textContent('#model'), 'RAD29')
+  assert.equal(await host.textContent('#massStat'), '1.10 Race-Dalton')
+  assert.equal(await host.getAttribute('#massGauge', 'aria-valuenow'), '1.1')
+  assert.match(await host.getAttribute('#massGauge', 'title'), /53%.*35%/)
+  assert.ok(await host.locator('#massBar').evaluate(el => Math.abs(parseFloat(el.style.width) - 100 * 1.1 / 1.55) < 0.01))
   await host.click('#uploadRacer')
   assert.deepEqual(await pose(host), fitted)
   assert.equal(await host.inputValue('#helixColor'), '#ff00aa')
@@ -239,7 +254,7 @@ try {
   await guest.reload()
   await guest.waitForSelector('#uploadRacer.equipped')
   assert.equal(await guest.textContent('#model'), 'Star')
-  assert.equal(await guest.textContent('#jetName'), 'Pulse Trio')
+  assert.equal(await guest.textContent('#jetName'), 'Ironclad')
   assert.equal(await guest.textContent('#bufferName'), 'Citrate')
   await guest.tap('#uploadRacer')
   assert.ok(await guest.isVisible('#racerSpectrum'))
@@ -282,13 +297,14 @@ try {
     for (const page of players) assert.deepEqual(await page.evaluate(() => window.raceFits), [true, true])
     room.race.time = 1
     // The flyover hides the previous heat's speed until the first driving frame.
-    await Promise.all(players.map(async page => {
+    await Promise.all(players.map(async (page, i) => {
       await page.waitForFunction(() => document.querySelector('#race:not(.inFlight) #speed')?.textContent === '0.0')
       await page.keyboard.down('w')
       await page.waitForFunction(() => Number(document.getElementById('speed').textContent) >= 0.3)
+      // The second grid slot is still behind the line when its speed first rises.
+      await waitForRoom(() => drivers[i].d > 0, drivers[i].protein.id + ' crossing the start line')
       await page.keyboard.up('w')
     }))
-    assert.ok(drivers.every(p => p.d > 0))
     room.race.time = 180
     room.race.racers.forEach((p, i) => { p.finish = 170 + i; p.d = room.track.length })
     await Promise.all(players.map(p => p.waitForSelector('#results:visible')))
@@ -300,7 +316,7 @@ try {
         assert.deepEqual(await page.evaluate(() => window.podiumFits), [true, true])
       }
     }
-    await host.click('#again')
+    await Promise.all(players.map(p => p.click('#again')))
   }
   await guest.waitForSelector('#lobby:visible')
   assert.equal(await guest.textContent('#model'), 'Star')

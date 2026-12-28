@@ -1,7 +1,7 @@
 // Two independent clients and a temporary real room. Advance the long race
 // distances on the server, leaving every transition and results packet live.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { collectPageErrors, joinLobby, launchChrome } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { cups } from '../public/circuits.js'
 import { proteinInfo } from '../public/protein-info.js'
@@ -12,16 +12,20 @@ import { fanfare } from '../public/scores/podium.js'
 const game = await serve({ port: 0, local: true })
 const { room } = game
 const errors = []
-let browser
+const gpu = process.argv.includes('--gpu')
+const browsers = []
 
 async function player(name, phone = false) {
+  // Give each device its own renderer. Sharing SwiftShader can stall a
+  // reloading guest until the host's podium animation is over.
+  const browser = await launchChrome(gpu)
+  browsers.push(browser)
   const page = await browser.newPage({
     viewport: phone ? { width: 390, height: 814 } : { width: 1120, height: 700 },
+    deviceScaleFactor: gpu ? 1 : 0.65,
     hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference',
   })
-  page.on('pageerror', e => errors.push(e.message))
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  page.on('response', r => { if (!r.ok()) errors.push(r.status() + ' ' + r.url()) })
+  collectPageErrors(page, errors)
   await page.goto(game.urls[0])
   await page.evaluate(async () => {
     const { Music } = await import('./music.js')
@@ -44,22 +48,20 @@ async function player(name, phone = false) {
       }
     }
   })
-  await page.click('#join')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   await page.fill('#name', name)
   await page.locator('#name').blur()
   return page
 }
 
 try {
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: process.argv.includes('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
-      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
   const a = await player('Nova'), b = await player('Orbit', true)
   const clients = [a, b]
   assert.equal(await b.isDisabled('#trackDifficulty'), true)
+  assert.deepEqual(await a.locator('#trackDifficulty option').allTextContents(), ['Boomer', 'Easy', 'Medium', 'Hard'])
+  await a.selectOption('#trackDifficulty', '3')
+  await b.waitForFunction(() => document.getElementById('trackDifficulty').value === '3')
+  assert.ok(room.track.level.fullRails)
   await a.selectOption('#trackDifficulty', '1')
   await b.waitForFunction(() => document.getElementById('trackDifficulty').value === '1')
   await a.selectOption('#bots', '2')
@@ -103,6 +105,7 @@ try {
     assert.equal(room.queue.length, 1)
   }
   const cup = cups.find(c => c.id === 'wild-prism')
+  await a.click('[data-set="wild"]')
   await a.click('[data-cup="wild-prism"]')
   await a.click('#chooseCup')
   await b.waitForFunction(() => document.getElementById('orderToggle').textContent === '4 races')
@@ -113,15 +116,18 @@ try {
   await a.click('#start')
   const orders = [[0, 2, 1], [2, 0, 3, 1], [2, 3, 0, 1], [1, 0, 2, 3]]
   for (const [leg, order] of orders.entries()) {
-    await Promise.all(clients.map(p => p.waitForFunction(n => document.querySelectorAll('#tags .tag').length === 4 &&
-      document.getElementById('heat').textContent === 'Race ' + n + ' / 4', leg + 1)))
+    // The flyover runs while the karts load. Check it as soon as each client enters the heat.
+    await Promise.all(clients.map(async p => {
+      await p.waitForSelector('#race.inFlight #flyover:visible')
+      assert.equal(await p.textContent('#heat'), 'Race ' + (leg + 1) + ' / 4')
+    }))
     assert.equal(room.leg, leg)
     assert.equal(room.race.racers[1].rival, pick)
     assert.equal(room.track.course, cup.tracks[leg])
     assert.equal(room.track.trackDifficulty, 1)
     const info = proteinInfo(cup.tracks[leg])
     await Promise.all(clients.map(async p => {
-      await p.waitForSelector('#race.inFlight #flyover:visible')
+      await p.waitForFunction(() => document.querySelectorAll('#tags .tag').length === 4)
       assert.equal(await p.textContent('#flyHeat'), cup.name + ' · Race ' + (leg + 1) + ' / 4')
       assert.equal(await p.textContent('#flyTitle'), cup.tracks[leg].name)
       assert.equal(await p.textContent('#flyTheme'), room.track.theme.name)
@@ -147,7 +153,11 @@ try {
     assert.equal(await a.textContent('#resultProtein strong'), info.name)
     assert.equal(await b.textContent('#resultProtein span'), info.note)
     assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
-    assert.equal(await b.isDisabled('#again'), true)
+    const awards = await a.locator('#raceAwards div').allTextContents()
+    assert.equal(awards.length, 3)
+    for (const p of room.standings.filter(r => !r.bot)) assert.ok(awards.some(text => text.includes(p.name)))
+    assert.deepEqual(awards, await b.locator('#raceAwards div').allTextContents())
+    assert.equal(await b.textContent('#again'), 'Skip wait · 0/2')
     assert.deepEqual(await a.locator('.result-name span').allTextContents(), room.standings.map(r => r.name))
     assert.ok((await a.locator('.result-name small').allTextContents()).includes(rivals[pick].name))
     assert.deepEqual(await a.locator('.result .total').allTextContents(), room.standings.map(r => String(room.points[r.id])))
@@ -155,10 +165,10 @@ try {
     if (leg < 3) {
       assert.equal(await a.isVisible('#podium'), false)
       await b.waitForFunction(name => document.getElementById('nextRace').textContent.includes(name), cup.tracks[leg + 1].name)
-      await a.click('#again')
+      await Promise.all(clients.map(page => page.click('#again')))
     }
   }
-  for (const page of clients) {
+  await Promise.all(clients.map(async page => {
     await page.waitForFunction(() => window.awards?.crowned)
     const awards = await page.evaluate(() => window.awards)
     assert.equal(awards.pdb, cup.tracks[3].pdb)
@@ -168,17 +178,22 @@ try {
     assert.deepEqual(awards.names, ['GFP', 'Nova', 'Orbit'])
     assert.equal(await page.textContent('#champion'), 'GFP')
     assert.equal(await page.evaluate(() => window.cue), fanfare.title)
-  }
+  }))
   await a.click('#podiumView')
   assert.ok(await a.isHidden('.results-panel'))
+  assert.ok(await a.isHidden('#raceAwards'))
   await a.click('#podiumView')
+  await b.click('#again')
+  await a.waitForSelector('#again:text("Skip wait · 1/2")')
   await b.reload()
   await b.waitForSelector('#results.finale:visible')
+  assert.equal(await b.textContent('#again'), 'Voted · 1/2')
   // Rejoining skips racing. Wait for the podium to render a frame in
   // that fresh world before checking for shader errors.
   await b.waitForFunction(() => document.querySelector('#medallists .medal')?.style.transform)
   assert.equal(await b.textContent('#champion'), 'GFP')
   assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
+  assert.deepEqual(await a.locator('#raceAwards div').allTextContents(), await b.locator('#raceAwards div').allTextContents())
   await a.click('#again')
   await Promise.all(clients.map(p => p.waitForSelector('#lobby:visible')))
   assert.equal(await b.textContent('#model'), rivals[pick].name)
@@ -193,6 +208,6 @@ try {
   assert.deepEqual(errors, [])
   console.log('Grand Prix previews, sixteen protein models, four shared score sheets, crowning, music, reconnection and replay passed.')
 } finally {
-  await browser?.close()
+  await Promise.all(browsers.map(browser => browser.close()))
   game.close()
 }

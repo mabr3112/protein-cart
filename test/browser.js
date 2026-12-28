@@ -2,7 +2,7 @@
 // finish the sprint in real time. --lan uses the host's actual private IP.
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { joinLobby, launchChrome, waitForRoom } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { BOOST_UNIT, DRIFT_LENGTH, KEY, buffers, giveItem } from '../public/race.js'
 import { courses, customSlot } from '../public/circuits.js'
@@ -11,13 +11,6 @@ import { pilot } from './pilot.js'
 const flags = new Set(process.argv.slice(2))
 const game = await serve({ port: 0, local: !flags.has('--lan'), development: true })
 const errors = []
-const wait = async (condition, name, ms = 10000) => {
-  const end = performance.now() + ms
-  while (!condition()) {
-    if (performance.now() > end) throw new Error('Timed out waiting for ' + name)
-    await new Promise(resolve => setTimeout(resolve, 40))
-  }
-}
 
 async function newPlayer(browser, url, mobile) {
   const page = await browser.newPage({
@@ -42,11 +35,7 @@ try {
   const { urls, room } = game
   if (flags.has('--lan')) assert.ok(urls[1], 'A private IPv4 interface is required for --lan')
   console.log('Testing', urls)
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: flags.has('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
-      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome(flags.has('--gpu'))
   const host = await newPlayer(browser, urls[0], false)
   console.log('Renderer', await host.evaluate(() => {
     const gl = document.querySelector('#view').getContext('webgl2')
@@ -55,10 +44,11 @@ try {
   }))
   await host.click('#help')
   await host.click('#close')
-  await host.click('#join')
-  await host.waitForSelector('#lobby:visible')
+  await joinLobby(host)
   const controls = await host.textContent('#briefing')
-  for (const word of ['Space', 'Jump', 'Shift', 'Alt', 'Drift', 'Sugar', 'ATP', 'O₂', 'Fire', 'Lipid', 'Drop']) assert.ok(controls.includes(word))
+  for (const word of ['Space', 'Jump', 'Shift', 'Alt', 'Drift', 'O₂', 'Fire', 'Lipid', 'Drop']) assert.ok(controls.includes(word))
+  const guide = await host.textContent('#guide')
+  for (const word of ['Sugar', 'ATP', 'Glycine', 'Testosterone', 'Race-Dalton']) assert.ok(guide.includes(word))
   const meters = () => host.locator('.gearBars .meter i').evaluateAll(rows => rows.map(el => parseFloat(el.style.width)))
   const baseline = await meters()
   assert.equal(await host.textContent('#refillStat'), 'Refill 40s')
@@ -66,9 +56,9 @@ try {
   assert.ok(baseline.every(value => value > 0 && value <= 100))
   const stacked = await host.locator('#specs .meter').evaluateAll(bars => {
     const boxes = bars.map(el => el.getBoundingClientRect())
-    return boxes.length === 7 && boxes.every((r, i) => r.width > 0 && r.height > 0 && (!i || r.top >= boxes[i - 1].bottom))
+    return boxes.length === 8 && boxes.every((r, i) => r.width > 0 && r.height > 0 && (!i || r.top >= boxes[i - 1].bottom))
   })
-  assert.ok(stacked, 'All seven ratings should stack below the kart')
+  assert.ok(stacked, 'All eight ratings should stack below the kart')
   for (const id of ['chooseJet', 'chooseBuffer']) {
     const symbol = host.locator('#' + id)
     assert.equal((await symbol.textContent()).trim(), '')
@@ -124,7 +114,7 @@ try {
   assert.deepEqual(solar.slice(2), baseline.slice(2))
   await host.waitForFunction(() => document.getElementById('model').textContent === 'RAD35')
   await host.selectOption('#bots', '0')
-  await wait(() => room.seats[0].jet === 1 && room.bots === 0, 'customization')
+  await waitForRoom(() => room.seats[0].jet === 1 && room.bots === 0, 'customization')
   const guest = await newPlayer(browser, urls[1] || urls[0], true)
   await guest.tap('#join')
   await guest.waitForSelector('#lobby:visible')
@@ -150,7 +140,7 @@ try {
   assert.equal(room.track.trackBend, 116)
   await host.click('#resetWidth')
   await host.click('#resetBend')
-  await wait(() => room.track.trackBend === 80 && room.track.trackWidth === 100, 'reset Easy geometry')
+  await waitForRoom(() => room.track.trackBend === 80 && room.track.trackWidth === 100, 'reset Easy geometry')
   await host.click('#resume')
   await host.selectOption('#trackDifficulty', '1')
   await host.click('#gear')
@@ -159,26 +149,23 @@ try {
   await host.selectOption('#trackDifficulty', '0')
   await guest.tap('#resume')
   await host.selectOption('#raceSpeed', '1')
-  await wait(() => room.track.trackWidth === 100 && room.raceSpeed === 1, 'restore Medium and default width')
+  await waitForRoom(() => room.track.trackWidth === 100 && room.raceSpeed === 1, 'restore Medium and default width')
   await guest.tap('#start')
-  await host.waitForSelector('#start:enabled')
-  await host.click('#start')
-  await Promise.all([host.waitForSelector('#race:visible'), guest.waitForSelector('#race:visible')])
-  const active = room.race
-  assert.equal(active.racers.length, 2)
-  await Promise.all([host, guest].map(async p => {
+  // Watch each flyover from the start, even if the other client is still loading.
+  async function checkGrid(p) {
     await p.waitForSelector('#race.inFlight #flyover:visible')
-    assert.equal(await p.textContent('#flyTitle'), active.track.course.name)
-    assert.equal(await p.textContent('#flyHeat'), 'Single race')
-    assert.equal(await p.textContent('#countdown'), '')
-    assert.ok(await p.isHidden('#rearView'))
+    assert.deepEqual(await Promise.all([
+      p.textContent('#flyTitle'), p.textContent('#flyHeat'), p.textContent('#countdown'), p.isHidden('#rearView'),
+    ]), [room.track.course.name, 'Single race', '', true])
     await p.waitForSelector('#race:not(.inFlight) #countdown:visible')
     assert.ok(await p.isHidden('#flyover'))
     if (p === host) assert.ok(await p.isHidden('#launchHint'))
-    const glass = await p.locator('#rearView').boundingBox()
-    const progress = await p.locator('#progress').boundingBox()
+    const [glass, progress] = await Promise.all([p.locator('#rearView').boundingBox(), p.locator('#progress').boundingBox()])
     assert.ok(glass.width >= 140 && glass.height > 32 && glass.y + glass.height < progress.y)
-  }))
+  }
+  await Promise.all([checkGrid(host), checkGrid(guest), host.click('#start:enabled')])
+  const active = room.race
+  assert.equal(active.racers.length, 2)
   // Locate the controls on the grid. Waiting several rendered frames for
   // each tap can carry an unsteered kart off the first bend in --full.
   const [go, boost, jump] = await Promise.all([KEY.GAS, KEY.BOOST, KEY.JUMP].map(key =>
@@ -186,24 +173,28 @@ try {
   const tap = box => guest.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   await guest.mouse.move(go.x + go.width / 2, go.y + go.height / 2)
   await Promise.all([host.keyboard.down('w'), guest.mouse.down()])
-  await wait(() => active.racers.every(p => p.keys === KEY.GAS), 'both throttles')
-  await wait(() => active.racers.every(p => p.d > 52), 'both clients driving')
+  await waitForRoom(() => active.racers.every(p => p.keys === KEY.GAS), 'both throttles')
+  await waitForRoom(() => active.racers.every(p => p.d > 52), 'both clients driving')
   console.log('Both clients moving', active.racers.map(p => [p.name, Math.round(p.d), p.ammo]))
   const [leader, trailer] = active.racers[0].d > active.racers[1].d ? [host, 'Guest'] : [guest, 'Astra']
   await leader.waitForFunction(name => !document.querySelector('#pursuit').hidden &&
     document.querySelector('#rearName').textContent === name, trailer)
   assert.equal(await host.locator('#chargeBar i').count(), buffers[0].bars)
   const fireShot = async () => {
-    await wait(() => active.racers[0].ammo, 'first oxygen pickup', 60000)
+    const driver = active.racers[0]
+    // The full race can pick up oxygen during the guest reload and
+    // still be recovering from a fall when the test gets control back.
+    await waitForRoom(() => driver.ammo && !driver.fall && !driver.stun && !driver.cooldown,
+      'first usable oxygen pickup', 60000)
     await host.keyboard.press('1')
-    await wait(() => active.shotId > 0, 'first shot')
+    await waitForRoom(() => active.shotId > 0, 'first shot')
   }
   // Drive both clients through distinct, sequence-dependent pickups.
   if (!flags.has('--full')) {
     // At full throttle a slow frame can carry the kart off the bend or
     // through a box that takes priority over the lipid on key 2.
     await Promise.all([host.keyboard.up('w'), guest.mouse.up()])
-    await wait(() => active.racers.every(p => !p.keys), 'both throttles released')
+    await waitForRoom(() => active.racers.every(p => !p.keys), 'both throttles released')
     const coastTo = (p, o) => {
       Object.assign(p, { d: o.d - 4, x: o.x, v: 13, vx: 0, yaw: 0, fall: 0 })
     }
@@ -212,7 +203,7 @@ try {
     coastTo(active.racers[0], oxygen)
     coastTo(active.racers[1], sugar)
     await fireShot()
-    await wait(() => active.racers[1].charge >= 2 * BOOST_UNIT, 'a sugar pickup')
+    await waitForRoom(() => active.racers[1].charge >= 2 * BOOST_UNIT, 'a sugar pickup')
     await guest.waitForFunction(() => document.querySelectorAll('#chargeBar .ready').length >= 2)
     const lipids = active.track.items.filter(o => o.kind === 'lipidPickup')
     for (const [i, p] of active.racers.entries()) coastTo(p, lipids[i])
@@ -220,13 +211,13 @@ try {
     await guest.waitForSelector('#dropLipid[aria-label="Drop lipid"]:enabled')
     assert.ok(active.racers.every(p => p.lipids === 1 && !p.inventory.length && !p.fall))
     await Promise.all([host.keyboard.press('2'), guest.tap('#dropLipid')])
-    await wait(() => active.slicks.length === 2, 'two dropped lipids')
+    await waitForRoom(() => active.slicks.length === 2, 'two dropped lipids')
     assert.equal(new Set(active.slicks.map(s => s.owner)).size, 2)
     await guest.waitForSelector('#dropLipid:disabled')
     await host.waitForSelector('#lipidStock:not(.ready)')
     const slick = active.slicks.find(s => s.owner === active.racers[0].id)
     Object.assign(active.racers[1], { d: slick.d - 3, x: slick.x, v: 20, vx: 0, yaw: 0, fall: 0 })
-    await wait(() => active.racers[1].slip && active.slicks.length === 1, 'guest sliding on the host’s lipid')
+    await waitForRoom(() => active.racers[1].slip && active.slicks.length === 1, 'guest sliding on the host’s lipid')
     // Test the remaining controls on the straight, clear of the next bend.
     for (const [i, p] of active.racers.entries()) {
       Object.assign(p, { d: 14 - 6 * i, v: 0, vx: 0, yaw: 0, fall: 0, slip: 0, x: i ? 2 : -2 })
@@ -237,23 +228,24 @@ try {
   // software-rendered frame can take longer than the jump or boost itself.
   if (flags.has('--full')) await guest.mouse.up()
   await Promise.all([
-    wait(() => active.racers[0].boosting, 'Shift boost'),
+    waitForRoom(() => active.racers[0].boosting, 'Shift boost'),
     host.waitForSelector('#chargeBar.active'),
     host.keyboard.down('Shift'),
-    wait(() => active.racers[1].boosting, 'touch boost'),
+    waitForRoom(() => active.racers[1].boosting, 'touch boost'),
     tap(boost),
   ])
   await host.keyboard.up('Shift')
   await Promise.all([
-    wait(() => active.racers[0].jump, 'Space jump'),
+    waitForRoom(() => active.racers[0].jump, 'Space jump'),
     host.keyboard.press('Space'),
-    wait(() => active.racers[1].jump, 'touch jump'),
+    waitForRoom(() => active.racers[1].jump, 'touch jump'),
     tap(jump),
   ])
   const guestId = active.racers[1].id
   // Two moving views can saturate SwiftShader while Chrome creates
   // another WebGL context. A pause still enforces the real seat expiry.
-  const pauseWhileLoading = !flags.has('--gpu') && !flags.has('--full')
+  const software = !flags.has('--gpu')
+  const pauseWhileLoading = software && !flags.has('--full')
   async function pauseRace() {
     await host.keyboard.press('Escape')
     await guest.waitForSelector('#race.paused:visible')
@@ -275,7 +267,7 @@ try {
   assert.equal(room.seats.length, 2)
   assert.equal(room.series, 1)
   await guest.keyboard.down('ArrowUp')
-  await wait(() => active.racers[1].keys === KEY.GAS, 'reconnected throttle')
+  await waitForRoom(() => active.racers[1].keys === KEY.GAS, 'reconnected throttle')
   if (flags.has('--full')) {
     await Promise.all([pilot(host, active, active.racers[0]), pilot(guest, active, active.racers[1]), fireShot()])
   } else {
@@ -297,7 +289,14 @@ try {
   console.log('Same results', await host.locator('.result').allTextContents())
   await host.keyboard.up('w')
   await guest.keyboard.up('ArrowUp')
+  assert.match(await host.textContent('#nextRace'), /Back to lobby · \d+ s/)
   await host.click('#again')
+  await Promise.all([
+    host.waitForSelector('#again:disabled:text("Voted · 1/2")'),
+    guest.waitForSelector('#again:enabled:text("Skip wait · 1/2")'),
+  ])
+  assert.equal(room.phase, 'results')
+  await guest.tap('#again')
   await host.click('#gear')
   await host.check('#startHelper')
   await host.click('#resume')
@@ -375,11 +374,11 @@ try {
   // actually react to the same countdown the two drivers see.
   if (flags.has('--gpu')) {
     await Promise.all([host, guest].map(page => page.waitForSelector('#launchHint[data-state=now] #launchGauge:visible')))
-    await wait(() => room.race.time >= -1.6, 'middle of 2')
+    await waitForRoom(() => room.race.time >= -1.6, 'middle of 2')
     await Promise.all([host.keyboard.press('Shift'), guest.tap('[data-key="16"]')])
-    await wait(() => room.race.racers.every(p => p.startPower > 0.6), 'two timed launches')
+    await waitForRoom(() => room.race.racers.every(p => p.startPower > 0.6), 'two timed launches')
     await Promise.all([host, guest].map(page => page.waitForSelector('#launchHint[data-state=ready]:visible')))
-    await wait(() => room.race.racers.every(p => p.v > 4), 'launch without throttle')
+    await waitForRoom(() => room.race.racers.every(p => p.v > 4), 'launch without throttle')
     assert.ok(room.race.racers.every(p => p.charge >= BOOST_UNIT && !p.boosting))
     console.log('Keyboard and touch launches kept both starting cells.', room.race.racers.map(p => p.startPower))
   }
@@ -389,23 +388,24 @@ try {
     p.d = room.race.track.length - 1
     p.v = 40
   }
-  await host.click('#again')
+  await Promise.all([host.click('#again'), guest.tap('#again')])
   await host.selectOption('#course', '1')
   await guest.waitForFunction(() => document.getElementById('course').value === '1')
   await guest.tap('#start')
   await host.click('#start')
   await guest.waitForSelector('#race:visible')
   assert.equal(room.race.track.course.pdb, '168L')
-  if (pauseWhileLoading) {
-    // The flyover hides spectator controls, so pause only after it ends.
-    await wait(() => room.race.time >= 0, 'start of the spectator race', 15000)
+  if (software) {
+    // The full sprint and its moving reconnect are over. Pause this
+    // separate heat after the flyover while the third WebGL view loads.
+    await waitForRoom(() => room.race.time >= 0, 'start of the spectator race', 15000)
     await pauseRace()
   }
   const viewer = await newPlayer(browser, urls[0], true)
   await viewer.waitForFunction(() => document.getElementById('joinLabel').textContent === 'Watch')
   await viewer.tap('#join')
   await viewer.waitForSelector('#watch:visible')
-  if (pauseWhileLoading) {
+  if (software) {
     await resumeRace()
     await viewer.waitForSelector('#watch:enabled')
   }
@@ -436,7 +436,7 @@ try {
   Object.assign(racer, { d: 128, x: 0 })
   Object.assign(shooter, { d: 8, x: 0, ammo: 1 })
   room.race.shoot(shooter)
-  await wait(() => racer.hit, 'incoming oxygen')
+  await waitForRoom(() => racer.hit, 'incoming oxygen')
   const [warnings, ownShots, watching] = await Promise.all(clients.map(page => page.evaluate(() => window.pings)))
   assert.ok(warnings.length >= (flags.has('--gpu') ? 2 : 1), JSON.stringify(warnings))
   assert.ok(warnings.every((eta, i) => eta > 0 && eta < (warnings[i - 1] ?? 0.83)))
@@ -473,11 +473,9 @@ try {
   assert.equal(racer.blocks, 3)
   assert.equal(shooter.ammo, 10)
   await host.waitForSelector('#shieldTime:visible')
-  await guest.keyboard.down('1')
-  await guest.waitForSelector('#megaCharge.ready:visible')
-  await wait(() => shooter.fireHold >= 1, 'charged on the host')
-  await guest.keyboard.up('1')
-  await wait(() => racer.blocks === 2, 'mega shot hitting shield')
+  await guest.keyboard.press('1')
+  await guest.keyboard.press('1')
+  await waitForRoom(() => racer.blocks === 2, 'mega shot hitting shield')
   assert.ok(shooter.ammo === 5 && !racer.stun)
   await host.waitForFunction(() => window.alarms.length > 0)
   for (const page of [guest, viewer]) assert.deepEqual(await page.evaluate(() => window.alarms), [])
@@ -489,7 +487,23 @@ try {
     assert.equal(await page.isVisible('#gravityTime'), false)
     assert.equal(await page.locator('#race.heavy').count(), 0)
   }
-  console.log('Instant heme and shield, charged release, alarm and opponent-only gravity passed.')
+  // Leave a clear mutation site before T4's first ragged helix.
+  racer.d = 64
+  giveItem(shooter, 'c14')
+  await guest.tap('#dropLipid[aria-label="Use C14"]')
+  await waitForRoom(() => room.race.walls.some(w => w.kind === 'c14' && w.d > racer.d), 'C14 proline ahead')
+  assert.equal(shooter.inventory.length, 0)
+  const wall = room.race.walls.find(w => w.kind === 'c14')
+  giveItem(shooter, 'testosterone')
+  await guest.tap('#dropLipid[aria-label="Use Testosterone"]')
+  await guest.waitForSelector('#testosteroneTime:visible')
+  assert.ok(shooter.testosterone > 0 && !racer.testosterone)
+  assert.ok(await host.isHidden('#testosteroneTime'))
+  Object.assign(shooter, { d: wall.d - 0.1, x: room.race.track.sample(wall.d, 'offset'), v: 50 })
+  await waitForRoom(() => !room.race.walls.includes(wall), 'armored kart breaking C14')
+  assert.ok(!shooter.hop && !shooter.stats.walls)
+  Object.assign(shooter, { d: 8, x: 0, v: 0 })
+  console.log('Instant heme and shield, double-tap mega, alarm, opponent-only gravity and Testosterone breaking C14 passed.')
   await viewer.tap('#raceMenu')
   await viewer.tap('#quitRace')
   await viewer.waitForSelector('#title:visible')
@@ -502,6 +516,15 @@ try {
   await host.waitForSelector('#helixExit[data-direction=right]:visible')
   racer.x = 19
   await host.waitForSelector('#helixExit[data-direction=left]:visible')
+  // Compare both default layouts on the same stationary kart, before drifting.
+  for (const [key, side, codes] of [[KEY.LEFT, -1, ['ArrowLeft', 'KeyA']], [KEY.RIGHT, 1, ['ArrowRight', 'KeyD']]]) {
+    for (const code of codes) {
+      await host.keyboard.down(code)
+      await waitForRoom(() => racer.keys === key && side * racer.turn > 0.99, code + ' at full lock')
+      await host.keyboard.up(code)
+      await waitForRoom(() => !racer.keys && Math.abs(racer.turn) < 0.01, code + ' released')
+    }
+  }
   // Start moving only after both cues have painted. Protect this input
   // check from the V/L slicks if rendering delays the Alt release.
   Object.assign(racer, { v: 50, shield: 6 })
@@ -510,32 +533,32 @@ try {
   await host.keyboard.down('AltLeft')
   await host.keyboard.down('ArrowLeft')
   const held = KEY.GAS | KEY.BOOST | KEY.DRIFT
-  await wait(() => racer.keys === (held | KEY.LEFT) && racer.driftSide === -1, 'Shift + Alt + left')
+  await waitForRoom(() => racer.keys === (held | KEY.LEFT) && racer.driftSide === -1, 'Shift + Alt + left')
   await host.keyboard.down('ArrowRight')
-  await wait(() => racer.keys === (held | KEY.RIGHT), 'most recent direction')
+  await waitForRoom(() => racer.keys === (held | KEY.RIGHT), 'most recent direction')
   assert.equal(racer.driftSide, -1)
   await host.keyboard.up('ArrowRight')
-  await wait(() => racer.keys === (held | KEY.LEFT), 'earlier direction restored')
+  await waitForRoom(() => racer.keys === (held | KEY.LEFT), 'earlier direction restored')
   // A slow frame can leave a charged HUD on screen after the host has
   // expired the input. Confirm a fresh held turn and its charge before lifting.
   await host.waitForSelector('#drift.charged:visible')
   const lastInput = racer.lastInput
-  await wait(() => racer.lastInput > lastInput && racer.drift >= DRIFT_LENGTH, 'drift charged on the host')
+  await waitForRoom(() => racer.lastInput > lastInput && racer.drift >= DRIFT_LENGTH, 'drift charged on the host')
   await Promise.all([
-    wait(() => racer.mini > 0 && !racer.drift, 'release for mini-boost'),
+    waitForRoom(() => racer.mini > 0 && !racer.drift, 'release for mini-boost'),
     host.keyboard.up('AltLeft'),
   ])
   await host.keyboard.up('ArrowLeft')
   await host.keyboard.up('ShiftLeft')
   await host.keyboard.down('AltRight')
   await host.keyboard.down('d')
-  await wait(() => racer.driftSide === 1 && (racer.keys & KEY.RIGHT), 'right Alt with WASD')
+  await waitForRoom(() => racer.driftSide === 1 && (racer.keys & KEY.RIGHT), 'right Alt with WASD')
   await host.keyboard.press('Escape')
-  await wait(() => !racer.drift && !racer.keys, 'menu cancels slide')
+  await waitForRoom(() => !racer.drift && !racer.keys, 'menu cancels slide')
   await host.keyboard.up('d')
   await host.keyboard.up('AltRight')
   await host.keyboard.up('w')
-  console.log('Equipment meters, exit cues, Alt + Shift steering, drifting and release passed.')
+  console.log('Equipment meters, exit cues, arrow and WASD steering, Alt + Shift, drifting and release passed.')
   await host.locator('#musicVolume').fill('40')
   assert.equal(await host.evaluate(() => localStorage.getItem('pc-music')), '40')
   await host.click('#quitRace')
@@ -543,7 +566,7 @@ try {
   assert.equal(room.seats[0].id, guestId)
   await guest.tap('#raceMenu')
   await guest.tap('#quitRace')
-  await wait(() => room.seats.length === 0, 'empty room')
+  await waitForRoom(() => room.seats.length === 0, 'empty room')
   assert.equal(room.tracks.length, courses.length)
   // The host can rebuild the lost custom slot after a fresh load. File
   // previews and deletions must never change the shared selection.
@@ -585,7 +608,7 @@ try {
   assert.equal(await host.inputValue('#trackTheme'), recipe.theme)
   await host.click('#close')
   await host.click('#leave')
-  await wait(() => !room.seats.length, 'host leaving the library test')
+  await waitForRoom(() => !room.seats.length, 'host leaving the library test')
   console.log('Private save, load after room reset, guest copies, download, import, duplicate and delete passed.')
   assert.deepEqual(errors, [])
   console.log('Two-player race, mirror, jump, custom course, reconnect, results, rematch, spectator and host transfer passed.')

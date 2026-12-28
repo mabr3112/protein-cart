@@ -1,10 +1,12 @@
 // Browser-side import. Keep only the cartoon and residues that affect racing.
 // The raw structure and numbering used to match annotations stay local.
 import { checkedCourse, MIN_RESIDUES } from './course.js'
+import { bridgeSpan, MIN_BRIDGE_GAP } from './disulfides.js'
 
 const traitsByResidue = new Map(Object.entries({
   PRO: 'P', GLY: 'G', VAL: 'V', LEU: 'L', ILE: 'I', GLU: 'E', GLN: 'Q',
-  ASP: 'D', ASN: 'N', SER: 'S', THR: 'T', TYR: 'Y', CYS: 'C',
+  ASP: 'D', ASN: 'N', SER: 'S', THR: 'T', TYR: 'Y', CYS: 'C', PHE: 'F', TRP: 'W',
+  ARG: 'R', LYS: 'K', HIS: 'H',
 }))
 
 function readPdb(text, record) {
@@ -13,12 +15,16 @@ function readPdb(text, record) {
     if (type === 'ENDMDL' || type === 'END') break
     if (type === 'HEADER') record.id = line.slice(62, 66).trim()
     if (type === 'ATOM' || type === 'HETATM') {
-      if (line.slice(12, 16).trim() !== 'CA') continue
+      const atom = line.slice(12, 16).trim()
+      if (atom !== 'CA' && atom !== 'SG') continue
       const symbol = line.slice(76, 78).trim()
-      if ((symbol && symbol !== 'C') || line.slice(17, 20).trim() === 'CA') continue
+      if ((symbol && symbol !== atom[0]) || line.slice(17, 20).trim() === 'CA') continue
       record.atom(line.slice(21, 22).trim(), line.slice(22, 27).trim(),
         [30, 38, 46].map(i => line.slice(i, i + 8).trim()), line[16]?.trim(), line.slice(54, 60).trim(),
-        line.slice(17, 20).trim())
+        line.slice(17, 20).trim(), atom)
+    } else if (type === 'SSBOND' && line.length >= 35 && line[15] === line[29] &&
+        (line.slice(59, 65).trim() || '1555') === (line.slice(66, 72).trim() || '1555')) {
+      record.bond(line[15].trim(), line.slice(17, 22).trim(), line.slice(31, 36).trim())
     } else if (type === 'HELIX' && line.length >= 37 && line[19] === line[31]) {
       record.range('H', line[19].trim(), line.slice(21, 26).trim(), line.slice(33, 38).trim())
     } else if (type === 'SHEET' && line.length >= 37 && line[21] === line[32]) {
@@ -47,8 +53,9 @@ function* tokens(text) {
 
 function readCif(text, record) {
   let model
-  const keep = new Set(['_atom_site', '_struct_conf', '_struct_sheet_range', '_entry', '_entity'])
+  const keep = new Set(['_atom_site', '_struct_conf', '_struct_sheet_range', '_struct_conn', '_entry', '_entity'])
   const nonPolymers = new Set(), candidates = []
+  const connections = [], labels = new Map()
   function consume(group, r) {
     if (group === '_entry') record.id = r.id
     if (group === '_entity') {
@@ -57,13 +64,24 @@ function readCif(text, record) {
     }
     if (group === '_atom_site') {
       if (record.entity && r.label_entity_id !== record.entity) return
-      if ((r.label_atom_id || r.auth_atom_id) !== 'CA' || (r.type_symbol && r.type_symbol !== 'C') ||
+      const atom = r.label_atom_id || r.auth_atom_id
+      if ((atom !== 'CA' && atom !== 'SG') || (r.type_symbol && r.type_symbol !== atom[0]) ||
           (r.label_comp_id || r.auth_comp_id) === 'CA') return
       model ??= r.pdbx_pdb_model_num
       if (model !== r.pdbx_pdb_model_num) return
       const seq = r.auth_seq_id || r.label_seq_id
-      candidates.push([r.label_entity_id, r.auth_asym_id || r.label_asym_id || '', seq && seq + (r.pdbx_pdb_ins_code || ''),
-        [r.cartn_x, r.cartn_y, r.cartn_z], r.label_alt_id, r.occupancy, r.label_comp_id || r.auth_comp_id])
+      const chain = r.auth_asym_id || r.label_asym_id || '', key = seq && seq + (r.pdbx_pdb_ins_code || '')
+      const residue = r.label_comp_id || r.auth_comp_id
+      if (atom === 'CA' && residue === 'CYS' && r.label_seq_id) {
+        labels.set(r.label_asym_id + ':' + r.label_seq_id, { chain, key })
+      }
+      candidates.push([r.label_entity_id, chain, key, [r.cartn_x, r.cartn_y, r.cartn_z],
+        r.label_alt_id, r.occupancy, residue, atom])
+    }
+    if (group === '_struct_conn' && r.conn_type_id?.toLowerCase() === 'disulf' &&
+        (r.ptnr1_symmetry || '1_555') === (r.ptnr2_symmetry || '1_555') &&
+        r.ptnr1_label_asym_id === r.ptnr2_label_asym_id) {
+      connections.push(r)
     }
     if (group === '_struct_sheet_range' || group === '_struct_conf') {
       const type = group === '_struct_sheet_range' || r.conf_type_id?.startsWith('STRN') ? 'E'
@@ -123,6 +141,15 @@ function readCif(text, record) {
   for (const [id, ...atom] of candidates) {
     if (!nonPolymers.has(id)) record.atom(...atom)
   }
+  // Connection tables may precede the atoms and may supply only label IDs.
+  for (const row of connections) {
+    const [a, b] = ['ptnr1', 'ptnr2'].map(p =>
+      labels.get(row[p + '_label_asym_id'] + ':' + row[p + '_label_seq_id']) ?? {
+        chain: row[p + '_auth_asym_id'] || row[p + '_label_asym_id'] || '',
+        key: (row[p + '_auth_seq_id'] || row[p + '_label_seq_id']) + (row['pdbx_' + p + '_pdb_ins_code'] || ''),
+      })
+    if (a.chain === b.chain) record.bond(a.chain, a.key, b.key)
+  }
 }
 
 // Approximate unannotated designs for gameplay. Mark sustained tight turns
@@ -147,13 +174,23 @@ function inferSections(ca) {
 }
 
 export function parseStructure(text, entity) {
-  const atoms = new Map(), ranges = new Map()
+  const atoms = new Map(), ranges = new Map(), sulfurs = new Map(), bonds = new Map()
   const record = {
     id: '', entity,
-    atom(chain, key, xyz, alt, occupancy, residue) {
-      if (!key || !xyz.every(v => v && Number.isFinite(Number(v)))) throw new Error('Invalid Cα coordinates or residue number.')
-      if (!atoms.has(chain)) atoms.set(chain, new Map())
-      const residues = atoms.get(chain)
+    bond(chain, a, b) {
+      if (!bonds.has(chain)) bonds.set(chain, [])
+      bonds.get(chain).push([a, b])
+    },
+    atom(chain, key, xyz, alt, occupancy, residue, atom) {
+      const sg = atom === 'SG'
+      if (sg && residue !== 'CYS') return
+      if (!key || !xyz.every(v => v && Number.isFinite(Number(v)))) {
+        if (sg) return
+        throw new Error('Invalid Cα coordinates or residue number.')
+      }
+      const store = sg ? sulfurs : atoms
+      if (!store.has(chain)) store.set(chain, new Map())
+      const residues = store.get(chain)
       const score = Number(occupancy || 1) || 0
       const prev = residues.get(key)
       if (!prev || score > prev.score || (score === prev.score && (!alt || (alt === 'A' && prev.alt)))) {
@@ -180,12 +217,37 @@ export function parseStructure(text, entity) {
       if (end > start) sections.fill(type, start, end + 1)
     }
     const inferred = !sections.some(Boolean)
-    chains.push({ id, ca, traits, sections: inferred ? inferSections(ca) : sections, inferred })
+    const bridges = disulfides(indices, ca, traits, bonds.get(id), sulfurs.get(id))
+    chains.push({ id, ca, traits, sections: inferred ? inferSections(ca) : sections, inferred, bridges })
   }
   if (!chains.length) throw new Error('No protein chain with at least three Cα atoms was found.')
   const pdb = /^(?:[a-z0-9]{4}|pdb_[a-z0-9]{8})$/i.test(record.id) ? record.id.toUpperCase() : 'Custom'
   chains.sort((a, b) => b.ca.length - a.ca.length)
   return entity ? { pdb, chains, description: record.description } : { pdb, chains }
+}
+
+function disulfides(indices, ca, traits, bonds = [], sulfurs = []) {
+  const pairs = new Map()
+  function add(a, b) {
+    const i = indices.get(a), j = indices.get(b)
+    if (traits[i] !== 'C' || traits[j] !== 'C' || Math.abs(j - i) < MIN_BRIDGE_GAP || !bridgeSpan(ca[i], ca[j])) return
+    const pair = [Math.min(i, j) + 1, Math.max(i, j) + 1]
+    pairs.set(pair.join(), pair)
+  }
+  for (const [a, b] of bonds) add(a, b)
+  // Unannotated uploads can still carry sulfur atoms. Compare compatible
+  // conformers only and never infer bonds from neighbouring Cα atoms alone.
+  const sites = [...sulfurs].filter(([, s]) => s.score > 0).sort((a, b) => a[1].point[0] - b[1].point[0])
+  for (const [i, [key, a]] of sites.entries()) {
+    for (let j = i + 1; j < sites.length; j++) {
+      const [other, b] = sites[j]
+      if (b.point[0] - a.point[0] > 2.3) break
+      if (a.alt && b.alt && a.alt !== b.alt) continue
+      const d = Math.hypot(...a.point.map((x, k) => x - b.point[k]))
+      if (d >= 1.8 && d <= 2.3) add(key, other)
+    }
+  }
+  return [...pairs.values()].sort(([a, b], [c, d]) => a - c || b - d)
 }
 
 export function courseFromChain(pdb, chain, start = 1, end = chain.ca.length, name = pdb + ' Sprint') {
@@ -194,6 +256,34 @@ export function courseFromChain(pdb, chain, start = 1, end = chain.ca.length, na
   }
   const ca = chain.ca.slice(start - 1, end)
   const sections = chain.sections.slice(start - 1, end)
+  return recipe(pdb, chain.id, name, ca, sections, chain.traits?.slice(start - 1, end))
+}
+
+export function circuitFromChain(pdb, chain, route, name = pdb + ' Circuit') {
+  if (!Array.isArray(route) || !route.length || !route.every(pair => Array.isArray(pair) && pair.length === 2 &&
+      pair.every(n => Number.isSafeInteger(n) && n >= 1 && n <= chain.ca.length) && pair[0] !== pair[1])) {
+    throw Error('Select a route within the chain.')
+  }
+  const ca = [], sections = [], traits = []
+  for (const [i, [a, b]] of route.entries()) {
+    const next = route[(i + 1) % route.length][0]
+    if (!chain.bridges.some(([u, v]) => u === Math.min(b, next) && v === Math.max(b, next))) {
+      throw Error('This route does not follow a disulfide bridge.')
+    }
+    const step = a < b ? 1 : -1
+    for (let j = a; ; j += step) {
+      ca.push(chain.ca[j - 1])
+      traits.push(chain.traits[j - 1])
+      // The anchoring cysteines belong to the bridge. Never stretch a
+      // cylinder or arrow from one backbone run onto the next.
+      sections.push(j === a || j === b ? '' : chain.sections[j - 1])
+      if (j === b) break
+    }
+  }
+  return recipe(pdb, chain.id, name, ca, sections, traits.join(''), route)
+}
+
+function recipe(pdb, id, name, ca, sections, traits, route) {
   const helices = [], sheets = []
   for (let i = 0; i < sections.length;) {
     let next = i + 1
@@ -202,6 +292,5 @@ export function courseFromChain(pdb, chain, start = 1, end = chain.ca.length, na
     if (sections[i] === 'E' && next - i >= 2) sheets.push([i + 1, next])
     i = next
   }
-  const traits = chain.traits?.slice(start - 1, end)
-  return checkedCourse({ name, pdb: chain.id ? pdb + ' · ' + chain.id : pdb, ca, traits, helices, sheets })
+  return checkedCourse({ name, pdb: id ? pdb + ' · ' + id : pdb, ca, traits, helices, sheets, route })
 }

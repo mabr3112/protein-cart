@@ -7,7 +7,6 @@
   --wing:calc(23.1 * var(--unit));
   --rise:calc(3.82 * var(--unit));
   --ledge:calc(var(--base) + var(--rise) + .55 * var(--unit));
-  --rack-left:calc(50% + var(--dock) + 2.2 * var(--unit));
 }
 #resources,.charge,#velocity{
   bottom:var(--base);height:var(--rise);
@@ -34,14 +33,11 @@
 #speed{font-size:calc(3.44 * var(--unit));line-height:.96;font-variant-numeric:tabular-nums}
 #velocity small{font:700 calc(.83 * var(--unit))/1 Barlow,sans-serif;letter-spacing:.18em;color:var(--gold)}
 
-/* Line up the item queue and the oxygen charge prompt on the two wings. */
-#itemRack{bottom:var(--ledge);left:var(--rack-left)}
-/* Reserve the active item's width even when an instant reward leaves the
-   rack empty. The reel stays over Next as the contents of the rack change. */
-#itemRoll{--next-slot:calc(var(--rack-left) + 11.7 * var(--unit))}
+/* The smaller queued symbol sits outside the active symbol’s box. */
+#itemRack{bottom:calc(var(--ledge) + .46 * var(--unit));left:50%;transform:translateX(-50%)}
 #effects{left:.55em;bottom:calc(100% + .55 * var(--unit) + 2px);justify-items:start}
 #effectStrip{max-width:calc(var(--wing) - 2em);flex-wrap:wrap}
-#drift{bottom:calc(var(--ledge) + .9 * var(--unit));font-size:calc(1.12 * var(--unit))}
+#drift{left:calc(50% + var(--dock) + var(--wing) / 2);bottom:calc(var(--ledge) + .9 * var(--unit));font-size:calc(1.12 * var(--unit))}
 #spectator{bottom:calc(var(--ledge) + 6.3 * var(--unit))}
 
 /* Fit between the two banks of touch controls in landscape. */
@@ -63,15 +59,12 @@
   #velocity{border-width:1px}
   #speed{font-size:7vw}
   #velocity small{font-size:2.1vw;letter-spacing:.07em}
-  #itemRack{left:auto;right:2vw}
-  #nextItem div{display:none}
   #effects{left:0}
   #effectStrip{max-width:36vw}
-  #drift{font-size:clamp(10px,2.7vw,16px);left:auto;right:2vw;transform:none;bottom:calc(var(--ledge) + 11vw)}
+  #drift{font-size:clamp(10px,2.7vw,16px);left:auto;right:2vw;transform:none;max-width:33vw;white-space:normal}
   #spectator{bottom:calc(var(--ledge) + 12vw)}
 }
 @media (max-width:960px) and (orientation:landscape){
-  #nextItem div{display:none}
   #itemRack{font-size:clamp(9px,1.35vw,13px)}
   #drift{font-size:max(8px,1.12 * var(--unit))}
   #resources,.charge{gap:.29em;font-size:max(10px,1.47 * var(--unit))}
@@ -97,15 +90,11 @@
   body.touch #race:not(.watching){--rise:24px;--dock:5.5vw;--wing:calc(27.8 * var(--unit) - var(--dock))}
   body.touch #speed{font-size:16px}
   body.touch #velocity small{font-size:6px}
-  body.touch #ammo,body.touch #activeItem div{display:none}
-  body.touch #itemRack{left:calc(50% + 10vw)}
+  body.touch #ammo{display:none}
   body.touch #resources{filter:none;gap:.22em;padding-inline:.15em .65em}
   body.touch #effects{left:0}
-  body.touch #effectStrip,#race.watching #effectStrip{position:fixed;left:var(--edge);top:20vh;flex-direction:column;align-items:start}
-  body.touch #megaText{font-size:0}
-  body.touch #megaText:after{font-size:9px;content:"Mega"}
-  body.touch .ready #megaText:after{content:"Fire!"}
-  body.touch #drift{min-width:0;white-space:normal;width:18vw}
+  body.touch #effectStrip,#race.watching #effectStrip{flex-direction:column;align-items:start}
+  body.touch #drift{left:calc(50% + 42px);transform:none;min-width:0;white-space:normal;width:calc(27.8 * var(--unit) - 42px)}
 }
 @media (min-aspect-ratio:4/5) and (orientation:portrait){
   #effects{font-size:2.26vw}

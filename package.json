@@ -1,6 +1,6 @@
 {
   "name": "protein-cart",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,9 @@
     "test:series": "node test/series.js",
     "test:prix": "node test/grand-prix.js",
     "test:random": "node test/random-cup.js",
+    "test:disulfides": "node test/disulfides.js",
     "test:themes": "node test/themes.js",
+    "test:variants": "node test/variants.js",
     "build:pages": "node tools/build.js pages",
     "build:desktop": "node tools/build.js desktop",
     "test:pages": "node test/pages.js"

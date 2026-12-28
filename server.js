@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Room, simulationLoop } from './room.js'
 import { Lobbies, MAX_WAITING } from './lobbies.js'
+import { MAX_TRACK_BYTES } from './public/course.js'
 
 const sea = process.getBuiltinModule?.('node:sea')
 const embedded = sea?.isSea()
@@ -49,25 +50,31 @@ function inviteCode(url) {
 const mime = {
   '.txt': 'text/plain', '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.svg': 'image/svg+xml', '.webp': 'image/webp',
-  '.mp3': 'audio/mpeg',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.jpg': 'image/jpeg', '.mp4': 'video/mp4',
 }
 
-export function gameFiles() {
+export function gameFiles(variants = false) {
   const base = fileURLToPath(new URL('.', import.meta.url))
   const files = new Map()
   function add(url, file) {
     if (mime[extname(file)]) files.set(url, file)
   }
   const root = join(base, 'public')
-  function walk(dir) {
+  function walk(dir, baseDir = root) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) walk(path)
-      if (entry.isFile()) add('/' + relative(root, path).replaceAll('\\', '/'), path)
+      if (entry.isDirectory()) walk(path, baseDir)
+      if (entry.isFile()) add('/' + relative(baseDir, path).replaceAll('\\', '/'), path)
     }
   }
   walk(root)
+  // The opt-in localhost review uses source assets outside the shipped game.
+  if (variants) {
+    const preview = join(base, 'theme_preview')
+    walk(join(preview, 'variants'), preview)
+    for (const font of ['alegreya', 'barlow']) add('/assets/' + font + '.woff2', join(preview, 'assets', font + '.woff2'))
+  }
   for (const name of ['three.module.min.js', 'three.core.min.js']) {
     add('/lib/' + name, join(base, 'node_modules/three/build', name))
   }
@@ -80,9 +87,9 @@ export function gameFiles() {
 }
 
 // Cache only browser assets. No directory lookup or filesystem access on request.
-function assets() {
+function assets(variants) {
   const files = new Map()
-  const sources = embedded ? sea.getAssetKeys().map(key => [key, key]) : gameFiles()
+  const sources = embedded ? sea.getAssetKeys().map(key => [key, key]) : gameFiles(variants)
   for (const [url, file] of sources) {
     const type = mime[extname(url)]
     const raw = embedded ? Buffer.from(sea.getAsset(file)) : readFileSync(file)
@@ -93,17 +100,19 @@ function assets() {
   return files
 }
 
-export async function serve({ port = 8080, local = false, development = false, publicUrl, maxLobbies } = {}) {
+export async function serve({ port = 8080, local = false, development = false, variants = false, publicUrl, maxLobbies } = {}) {
   const site = publicOrigin(publicUrl)
   if (site && embedded) throw new Error('PUBLIC_URL needs the source version of Protein Cart. See the README.')
-  const files = assets()
+  const files = assets(local && development && variants && !site)
   const addrs = [{ address: '127.0.0.1', netmask: '255.0.0.0' }, ...local ? [] : interfaces()]
   const servers = []
   // The internet gets lobbies with codes. LAN guests share one open room.
   const room = site ? new Lobbies(site.origin, { maxLobbies, development, invite: inviteCode })
     : new Room(undefined, { development })
-  // A Random Cup shares up to four 500-residue paths in one transaction.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 96 * 1024, perMessageDeflate: false })
+  // Large circuit uploads are limited to LAN hosts. Proxied rooms keep their normal packet limit.
+  const maxPayload = site ? 96 * 1024 : MAX_TRACK_BYTES
+  const maxBuffered = 512 * 1024 + (site ? 0 : MAX_TRACK_BYTES)
+  const wss = new WebSocketServer({ noServer: true, maxPayload, perMessageDeflate: false })
   wss.on('connection', socket => {
     socket.isAlive = true
     socket.on('pong', () => { socket.isAlive = true })
@@ -112,7 +121,7 @@ export async function serve({ port = 8080, local = false, development = false, p
       send(data) { client.write(JSON.stringify(data), data.type !== 'tick' || room.paused) },
       write(text, keep) {
         if (socket.readyState === WebSocket.OPEN && (keep || socket.bufferedAmount < 128 * 1024)) {
-          if (socket.bufferedAmount > 512 * 1024) return socket.terminate()
+          if (socket.bufferedAmount > maxBuffered) return socket.terminate()
           socket.send(text)
         }
       },
@@ -124,11 +133,15 @@ export async function serve({ port = 8080, local = false, development = false, p
     socket.on('message', raw => {
       if (socket.readyState !== WebSocket.OPEN) return
       const now = performance.now()
-      budget = Math.min(144, budget + (now - last) * 0.06) - Math.ceil(raw.length / 1024)
+      const large = raw.length > 96 * 1024
+      if (large && (room.phase !== 'lobby' || !client.player || client.player !== room.seats[0])) return socket.close(1009)
+      budget = Math.min(144, budget + (now - last) * 0.06) - Math.min(96, Math.ceil(raw.length / 1024))
       last = now
       if (budget < 0) return socket.close(1008)
       let msg
       try { msg = JSON.parse(raw) } catch { return socket.close(1007) }
+      if (large && !(msg?.type === 'import' && msg.course?.route) &&
+          !(msg?.type === 'cup' && msg.id === 'custom')) return socket.close(1009)
       room.handle(client, msg, now, raw)
     })
     socket.on('error', () => socket.terminate())
@@ -231,12 +244,13 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
   const development = !embedded && process.argv.includes('--dev')
   const publicUrl = process.env.PUBLIC_URL
   const maxLobbies = Number(process.env.MAX_LOBBIES || 4)
+  const variants = local && !publicUrl && development && process.argv.includes('--variants')
   let port = Number(process.env.PORT ?? 8080)
   let game
   // Prefer a stable address so browser saves survive between launches.
   for (;;) {
     try {
-      game = await serve({ port, local, development, publicUrl, maxLobbies })
+      game = await serve({ port, local, development, variants, publicUrl, maxLobbies })
       break
     } catch (error) {
       if (!launch || process.env.PORT || error.code !== 'EADDRINUSE' || port >= 8090) throw error
@@ -244,6 +258,7 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   console.log('Protein Cart  •  ' + game.urls[0])
+  if (variants) console.log('Track previews  •  ' + game.urls[0] + '/variants/index.html')
   for (const url of game.urls.slice(1)) console.log('Invite racers on this network  •  ' + url)
   if (publicUrl) console.log('Invite racers through your proxy  •  ' + game.room.url)
   else if (game.urls.length === 1) console.log('This game is only accessible from this computer.')

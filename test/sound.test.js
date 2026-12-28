@@ -2,7 +2,21 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Hud } from '../public/client-race.js'
+import { jets } from '../public/race.js'
+import { rockets } from '../public/rocket.js'
 import { Sound, raceEffects } from '../public/sound.js'
+
+test('Each jet uses its selected motor loop and a separate boost recording', () => {
+  assert.deepEqual(Object.fromEntries(jets.map(({ name }, i) => [name, rockets[i].motor.file])), {
+    'Ion Comet': '01-big-block', 'Solar Flare': '01-big-block',
+    'Plasma Twin': '02-singularity', 'Pulse Trio': '02-singularity',
+    'Vortex Ring': '04-earthmover', Ironclad: '04-earthmover',
+  })
+  for (const { file, motor } of rockets) {
+    assert.ok(readFileSync('public/assets/rockets/' + file + '.mp3').length)
+    assert.equal(readFileSync('public/assets/engines/' + motor.file + '.wav').toString('ascii', 8, 12), 'WAVE')
+  }
+})
 
 test('The race loads the seven selected gallery takes', () => {
   assert.deepEqual(raceEffects, {
@@ -43,9 +57,9 @@ test('Bulkhead follows time to impact, can enter late and stops on a dodge', () 
   assert.equal(starts.length, 3)
 })
 
-function hear(id, focus, events) {
+function hear(id, focus, events, target = {}) {
   const calls = []
-  const race = { id, focus, racers: [{ id: 1 }, { id: 2 }], time: 23 }
+  const race = { id, focus, racers: [{ id: 1, ...target }, { id: 2 }], time: 23 }
   const sound = {
     play(name) { calls.push(name) },
     incoming(eta, mega) { if (eta && mega) calls.push('alarm') },
@@ -62,11 +76,29 @@ test('A point-blank blast plays once for each listener and warns only the target
   assert.deepEqual(hear(3, 3, events), [])
 })
 
+test('Armor silences alarms only for shots it will absorb', () => {
+  const warning = [['megaWarn', 1, 2]]
+  assert.deepEqual(hear(1, 1, [...warning, ['armorBlock', 1]], { testosterone: 1 }), ['armorBlock'])
+  assert.deepEqual(hear(1, 1, warning, { testosterone: 1, megaIncoming: 0.6 }), [])
+  assert.deepEqual(hear(1, 1, warning, { testosterone: 0.4, megaIncoming: 0.6 }), ['alarm'])
+})
+
 test('A shield shattering sounds once on the affected kart and for its spectator', () => {
   const events = [['shatter', 1, 0]]
   assert.deepEqual(hear(1, 1, events), ['shatter'])
   assert.deepEqual(hear(2, 2, events), [])
   assert.deepEqual(hear(3, 1, events), ['shatter'])
+})
+
+test('Breaking a wall plays the mega impact at a deeper pitch without detuning other shots', () => {
+  const sound = new Sound(true)
+  sound.ctx = {}
+  sound.samples.blast = {}
+  sound.sample = event => ({ event, source: { playbackRate: { value: 1 } } })
+  const wall = sound.play('wallBreak')
+  assert.equal(wall.event, 'blast')
+  assert.ok(wall.source.playbackRate.value < 1)
+  assert.equal(sound.play('blast').source.playbackRate.value, 1)
 })
 
 test('Box rewards share a pickup sound and tele-shot phases reach both racers', () => {

@@ -1,15 +1,20 @@
 // The only custom course data exchanged over the network. All indices are
 // one-based offsets into the selected trace, independent of PDB numbering.
 import { getTheme } from './themes.js'
+import { checkedRoute } from './disulfides.js'
 
 export const MAX_RESIDUES = 1024
 export const MIN_RESIDUES = 3
+// The file and LAN budget covers long circuits without a lap residue cap.
+export const MAX_TRACK_BYTES = 2 * 1024 * 1024
 
 // Count residues, not spans or game metres. The track shortens helical axes.
 export function sectionCounts(course) {
   const count = spans => spans.reduce((total, [a, b]) => total + b - a + 1, 0)
   const helix = count(course.helices), sheet = count(course.sheets)
-  return { helix, sheet, loop: course.ca.length - helix - sheet }
+  // Both cysteines in each selected bond belong to its deck.
+  const bridge = course.route ? course.route.length * 2 : 0
+  return { helix, sheet, loop: course.ca.length - helix - sheet - bridge, ...(bridge && { bridge }) }
 }
 
 function title(value, length) {
@@ -18,7 +23,8 @@ function title(value, length) {
 }
 
 export function checkedCourse(data) {
-  if (!Array.isArray(data?.ca) || data.ca.length < MIN_RESIDUES || data.ca.length > MAX_RESIDUES) {
+  const circuit = data?.route !== undefined
+  if (!Array.isArray(data?.ca) || data.ca.length < MIN_RESIDUES || (!circuit && data.ca.length > MAX_RESIDUES)) {
     throw new Error('Choose a path with ' + MIN_RESIDUES + '–' + MAX_RESIDUES + ' Cα atoms.')
   }
   const ca = data.ca.map(point => {
@@ -37,7 +43,7 @@ export function checkedCourse(data) {
     length += gap
   }
   // Bound memory and frame construction even for a hand-crafted packet.
-  if (length > 5000) throw new Error('This path has large gaps. Choose a shorter section.')
+  if (length > (circuit ? Math.max(5000, ca.length * 5) : 5000)) throw new Error('This path has large gaps. Choose a shorter section.')
   const used = new Uint8Array(ca.length + 1)
   function ranges(list, size) {
     if (!Array.isArray(list) || list.length > ca.length) throw new Error('Invalid section list.')
@@ -58,13 +64,24 @@ export function checkedCourse(data) {
   }
   // Tracks saved before residue hazards had no trait mask.
   const { traits } = data
-  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^GPVLIEQDNSTYC-]/.test(traits))) {
+  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^GPVLIEQDNSTYCFWRKH-]/.test(traits))) {
     throw new Error('Invalid track residue markers.')
   }
-  return {
-    name: title(data.name, 24) || 'Custom Sprint', pdb: title(data.pdb, 16) || 'Custom',
+  const course = {
+    name: title(data.name, 24) || (circuit ? 'Custom Circuit' : 'Custom Sprint'), pdb: title(data.pdb, 16) || 'Custom',
     ca, helices: ranges(data.helices, 3), sheets: ranges(data.sheets, 2),
     ...(traits === undefined ? {} : { traits }),
     ...(data.theme === undefined ? {} : { theme: getTheme(data.theme).id }),
   }
+  if (circuit) {
+    course.route = checkedRoute(data.route, ca, traits)
+    let end = 0
+    for (const [a, b] of course.route) {
+      const start = end + 1
+      end += Math.abs(b - a) + 1
+      if (used[start] || used[end]) throw Error('A section overlaps a disulfide bridge.')
+    }
+    if (JSON.stringify(course).length > MAX_TRACK_BYTES - 1024) throw Error('This circuit exceeds the 2 MiB sharing limit.')
+  }
+  return course
 }

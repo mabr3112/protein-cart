@@ -2,6 +2,8 @@
 
 Open [index.html](index.html) in a browser to explore all 14 environments. The whole folder works offline.
 
+Open [Track trials](variants/index.html) to compare the **β-slide** and **ragged helix** in Glass Tide, Lava Caldera and Orchid Flood. The [grade comparison](variants/grades.jpg) and [theme comparison](variants/themes.jpg) use matched camera angles. The [race lineup](variants/index.html#lineup) shows the eight slide themes and eight helix themes on real courses. Stills and silent guided runs work offline. To drive the sections, run `npm start -- --local --variants` and open the printed **Track previews** link. See the [controls and course notes](variants/README.md).
+
 Open [Boost & HUD](overdrive/selected/index.html) to compare the 150% and 200% reels on the same overtake. **No reel** shows the compact dashboard. **Portrait** and **Landscape** show touch controls. Click any jet to audition its sound, then **Play overtake** to hear it with the race. These previews work offline and leave your game settings alone.
 
 ### Garage and gameplay

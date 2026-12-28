@@ -5,9 +5,10 @@ import { Box3, Vector3 } from 'three'
 export class Overview {
   constructor(track) {
     this.track = track
-    const box = new Box3().setFromPoints(track.frames.map(f => f.pos))
+    const box = new Box3()
+    for (const f of track.frames) box.expandByPoint(f.pos)
     this.center = box.getCenter(new Vector3())
-    this.size = Math.max(...track.frames.map(f => f.pos.distanceTo(this.center)))
+    this.size = Math.sqrt(track.frames.reduce((r, f) => Math.max(r, f.pos.distanceToSquared(this.center)), 0))
     this.points = []
     this.lines = []
     this.yaw = 0
@@ -28,12 +29,16 @@ export class Overview {
       const cur = point(f.pos)
       if (!start) start = cur
       if (prev) {
-        if (f.tube > 0.6) add(prev, cur, f.inside ? 4 : 0, tubeRadius)
+        if (f.bridge) add(prev, cur, 5, 0.064 * track.widthScale)
+        else if (f.slide) add(prev, cur, 6, 0.087 * track.widthScale)
+        else if (f.ragged) add(prev, cur, 7, tubeRadius)
+        else if (f.tube > 0.6) add(prev, cur, f.inside ? 4 : 0, tubeRadius)
         else if (f.arrow) add(prev, cur, 1, 0.062 * track.widthScale + f.arrow * (f.width - 9 * track.widthScale) * 0.006)
         else add(prev, cur, 2, f.width * 0.003)
       }
       prev = cur
     }
+    if (track.closed) add(prev, start, 5, 0.064 * track.widthScale)
     for (const { d, x } of track.pads) {
       const { inside, radius } = track.section(d)
       const pad = point(track.frame(d, x, (inside ? -1 : 1) * (this.size * tubeRadius - radius)).pos)
@@ -58,7 +63,7 @@ export class Overview {
       p.z = p.v.y * w + z * v
     }
     this.lines.sort((a, b) => a.a.z + a.b.z - b.a.z - b.b.z)
-    const colors = ['#fa5146', '#ffd023', '#4ecaff', '#fff88e', '#fe8da9']
+    const colors = ['#fa5146', '#ffd023', '#4ecaff', '#fff88e', '#fe8da9', '#77ffae', '#ff993f', '#dd79ef']
     ctx.clearRect(0, 0, width, height)
     ctx.lineCap = 'round'
     for (const { a, b, style, radius } of this.lines) {
@@ -79,7 +84,8 @@ export class Overview {
       ctx.lineWidth = 9
       ctx.strokeStyle = '#061438'
       ctx.fillStyle = '#fff'
-      for (const [label, p] of [['N', this.start], ['C', this.end]]) {
+      const labels = this.track.closed ? [['S–S', this.start]] : [['N', this.start], ['C', this.end]]
+      for (const [label, p] of labels) {
         ctx.strokeText(label, p.x, p.y + 13)
         ctx.fillText(label, p.x, p.y + 13)
       }

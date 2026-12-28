@@ -9,20 +9,23 @@ function paint(hex) {
 
 // Merge solid shapes with face colors into a single draw call.
 export class Batch {
-  constructor() {
+  constructor(material = solid) {
+    this.material = material
     this.positions = []
     this.colors = []
-    this.normals = []
+    // Road lighting is baked into the colors. Its basic materials never
+    // read normals, including on the thousands of triangles inside a tube.
+    this.normals = material.isMeshBasicMaterial ? null : []
   }
 
   vertex(v, c, normal) {
     this.positions.push(v.x, v.y, v.z)
     this.colors.push(c.r, c.g, c.b)
-    this.normals.push(normal.x, normal.y, normal.z)
+    if (this.normals) this.normals.push(normal.x, normal.y, normal.z)
   }
 
   tri(a, b, c, color) {
-    const n = new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(c, a)).normalize()
+    const n = this.normals && new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(c, a)).normalize()
     const rgb = paint(color)
     this.vertex(a, rgb, n)
     this.vertex(b, rgb, n)
@@ -39,14 +42,14 @@ export class Batch {
     const scale = new T.Vector3(sx, sy, sz)
     const rgb = paint(color)
     const { position, normal } = geo.attributes
-    const v = new T.Vector3(), n = new T.Vector3()
+    const v = new T.Vector3(), n = this.normals && new T.Vector3()
     for (let i = 0; i < (geo.index?.count ?? position.count); i++) {
       const j = geo.index ? geo.index.getX(i) : i
       v.fromBufferAttribute(position, j).multiply(scale)
-      n.fromBufferAttribute(normal, j).divide(scale).normalize()
+      if (n) n.fromBufferAttribute(normal, j).divide(scale).normalize()
       if (rotation) {
         v.applyQuaternion(rotation)
-        n.applyQuaternion(rotation)
+        if (n) n.applyQuaternion(rotation)
       }
       this.vertex(v.add(pos), rgb, n)
     }
@@ -73,11 +76,11 @@ export class Batch {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    geo.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3))
+    if (this.normals) geo.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3))
     return geo
   }
 
-  mesh(material = solid) {
+  mesh(material = this.material) {
     return new T.Mesh(this.build(), material)
   }
 }
@@ -113,23 +116,29 @@ for (const material of [solid, unlit, stone]) material.userData.shared = true
 // Shared paving, with continuous UVs and vertex lighting along each ribbon.
 export class Paving extends Batch {
   constructor() {
-    super()
+    super(stone)
+    this.indices = []
     this.uv = []
   }
 
-  tile(a, b, c, d, u, v, u2, v2, ca, cb = ca, cc = ca, cd = ca) {
-    const n = new T.Vector3().subVectors(b, a).cross(new T.Vector3().subVectors(d, a)).normalize()
-    this.vertex(a, ca, n)
-    this.vertex(b, cb, n)
-    this.vertex(c, cc, n)
-    this.vertex(c, cc, n)
-    this.vertex(d, cd, n)
-    this.vertex(a, ca, n)
-    this.uv.push(u, v, u2, v, u2, v2, u2, v2, u, v2, u, v)
+  // Both triangles share the corners along the diagonal, including UVs.
+  quad(a, b, c, d, ca, cb = ca, cc = ca, cd = ca) {
+    const i = this.positions.length / 3
+    this.indices.push(i, i + 1, i + 2, i + 2, i + 3, i)
+    this.vertex(a, ca)
+    this.vertex(b, cb)
+    this.vertex(c, cc)
+    this.vertex(d, cd)
+  }
+
+  tile(a, b, c, d, u, v, u2, v2, ca, cb, cc, cd) {
+    this.quad(a, b, c, d, ca, cb, cc, cd)
+    this.uv.push(u, v, u2, v, u2, v2, u, v2)
   }
 
   mesh(material = stone) {
     const geo = this.build()
+    geo.setIndex(this.indices)
     geo.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     return new T.Mesh(geo, material)
   }

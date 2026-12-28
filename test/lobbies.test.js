@@ -6,6 +6,7 @@ import { Lobbies, MAX_WAITING } from '../lobbies.js'
 import { Room } from '../room.js'
 import { serve } from '../server.js'
 import { courses } from '../public/circuits.js'
+import { MAX_PLAYERS } from '../public/race.js'
 
 const site = 'https://cart.example.ts.net'
 // The longest path a hand-made file may have. Its road takes far longer to build than any other.
@@ -165,11 +166,11 @@ test('Joining and leaving in a loop closes the connection', { timeout: 30000 }, 
 
 test('Play avoids races, full lobbies and a host who removed the racer', { timeout: 30000 }, async t => {
   const { lobbies, visitor, step } = published(t, { maxLobbies: 2 })
-  const crowd = Array.from({ length: 9 }, () => visitor())
+  const crowd = Array.from({ length: MAX_PLAYERS + 1 }, () => visitor())
   for (const client of crowd) client.action('play')
-  assert.equal(new Set(crowd.slice(0, 8).map(client => client.last('lobby').code)).size, 1)
-  assert.notEqual(crowd[8].last('lobby').code, crowd[0].last('lobby').code)
-  const last = crowd[8]
+  assert.equal(new Set(crowd.slice(0, MAX_PLAYERS).map(client => client.last('lobby').code)).size, 1)
+  const last = crowd.at(-1)
+  assert.notEqual(last.last('lobby').code, crowd[0].last('lobby').code)
   await last.seated()
   const guest = visitor()
   guest.action('play')
@@ -271,13 +272,13 @@ test('Late guests watch a full race and return to the entrance afterwards', { ti
   const { visitor, host } = published(t)
   const { client, code } = await host()
   const racers = [client]
-  while (racers.length < 8) {
+  while (racers.length < MAX_PLAYERS) {
     const guest = visitor()
     await guest.join(code)
     guest.action('ready', { ready: true })
     racers.push(guest)
   }
-  await client.wait('room', room => room.seats.filter(p => p.ready).length === 7)
+  await client.wait('room', room => room.seats.filter(p => p.ready).length === MAX_PLAYERS - 1)
   const late = visitor()
   late.take()
   late.enter(code)

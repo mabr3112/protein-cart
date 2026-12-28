@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track trials · Protein Cart</title>
+  <link rel="icon" href="../assets/icon.svg">
+  <link rel="stylesheet" href="gallery.css">
+  <script defer src="races/index.js"></script>
+  <script defer src="gallery.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a id="brand" href="../index.html"><img src="../assets/title.svg" alt="Protein Cart"><small>Track trials</small></a>
+      <a id="lineupLink" href="#lineup">All 16 race themes ↓</a>
+      <nav id="kinds" aria-label="Track element">
+        <button data-kind="slide">
+          <svg viewBox="0 0 32 22"><path d="M1 4h6c5 0 12 14 18 14h6M1 9h6c5 0 12 14 18 14M17 3l8 8m-6 0h6V5"/></svg>β-slide
+        </button>
+        <button data-kind="ragged">
+          <svg viewBox="0 0 32 22"><path d="M1 17C12 17 10 5 7 5s-4 12 6 12 10-12 6-12-4 12 6 12c4 0 6-3 6-7M11 5l1-4m3 6 2-5m6 3 1-4"/></svg>Ragged helix
+        </button>
+      </nav>
+    </header>
+    <div class="columns">
+      <aside>
+        <div>
+          <small>Theme</small>
+          <nav id="themes" aria-label="Theme"></nav>
+        </div>
+        <div id="slopes">
+          <small>Downhill grade</small>
+          <nav id="grades" aria-label="Downhill grade">
+            <button data-grade="20">20%</button><button data-grade="30">30%</button><button data-grade="40">40%</button>
+          </nav>
+        </div>
+        <section id="notes">
+          <small id="source"></small>
+          <h2 id="landmark"></h2>
+          <p id="how"></p>
+          <p id="rules"></p>
+        </section>
+      </aside>
+      <section id="review">
+        <div class="bar">
+          <div aria-live="polite">
+            <small id="element"></small>
+            <h1></h1>
+          </div>
+          <a id="drive" hidden>Drive <span>›</span></a>
+        </div>
+        <div id="stage">
+          <a id="still" target="_blank" rel="noopener" title="Open the full-size view"><img id="shot" alt=""></a>
+          <video hidden id="clip" playsinline muted loop controls preload="none"></video>
+        </div>
+        <nav id="views" aria-label="Camera or replay">
+          <button data-view="deck">Aerial</button><button data-view="chase">Chase</button>
+          <button data-view="detail">Edge</button><button data-view="profile">Profile</button>
+          <button data-view="movie"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/></svg>Watch run</button>
+        </nav>
+        <p id="offline" hidden>To drive these sections, run <code>npm start -- --local --variants</code> and open the Track previews link.</p>
+      </section>
+    </div>
+    <section id="compare">
+      <div class="bar"><h2 id="compareTitle"></h2><a id="sheet" href="grades.jpg" target="_blank" rel="noopener">Comparison sheet ↗</a></div>
+      <nav id="samples" aria-label="Compare sections"></nav>
+    </section>
+    <section id="lineup">
+      <div class="bar"><h2>Race lineup</h2><a href="#brand">Back to trials ↑</a></div>
+      <p>Each theme uses one special surface. The two trials above let you compare both on the same stretch.</p>
+      <h3>β-slides <small>40% grade</small></h3>
+      <div class="heats" id="slideRaces"></div>
+      <h3>Ragged helices <small>2 spiked plates per turn</small></h3>
+      <div class="heats" id="raggedRaces"></div>
+    </section>
+  </main>
+</body>
+</html>

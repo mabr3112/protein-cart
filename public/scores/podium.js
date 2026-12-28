@@ -1,4 +1,4 @@
-// Twelve bars fill the twenty seconds before the room reopens. The snare
+// Twelve bars accompany the first twenty seconds on the podium. The snare
 // rolls through the arrivals. The first full brass chord lands with the crown.
 const dm = [38, 53, 57, 62], a = [33, 52, 55, 61], bb = [34, 53, 57, 62]
 const g = [31, 50, 55, 59], f = [41, 53, 57, 60], d = [38, 54, 57, 62]

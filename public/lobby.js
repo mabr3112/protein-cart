@@ -1,10 +1,11 @@
-import { buffers, cars, difficulties, jets, raceSpeeds, refillSeconds } from './race.js'
+import { buffers, cars, difficulties, hitRetention, jets, racerMass, raceSpeeds, refillSeconds, wallRetention } from './race.js'
 import { cupInfo, randomCup } from './circuits.js'
 import { trackLevels } from './track.js'
 import { getTheme } from './themes.js'
 import { moleculeIcon } from './chemistry.js'
 import { racerModel, rivals } from './rivals.js'
 import { rockets } from './rocket.js'
+import { MAX_LAPS } from './disulfides.js'
 
 const $ = id => document.getElementById(id)
 
@@ -13,6 +14,8 @@ const slowest = Math.min(...lineup.map(c => c.top)) * Math.min(...jets.map(j => 
 const fastest = Math.max(...lineup.map(c => c.top)) * Math.max(...jets.map(j => j.speed))
 const minLaunch = Math.min(...lineup.map(c => c.launch)) * Math.min(...jets.map(j => j.acceleration))
 const maxLaunch = Math.max(...lineup.map(c => c.launch)) * Math.max(...jets.map(j => j.acceleration))
+const maxMass = 1.25 + Math.max(...jets.map(j => j.mass))
+const percent = fraction => Math.round(1000 * fraction) / 10 + '%'
 
 function meter(name, text, amount) {
   $(name + 'Stat').textContent = text
@@ -21,10 +24,12 @@ function meter(name, text, amount) {
 
 export function showEquipment(picked, track, speedFactor) {
   const car = racerModel(picked), jet = jets[picked.jet], buffer = buffers[picked.buffer]
+  const mass = racerMass(picked)
+  const massLabel = mass.toFixed(2) + ' Race-Dalton'
   const rad = !picked.protein && picked.rival === undefined
   const name = car.name ?? car.id
   $('model').textContent = name
-  $('model').title = car.id + ' · ' + car.residues + ' residues · ' + Math.round(100 * car.mass) + '% mass'
+  $('model').title = car.id + ' · ' + car.residues + ' residues · ' + massLabel
   $('model').style.setProperty('--letters', Array.from(name).length)
   $('modelKind').textContent = rad ? 'RiffDiff' : picked.protein ? car.residues + ' aa' : car.id
   $('chooseProtein').classList.toggle('equipped', picked.rival !== undefined)
@@ -36,9 +41,19 @@ export function showEquipment(picked, track, speedFactor) {
   meter('speed', track.residuesPerSecond(car.top * jet.speed * speedFactor).toFixed(rad ? 2 : 1) + ' res/s', 0.4 + 0.6 * speed)
   meter('accel', !rad ? (accel * speedFactor).toFixed(1) + ' m/s²' :
     'KM ' + Number(car.km.toPrecision(3)) + ' µM', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
+  meter('mass', massLabel, mass / maxMass)
+  const gauge = $('massGauge')
+  gauge.title = $('massRating').title = 'Racer and jets combined. Heavier karts get pushed less. You keep ' +
+    percent(hitRetention(picked)) + ' of your speed on an O₂ hit, ram or slam and ' + percent(wallRetention(picked)) + ' on a wall hit.'
+  gauge.setAttribute('aria-valuenow', mass)
+  gauge.setAttribute('aria-valuemax', maxMass)
+  gauge.setAttribute('aria-valuetext', massLabel + '. ' + gauge.title)
   $('jetName').textContent = jet.name
-  $('chooseJet').title = jet.name + (jet.acceleration > 1 ? ' · +' + Math.round(100 * (jet.acceleration - 1)) + '% acceleration' : '') +
-    ' · Boost sound: ' + rockets[picked.jet].name
+  const audio = rockets[picked.jet]
+  const launch = Math.round(100 * (jet.acceleration - 1))
+  $('chooseJet').title = jet.name + (launch ? ' · ' + (launch > 0 ? '+' : '') + launch + '% acceleration' : '') +
+    (jet.mass ? ' · +' + jet.mass.toFixed(2) + ' Race-Dalton' : '') +
+    ' · Engine: ' + audio.motor.name + ' · Boost sound: ' + audio.name
   $('chooseJet').setAttribute('aria-label', 'Change jets · ' + $('chooseJet').title)
   $('jetIcon').querySelector('use').setAttribute('href', '#jet-' + picked.jet)
   $('jetIcon').style.color = jet.color
@@ -84,10 +99,14 @@ export class Lobby {
     this.send = send
     $('difficulty').replaceChildren(...difficulties.map((d, i) => new Option(d.name, i)))
     $('difficulty').onchange = () => send('setup', { difficulty: Number($('difficulty').value) })
-    $('trackDifficulty').replaceChildren(...trackLevels.map((d, i) => new Option(d.name, i)))
+    const levels = trackLevels.map((d, i) => new Option(d.name, i))
+    $('trackDifficulty').replaceChildren(levels.pop(), ...levels)
     $('trackDifficulty').onchange = () => send('setup', { trackDifficulty: Number($('trackDifficulty').value) })
     $('raceSpeed').replaceChildren(...raceSpeeds.map(({ name }, i) => new Option(name, i)))
     $('raceSpeed').onchange = () => send('setup', { raceSpeed: Number($('raceSpeed').value) })
+    $('laps').replaceChildren(...Array.from({ length: MAX_LAPS }, (_, i) =>
+      new Option(i ? (i + 1) + ' laps' : '1 lap', i + 1)))
+    $('laps').onchange = () => send('setup', { laps: Number($('laps').value) })
     $('removeFirst').onclick = () => send('queue', { action: 'remove', index: 0 })
     $('singleMode').onclick = () => {
       if (this.tracks.length > 1) send('queue', { action: 'single' })
@@ -98,6 +117,11 @@ export class Lobby {
       $('orderToggle').setAttribute('aria-expanded', open)
     }
     $('showChat').onclick = () => this.chat(!$('roomPanel').classList.contains('chatting'))
+    $('ringBell').onclick = () => {
+      send('bell')
+      $('ringBell').disabled = true
+      setTimeout(() => { $('ringBell').disabled = false }, 3000)
+    }
     $('chatForm').onsubmit = e => {
       e.preventDefault()
       const text = $('chatText').value.trim()
@@ -147,10 +171,13 @@ export class Lobby {
     $('trackDifficulty').disabled = !host
     $('raceSpeed').value = room.raceSpeed
     $('raceSpeed').disabled = !host
+    $('laps').value = room.laps
+    $('laps').disabled = !host
+    $('laps').hidden = !this.tracks.some(t => t.circuit || t.route)
     if (this.host === host && this.drawn === this.tracks) return
     this.host = host
     const list = $('trackOrder')
-    const appended = this.drawn && this.tracks.length > this.drawn.length
+    const appended = !room.cup && this.drawn && this.tracks.length > this.drawn.length
     this.drawn = this.tracks
     const count = this.tracks.length
     $('removeFirst').hidden = !host || count <= 1
@@ -163,7 +190,8 @@ export class Lobby {
     $('randomCup').disabled = !host && cup !== randomCup
     $('courseLabel').textContent = count > 1 ? 'Race 1' : 'Course'
     $('editTheme').disabled = !host
-    $('raceCount').textContent = mode === 'grandPrix' ? cup?.name || 'Custom' : ''
+    $('raceCount').textContent = cup?.set === 'disulfide' ? cup.title : mode === 'grandPrix' ? cup?.name || 'Custom' : ''
+    $('raceCount').title = cup?.name ?? ''
     $('orderToggle').textContent = count + ' races'
     $('orderToggle').hidden = count <= 1
     if (count <= 1 || cup) $('orderToggle').setAttribute('aria-expanded', false)
@@ -180,7 +208,7 @@ export class Lobby {
       const title = document.createElement('span')
       const theme = document.createElement('em')
       const track = this.tracks[i]
-      title.textContent = (i + 1) + '. ' + track.name
+      title.textContent = (i + 1) + '. ' + track.name + (track.circuit || track.route ? ' · S–S' : '')
       theme.textContent = getTheme(track.theme).name
       row.title = track.name + ' · ' + track.pdb + ' · ' + theme.textContent
       row.append(title, theme)

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Batch, glow } from './art.js'
-import { LIPID_RADIUS, RADIUS, makeFrame } from './track.js'
+import { LIPID_RADIUS, RADIUS, makeFrame, smooth, sulfurX } from './track.js'
+import { crestSpikes } from './element-art.js'
 import { MAX_PLAYERS } from './race.js'
 import { molecules } from './assets/chemistry.js'
 import { atomColor, compounds, sticks } from './chemistry.js'
@@ -77,7 +78,7 @@ const frame = makeFrame()
 
 // One instance buffer per object type, including ammunition in flight.
 export class Pickups {
-  constructor(track) {
+  constructor(track, elementStyle) {
     this.track = track
     this.group = new T.Group()
     this.meshes = {}
@@ -98,15 +99,24 @@ export class Pickups {
       this.lights[kind] = light
       this.group.add(light)
     }
-    const vents = track.items.filter(o => o.kind === 'sulfur' && !o.arc).length
+    const vents = track.items.filter(o => o.kind === 'sulfur' && !o.arc && !o.spinRadius).length
+    const spinners = track.items.filter(o => o.kind === 'sulfur' && o.spinRadius).length
     const arcs = track.items.filter(o => o.arc).length
     if (vents) {
       this.meshes.sulfur = sulfurColumn(vents)
       this.group.add(this.meshes.sulfur)
     }
+    if (spinners) {
+      this.meshes.spinner = sulfurColumn(spinners, true)
+      this.group.add(this.meshes.spinner)
+    }
     if (arcs) {
       this.meshes.cascade = sulfurCascade(arcs, RADIUS * track.widthScale)
       this.group.add(this.meshes.cascade)
+    }
+    if (track.raggedHelices.length) {
+      this.meshes.spike = crestSpikes(track, elementStyle)
+      this.group.add(this.meshes.spike)
     }
     this.all = Object.values(this.meshes).concat(Object.values(this.lights))
   }
@@ -114,42 +124,65 @@ export class Pickups {
   update(d, time, hidden, shots, slicks, raceTime) {
     for (const mesh of this.all) mesh.count = 0
     if (this.meshes.sulfur) this.meshes.sulfur.material.uniforms.time.value = time
+    if (this.meshes.spinner) this.meshes.spinner.material.uniforms.time.value = time
     if (this.meshes.cascade) this.meshes.cascade.material.uniforms.time.value = time
     for (const slick of slicks) {
-      if (slick.d > d - 115 && slick.d < d + 210) this.place(slick, time)
+      const gap = this.track.gap(d, slick.d)
+      if (gap > -115 && gap < 210) this.place(slick, time)
     }
-    for (let i = this.track.nextItem(d - 115); i < this.track.items.length; i++) {
-      const o = this.track.items[i]
-      if (o.d > d + 210) break
-      if (o.kind === 'pad' || o.kind === 'proline' || hidden.has(o.id)) continue
-      if (o.kind === 'box' && raceTime < BOX_START) continue
-      this.place(o, time)
+    for (const o of this.track.itemsBetween(d - 115, d + 210)) {
+      if (o.kind === 'pad' || o.kind === 'proline' || o.kind === 'ramp' || hidden.has(o.id)) continue
+      if (o.kind === 'box' && !o.overGap && raceTime < BOX_START) continue
+      this.place(o, time, false, raceTime)
     }
+    if (this.meshes.spike) this.crests(d, time, hidden, raceTime)
     for (const shot of shots) {
       if (shot.kind === 'mega' || shot.kind === 'tele') continue
-      if (shot.d > d - 115 && shot.d < d + 220) this.place(shot, time, true)
+      const gap = this.track.gap(d, shot.d)
+      if (gap > -115 && gap < 220) this.place(shot, time, true)
     }
     for (const mesh of this.all) if (mesh.count) mesh.instanceMatrix.needsUpdate = true
   }
 
-  place(o, time, flying = false) {
+  crests(d, time, hidden, raceTime) {
+    const spikes = this.meshes.spike
+    // Keep the tip above jump height even at the handoff between sockets.
+    const phase = raceTime <= 0 ? 0.5 : (raceTime + 1e-8) % 1
+    const rise = 0.25 + 0.75 * smooth(0, 0.17, Math.min(phase, 1 - phase))
+    for (const { crest } of this.track.raggedHelices) {
+      for (const panel of crest.panels) {
+        const gap = this.track.gap(d, panel.d)
+        if (gap < -115 || gap > 210) continue
+        const content = crest.content(panel, raceTime)
+        if (content === 'spike') {
+          this.track.frame(panel.d, panel.x, crest.height, frame)
+          dummy.scale.set(1, rise, 1)
+          dummy.matrix.compose(frame.pos, frame.rotation, dummy.scale)
+          spikes.setMatrixAt(spikes.count++, dummy.matrix)
+        } else if (content === 'oxygen' && !hidden.has(panel.id)) this.place(panel, time)
+      }
+    }
+  }
+
+  place(o, time, flying = false, raceTime = 0) {
     const kind = o.kind
-    const mesh = o.arc ? this.meshes.cascade : this.meshes[kind]
+    const mesh = o.arc ? this.meshes.cascade : o.spinRadius ? this.meshes.spinner : this.meshes[kind]
     if (mesh.count === mesh.instanceMatrix.count) return
     if (kind === 'sulfur') {
       const seg = this.track.section(o.d)
-      this.track.frame(o.d, o.x, o.arc ? -seg.radius : 0.06, frame)
+      const x = o.spinRadius ? sulfurX(o, raceTime) : o.x
+      this.track.frame(o.d, x, o.arc ? -seg.radius : 0.06, frame)
       dummy.position.copy(frame.pos)
       dummy.quaternion.copy(frame.rotation)
       if (o.arc) dummy.scale.setScalar(1)
-      else dummy.scale.set(o.halfWidth, seg.inside && seg.tube ? 9.4 : 14.5, Math.min(1.7, o.halfWidth))
+      else dummy.scale.set(o.halfWidth, o.spinRadius ? 2 * o.spinRadius - 0.12 : 14.5, Math.min(1.7, o.halfWidth))
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
       return
     }
     const spin = time * 2.6 + (o.id ?? 0)
     const scale = flying ? (kind === 'insulin' ? 1.26 : 0.75) : pickupScale[kind]
-    const height = kind === 'shield' ? 3.75 : o.hurdle ? 4.26 : 1.85
+    const height = o.overGap ? 4.5 : kind === 'shield' && !o.ground ? 3.75 : o.height ?? 1.85
     const h = kind === 'lipid' ? 0.22 : height + 0.13 * Math.sin(spin)
     this.track.frame(o.d, o.x, h, frame)
     dummy.position.copy(frame.pos)
@@ -173,17 +206,21 @@ export class Pickups {
 // A fixed pool of pickup sparks. Their local offsets follow the kart through
 // bends so even a short flash stays visible at full speed.
 const sparkColors = { ...palette, proline: '#ff8238', drift: '#ffb727', burst: '#ff4e84', sulfur: '#ffed27',
+  crest: '#fff1aa', spike: '#ff5845',
+  ramp: '#4afcff', slam: '#78ffdc', wall: '#ff5883', slamHit: '#ff5883', wallBreak: '#ffcf7e',
+  armorBlock: '#ffb65d', ramHit: '#ff6927', lipidBreak: '#bb73ff',
   hit: '#ff2643', bump: '#ff9e38', pad: '#ffec24', return: '#45e8ff', finish: '#ffe843' }
 const white = new T.Color('#ffffff')
 const sparkColor = new T.Color()
 const streaks = 14
+const windStreaks = 12
 const ice = new T.Color('#25d5ff'), fire = new T.Color('#ffa420'), hot = new T.Color('#ff3771')
 
 export class Sparks {
   constructor() {
     this.pool = Array.from({ length: 160 }, () => ({ until: -1 }))
     this.cursor = 0
-    const capacity = this.pool.length + MAX_PLAYERS * (streaks * 2 + 40)
+    const capacity = this.pool.length + MAX_PLAYERS * (2 * (streaks + windStreaks) + 40)
     this.mesh = new T.InstancedMesh(new T.OctahedronGeometry(), new T.MeshBasicMaterial(), capacity)
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.count = 0
@@ -193,7 +230,7 @@ export class Sparks {
   emit(events, now) {
     for (const [kind, id] of events) {
       if (!(kind in sparkColors)) continue
-      const amount = kind === 'hit' || kind === 'finish' ? 26 : 13
+      const amount = kind === 'hit' || kind === 'finish' || kind === 'wallBreak' ? 26 : 13
       for (let n = 0; n < amount; n++) {
         const s = this.pool[this.cursor]
         this.cursor = (this.cursor + 1) % this.pool.length
@@ -231,6 +268,32 @@ export class Sparks {
     }
   }
 
+  // Two short waves of air curl around the hull. The lower streaks pick
+  // up a few flecks of gold as they skim the road.
+  wind({ model }, age) {
+    const mesh = this.mesh
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < windStreaks; i++) {
+        const f = age * 2.45 - (i * 0.37 + side * 0.09 + 1) % 1
+        if (f <= 0 || f >= 1) continue
+        const dust = i % 3 === 0
+        const size = Math.sin(f * Math.PI)
+        const x = 1.65 + 0.84 * size + (i % 5) * 0.31
+        const y = dust ? -1.9 + f * 0.7 : -1.12 + (i % 7) * 0.43 + size * 0.42
+        dummy.position.set(side * x, y, f * 10 - 4)
+        dummy.position.multiply(model.scale).applyQuaternion(model.quaternion).add(model.position)
+        dummy.quaternion.copy(model.quaternion)
+        dummy.rotateY(side * 0.25 * Math.cos(f * Math.PI))
+        dummy.rotateX(dust ? -0.07 : -0.13 * Math.cos(f * Math.PI))
+        const width = (dust ? 0.054 : 0.031) * size
+        dummy.scale.set(width, width, (dust ? 0.22 : 1.42) * size)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(mesh.count, dummy.matrix)
+        mesh.setColorAt(mesh.count++, sparkColor.copy(dust ? fire : ice).lerp(white, 0.38 + 0.54 * size))
+      }
+    }
+  }
+
   // Two expanding rings of incandescent fragments shoot out of the jets.
   // Use the boost timer so a late network frame still sees the right phase.
   blast({ model, burst }) {
@@ -258,6 +321,7 @@ export class Sparks {
     mesh.count = 0
     for (const view of models.values()) {
       if (!view.model.visible) continue
+      if (view.windAt != null && now - view.windAt < 0.82) this.wind(view, now - view.windAt)
       if (Math.abs(view.slide) > 0.08) this.skid(view, now)
       if (view.burst > 0) this.blast(view)
     }

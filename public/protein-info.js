@@ -35,6 +35,22 @@ const details = {
   '1TBG': ['Transducin β', 'This propeller-shaped subunit helps relay light signals in the retina.'],
   '1PLU': ['Pectate lyase C', 'It cuts chains of pectate that help hold plant cells together.'],
   '1FNF': ['Fibronectin', 'It helps cells attach to the network of proteins around them.'],
+  '1CRN': ['Crambin', 'This tiny seed protein packs three disulfide bridges into just 46 residues.'],
+  '1AO6': ['Serum albumin', 'Albumin carries fatty acids through the bloodstream.'],
+  '1TCA': ['Lipase B', 'This yeast enzyme can split the ester bonds in fats.'],
+  '1LIP': ['Lipid transfer protein', 'A pocket inside this barley protein can hold a lipid.'],
+  '1OVA': ['Ovalbumin', 'Ovalbumin is the most abundant protein in chicken egg white.'],
+  '1BRZ': ['Brazzein', 'This small, sweet protein comes from the fruit of an African plant.'],
+  '5PTI': ['Trypsin inhibitor', 'This protein fits into the active site of trypsin and blocks it.'],
+  '5RSA': ['Ribonuclease A', 'This enzyme from the pancreas cuts RNA into shorter pieces.'],
+  '1HCH': ['Horseradish peroxidase', 'This plant enzyme uses hydrogen peroxide to oxidize other molecules.'],
+  '1CLY': ['Antibody fragment', 'The heavy and light chains together form a binding site at the tip of an antibody.'],
+  '1QNJ': ['Pancreatic elastase', 'This digestive enzyme can break down the stretchy protein elastin.'],
+  '2C9V': ['Superoxide dismutase', 'This human enzyme uses copper to help clear reactive superoxide.'],
+  '1A4V': ['α-Lactalbumin', 'This milk protein helps another enzyme make lactose.'],
+  '2PTN': ['Trypsin', 'Trypsin helps digest proteins in the small intestine.'],
+  '1A8E': ['Transferrin', 'Each of the two lobes of this blood protein can carry one iron ion.'],
+  '3AL7': ['Thaumatin', 'Eight disulfide bridges help hold this intensely sweet fruit protein together.'],
 }
 
 export function proteinInfo(course) {

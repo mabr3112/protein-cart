@@ -2,15 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { molecules } from '../public/assets/chemistry.js'
-import { courses } from '../public/assets/molecules.js'
 import { Track } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
 import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, defaultTuning, difficulties, DRIFT_LENGTH, drive, FINISH_FLIGHT, finishSpeed, FLYOVER, jets, jumpHeight,
   KART_SCALE, KEY, launchPower, LONG_DRIFT, MAX_LIPIDS, moveKart, newDriver, Race, setKeys, STEP, topSpeed, turbo, unpack } from '../public/race.js'
+import { assertClose, straightTrack, tap, tick } from './race-helpers.js'
 
 const lyz = new Track(0)
-const straight = new Track(2, { name: 'Straight', pdb: 'Test',
-  ca: Array.from({ length: 18 }, (_, i) => [0, 0, -i * 3.8]), helices: [], sheets: [] })
+// Leave the first five positions open for curb and recovery tests. A
+// 100% loop fixture would now have rails along the entire backbone.
+const straight = straightTrack(18, { sheets: [[6, 18]] })
 const player = { id: 1, car: 0, jet: 0, buffer: 0 }
 const advance = (p, frames, track = straight) => {
   for (let i = 0; i < frames; i++) drive(p, track, STEP)
@@ -20,13 +21,12 @@ test('The flyover precedes the three counts and ignores early input without losi
   const race = new Race(straight, [player])
   const [p] = race.racers
   for (let i = 0; i < FLYOVER / STEP; i++) {
-    setKeys(p, KEY.GAS | KEY.BOOST | KEY.JUMP | KEY.DROP)
-    setKeys(p, KEY.GAS)
+    tap(p, KEY.BOOST | KEY.JUMP | KEY.DROP, KEY.GAS)
     race.step()
     assert.ok(!p.v && !p.jumpTap && !p.dropTap && p.startPower === null)
   }
   assert.equal(race.snapshot().time, -3)
-  for (let n = 0; n < COUNTDOWN / STEP; n++) race.step()
+  tick(race, COUNTDOWN / STEP)
   assert.equal(race.time, 0)
   race.step()
   assert.ok(p.v > 0 && !p.jump && !p.boosting && !p.startPower)
@@ -37,9 +37,9 @@ test('A finisher and a spectator see the whole departure before switching to a l
   const race = new Race(straight, entries)
   const views = [player.id, null].map(id => new ClientRace(straight, entries, id))
   const show = () => {
-    const tick = race.snapshot()
-    for (const view of views) view.receive(tick, race.time * 1000)
-    return tick
+    const snapshot = race.snapshot()
+    for (const view of views) view.receive(snapshot, race.time * 1000)
+    return snapshot
   }
   race.time = 10
   const [first, last] = race.racers
@@ -95,13 +95,13 @@ test('Even the final or solo pilot flies away before scoring, without extending 
 
 test('Launch timing scales the first second of acceleration and keeps the starting cell', () => {
   // Use real countdown ticks on both boundaries including one tick too early.
-  for (const [tap, power] of [[null, null], [121, -1], [120, 0.25], [105, 0.625], [90, 1],
+  for (const [tapAt, power] of [[null, null], [121, -1], [120, 0.25], [105, 0.625], [90, 1],
     [75, 0.625], [60, 0.25], [54, 0.15], [45, 0], [36, -0.6], [30, -1], [1, -1]]) {
     const race = new Race(straight, [player])
     race.time = -COUNTDOWN
     const [p] = race.racers
     for (let n = 180; n > 0; n--) {
-      if (n === tap) setKeys(p, KEY.GAS | KEY.BOOST)
+      if (n === tapAt) setKeys(p, KEY.GAS | KEY.BOOST)
       setKeys(p, KEY.GAS)
       race.step()
       assert.equal(Math.abs(p.d), 0)
@@ -109,18 +109,18 @@ test('Launch timing scales the first second of acceleration and keeps the starti
     }
     assert.equal(race.time, 0)
     assert.equal(turbo(p), power > 0)
-    assert.ok(Math.abs(boostLevel(p) - Math.max(0, power)) < 1e-8)
+    assertClose(boostLevel(p), Math.max(0, power))
     const state = unpack(race.snapshot().racers[0])
     if (power === null) assert.equal(state.startPower, null)
-    else assert.ok(Math.abs(state.startPower - power) < 1e-8)
-    for (let n = 0; n < 60; n++) race.step()
-    const burst = tap === 90 ? 38 * STEP * 32 : 0
+    else assertClose(state.startPower, power)
+    tick(race, 60)
+    const burst = tapAt === 90 ? 38 * STEP * 32 : 0
     const speed = cars[0].launch * (1 + 0.8 * power) + burst
-    assert.ok(Math.abs(p.v - speed) < 1e-6)
+    assertClose(p.v, speed, 1e-6)
     assert.ok(!turbo(p) && p.charge === BOOST_UNIT + 60)
     race.step()
     const change = speed > topSpeed(p) ? -24 : cars[0].launch
-    assert.ok(Math.abs(p.v - (speed + change * STEP)) < 1e-6)
+    assertClose(p.v, speed + change * STEP, 1e-6)
   }
 })
 
@@ -141,7 +141,8 @@ test('The first tap wins for each driver, holding through GO never spends charge
     setKeys(timed, held)
     race.step()
     const predicted = client.animate(1000 * n * STEP, STEP, held)
-    assert.ok(Math.abs(predicted.v - timed.v) < 0.01 && turbo(predicted))
+    assertClose(predicted.v, timed.v, 0.01)
+    assert.ok(turbo(predicted))
   }
   assert.ok(early.v < cars[0].launch * STEP * 7 && early.v < timed.v)
   assert.equal(early.charge, timed.charge)
@@ -155,7 +156,7 @@ test('The first tap wins for each driver, holding through GO never spends charge
 test('Only the center tick earns the strongest launch, and the ramp is symmetric', () => {
   for (let n = 1; n <= 30; n++) {
     assert.ok(launchPower(1.5 + n * STEP) < launchPower(1.5 + (n - 1) * STEP))
-    assert.ok(Math.abs(launchPower(1.5 + n * STEP) - launchPower(1.5 - n * STEP)) < 1e-8)
+    assertClose(launchPower(1.5 + n * STEP), launchPower(1.5 - n * STEP))
   }
 })
 
@@ -165,7 +166,7 @@ test('A launch uses the stage II burst only on the inclusive 1.4–1.6 second wi
     race.time = -ticks * STEP
     const [p] = race.racers
     setKeys(p, KEY.BOOST)
-    for (let i = 0; i < ticks; i++) race.step()
+    tick(race, ticks)
     const perfect = ticks >= 84 && ticks <= 96
     assert.equal(race.time, 0)
     assert.equal(p.miniStage, perfect ? 2 : 0)
@@ -203,10 +204,9 @@ test('Isoleucine loads a shared, capped inventory. Each tap drops one slick, eve
   client.receive(race.snapshot(), 0)
   assert.equal(client.racers[0].lipids, p.lipids)
   assert.equal(client.slicks[0].kind, 'lipid')
-  assert.ok(Math.abs(client.slicks[0].x - p.x) < 0.01)
+  assertClose(client.slicks[0].x, p.x, 0.01)
   setKeys(p, 0)
-  setKeys(p, KEY.DROP)
-  setKeys(p, 0)
+  tap(p, KEY.DROP)
   race.step()
   assert.equal(race.slicks.length, 2)
   race.time += 11
@@ -214,7 +214,7 @@ test('Isoleucine loads a shared, capped inventory. Each tap drops one slick, eve
   assert.equal(race.slicks.length, 0)
 })
 
-test('Dropped lipids catch one rival across a barrel seam and spare the owner, jumps and shields', () => {
+test('Dropped lipids spare the owner and jumps, and vanish even when a protected rival crosses the seam', () => {
   for (const h of lyz.helices.slice(0, 2)) {
     const race = new Race(lyz, [player, { ...player, id: 2 }])
     const [p, q] = race.racers
@@ -227,9 +227,6 @@ test('Dropped lipids catch one rival across a barrel seam and spare the owner, j
     q.x = -edge + 0.5
     const cross = kart => race.collect(kart, slick.d - 0.5)
     cross(p)
-    q.shield = 1
-    cross(q)
-    q.shield = 0
     q.jump = AIR_TIME / 2
     cross(q)
     assert.ok(!q.slip && !p.slip && race.slicks.length === 1)
@@ -237,6 +234,15 @@ test('Dropped lipids catch one rival across a barrel seam and spare the owner, j
     cross(q)
     assert.ok(q.slip && q.vx && !race.slicks.length)
     assert.ok(race.events.some(([kind, id]) => kind === 'slickHit' && id === p.id))
+    for (const effect of ['shield', 'auto']) {
+      q.slip = 0
+      q[effect] = 1
+      race.slicks.push(slick)
+      cross(q)
+      assert.equal(q.slip, 0)
+      assert.deepEqual(race.snapshot().slicks, [])
+      q[effect] = 0
+    }
   }
 })
 
@@ -255,9 +261,9 @@ test('Race speed scales forward travel and boosts while steering and jump timing
         setKeys(kart, keys)
         advance(kart, 12)
       }
-      assert.ok(Math.abs(p.v - normal.v * factor) < 1e-8)
-      assert.ok(Math.abs(p.d - normal.d * factor) < 1e-8)
-      assert.ok(Math.abs(p.yaw - normal.yaw) < 1e-8)
+      assertClose(p.v, normal.v * factor)
+      assertClose(p.d, normal.d * factor)
+      assertClose(p.yaw, normal.yaw)
       assert.equal(p.turn, normal.turn)
       assert.equal(p.jump, normal.jump)
       assert.equal(p.boosting, normal.boosting)
@@ -268,20 +274,20 @@ test('Race speed scales forward travel and boosts while steering and jump timing
   }
 })
 
-test('The previous 130% width is the new default for loops, sheet flares and both helix radii', () => {
+test('Only outward helices get 20% more radius on top of the default road scale', () => {
   const track = new Track(2, { ...straight.course, sheets: [[4, 8]], helices: [[11, 16]] })
   const [start, end] = track.sheets[0]
   assert.equal(track.trackWidth, 100)
-  assert.ok(Math.abs(2 * track.sample(150, 'span') - 12.7 * 1.3 * 1.05 * 1.1 * 1.3) < 1e-6)
-  assert.ok(Math.abs(2 * track.sample(start + 14, 'span') - 19.8 * 1.5 * 1.05 * 1.1 * 1.3) < 1e-6)
+  assertClose(2 * track.sample(150, 'span'), 12.7 * 1.3 * 1.05 * 1.1 * 1.3, 1e-6)
+  assertClose(2 * track.sample(start + 14, 'span'), 19.8 * 1.5 * 1.05 * 1.1 * 1.3, 1e-6)
   assert.ok(2 * track.sample(end - 33, 'span') > 38 * 1.3)
   assert.ok(straight.frames.every(f => !f.guard))
-  for (const h of lyz.helices) assert.equal(h.radius, (h.inside ? 10.8 : 7.6) * 1.1 * 1.3)
+  for (const h of lyz.helices) assert.equal(h.radius, (h.inside ? 10.8 * 1.1 : 7.6 * 1.1 * 1.2) * 1.3)
   for (const f of track.frames) if (f.tube === 1) assert.equal(f.span, Math.PI * f.radius)
 })
 
 test('Tunnel approaches on an imported backbone stay open through the lip', () => {
-  const track = new Track(2, { ...straight.course, helices: [[3, 7], [11, 16]] })
+  const track = new Track(2, { ...straight.course, sheets: [], helices: [[3, 7], [11, 16]] })
   const h = track.helices.find(h => h.inside)
   const lip = h.start - h.enter
   // The preceding exit covers the first three exposed residues.
@@ -302,20 +308,25 @@ test('Both blind edges stop outward slides, including boosts, jumps and player i
     const [p, q] = race.racers
     Object.assign(p, { d, x: curb(d), v: 70, boosting: 1, vx: side * 24, yaw: side * 0.5,
       shove: side * 16, jump: 0.3, keys: KEY.GAS | (side > 0 ? KEY.RIGHT : KEY.LEFT) })
+    const boosted = topSpeed(p) + buffers[p.buffer].strength
     const predicted = { ...p }
     for (let n = 0; n < 25; n++) {
       drive(p, track, STEP)
       moveKart(predicted, track, STEP)
       assert.equal(predicted.x, p.x)
+      assert.equal(predicted.v, p.v)
       assert.ok((curb(p.d) - p.x) * side >= halfHull - 1e-8 && !p.fall && !p.edge)
-      assert.ok(p.v >= 70 && p.shove === 0)
+      assertClose(p.v, boosted * 0.9)
+      assert.equal(p.shove, 0)
       // The wall stops the slide but doesn't align the kart to the road.
       if (!n) assert.equal(p.yaw * side, 0.28)
       if (!p.vx) assert.ok(p.yaw * side <= 0.28)
     }
     assert.ok(p.d > d + 27)
     Object.assign(q, { d: p.d, x: p.x - side * 1.7 })
+    p.v = boosted
     race.bump()
+    assertClose(p.v, boosted * 0.9)
     assert.ok((curb(p.d) - p.x) * side >= halfHull - 1e-8 && p.shove === 0)
     const x = p.x
     // At full boost a drift is needed to recover on the outside of this bend.
@@ -334,11 +345,12 @@ test('A released turn retains its heading and throttle alone runs off a bend', (
   advance(p, 22)
   const { x, yaw } = p
   advance(p, 21)
-  assert.ok(p.x < x - 0.38 && Math.abs(p.yaw - yaw) < 0.001)
+  assert.ok(p.x < x - 0.38)
+  assertClose(p.yaw, yaw, 0.001)
   const race = new Race(lyz, [player])
   race.time = 0
   setKeys(race.racers[0], KEY.GAS)
-  for (let i = 0; i < 600 && !race.racers[0].fall; i++) race.step()
+  for (let i = 0; i < 1200 && !race.racers[0].fall; i++) race.step()
   assert.ok(race.racers[0].fall)
   assert.equal(race.racers[0].turn, 0)
   assert.equal(race.racers[0].boosting, 0)
@@ -354,7 +366,8 @@ test('A wing can skim either curb, but a sustained or large overshoot still fall
     assert.ok(!p.fall && !p.edge && p.d > 190 && p.v === topSpeed(p))
     p.x += sign * 0.4
     advance(p, 15)
-    assert.ok(!p.fall && Math.abs(p.edge - 0.25) < 1e-8)
+    assert.ok(!p.fall)
+    assertClose(p.edge, 0.25)
     advance(p, 5)
     assert.ok(p.fall && !p.edge)
     p.fall = 0
@@ -411,14 +424,14 @@ test('Client prediction never flashes a false fall during a last-moment recovery
     race.time = 1
     client.receive(race.snapshot(), 0)
     const input = s => KEY.GAS | (s > 0.11 && s < 0.43 ? KEY.LEFT : 0)
-    let tick = 0, maxEdge = 0
+    let serverTick = 0, maxEdge = 0
     for (let f = 1; f <= fps * 0.65; f++) {
       const now = f / fps
-      while ((tick + 1) * STEP < now - 1e-6) {
-        setKeys(p, input(tick * STEP))
+      while ((serverTick + 1) * STEP < now - 1e-6) {
+        setKeys(p, input(serverTick * STEP))
         race.step()
         maxEdge = Math.max(maxEdge, p.edge)
-        if (++tick % 3 === 0) client.receive(race.snapshot(), tick * STEP * 1000)
+        if (++serverTick % 3 === 0) client.receive(race.snapshot(), serverTick * STEP * 1000)
       }
       const local = client.animate(now * 1000, 1 / fps, input(now - 1 / fps))
       assert.equal(local.fall, 0, 'False fall at ' + fps + ' Hz')
@@ -426,7 +439,7 @@ test('Client prediction never flashes a false fall during a last-moment recovery
     assert.ok(maxEdge > 0.32 && maxEdge < 0.44 && !p.fall && client.racers[0].x < border)
     p.x = border + 5
     race.step()
-    client.receive(race.snapshot(), (tick + 1) * STEP * 1000)
+    client.receive(race.snapshot(), (serverTick + 1) * STEP * 1000)
     assert.ok(p.fall && client.racers[0].fall)
   }
 })
@@ -485,7 +498,11 @@ test('Boost softens steering over the same distance for every jet and tank', () 
       }
     }
     const base = turn(0, false)
-    assert.ok(base.yaw < -0.124 && base.x < -0.57)
+    if (jets[jet].name === 'Ironclad') {
+      // The heaviest jet covers 15 m faster and has only 78% steering.
+      assertClose(base.yaw, -0.109, 0.001)
+      assertClose(base.x, -0.499, 0.005)
+    } else assert.ok(base.yaw < -0.124 && base.x < -0.57)
     for (const [buffer] of buffers.entries()) {
       const boosted = turn(buffer, true)
       const ratio = boosted.yaw / base.yaw
@@ -507,7 +524,7 @@ test('A 75 ms steering tap stays gentle after release, including partial predict
         for (let t = 0; t < duration; t += 1 / fps) moveKart(p, straight, Math.min(1 / fps, duration - t))
       }
       reference ??= p.yaw
-      assert.ok(Math.abs(p.yaw - reference) < 1e-8)
+      assertClose(p.yaw, reference)
       assert.ok(p.yaw > 0.045 && p.yaw < 0.052 && p.turn < 0.001)
     }
   }
@@ -523,9 +540,9 @@ test('The wheel eases in and cannot turn the kart in place', () => {
   p.v = topSpeed(p)
   setKeys(p, KEY.GAS | KEY.RIGHT)
   advance(p, 3)
-  const tap = p.yaw
+  const initialYaw = p.yaw
   advance(p, 3)
-  assert.ok(tap > 0 && p.yaw > tap * 2)
+  assert.ok(initialYaw > 0 && p.yaw > initialYaw * 2)
 })
 
 test('At default inertia reversals carry through three ticks and stacked boosts cap the turn rate', () => {
@@ -588,10 +605,10 @@ test('A drift needs a sustained turn, then pays once on release without spending
   race.time = 1
   p.x = -4
   setKeys(p, KEY.GAS | KEY.DRIFT)
-  for (let i = 0; i < 30; i++) race.step()
+  tick(race, 30)
   assert.equal(p.drift, 0)
   setKeys(p, KEY.GAS | KEY.DRIFT | KEY.RIGHT)
-  for (let i = 0; i < 6; i++) race.step()
+  tick(race, 6)
   const normal = newDriver(player, 0, 0)
   setKeys(normal, KEY.GAS | KEY.RIGHT)
   advance(normal, 6)
@@ -600,7 +617,7 @@ test('A drift needs a sustained turn, then pays once on release without spending
   race.step()
   assert.equal(p.mini, 0)
   setKeys(p, KEY.GAS | KEY.DRIFT | KEY.LEFT)
-  for (let i = 0; i < 26; i++) race.step()
+  tick(race, 26)
   assert.ok(p.drift >= DRIFT_LENGTH && p.drift < LONG_DRIFT)
   assert.equal(unpack(race.snapshot().racers[0]).driftSide, -1)
   const before = p.charge
@@ -624,7 +641,7 @@ test('Steering drops another 10% in normal turns and drifts on every jet', () =>
       setKeys(p, KEY.RIGHT | (drift ? KEY.DRIFT : 0))
       const previousRate = 1.312 * (drift ? 0.95 : 0.64) * engine.handling * cars[0].handling
       moveKart(p, straight, STEP)
-      assert.ok(Math.abs(p.yaw / (p.turn * STEP * previousRate) - 0.9) < 1e-8)
+      assertClose(p.yaw / (p.turn * STEP * previousRate), 0.9)
     }
   }
 })
@@ -642,7 +659,7 @@ test('Stage II requires four times the slide and pays 30% more thrust on release
     assert.equal(unpack(snapshot.racers[0]).miniStage, stage)
     if (stage === 2) assert.equal(snapshot.events[0][0], 'burst')
     advance(p, 26)
-    assert.ok(Math.abs(p.v - topSpeed(p) - [0, 14, 14 * 1.3][stage]) < 1e-6)
+    assertClose(p.v - topSpeed(p), [0, 14, 14 * 1.3][stage], 1e-6)
     advance(p, 15)
     assert.equal(p.miniStage, 0)
   }
@@ -696,7 +713,7 @@ test('Every fifth second, distance scales normal and boosted speed by up to ten 
     setKeys(p, KEY.GAS | KEY.BOOST)
     advance(p, 45)
   }
-  assert.ok(Math.abs(last.v / first.v - 1.1) < 1e-6)
+    assertClose(last.v / first.v, 1.1, 1e-6)
   assert.equal(unpack(race.snapshot().racers[1]).pace, 1.05)
   first.finish = middle.finish = 8
   race.time = 10
@@ -759,7 +776,7 @@ test('Each difficulty jumps the full-width barriers on both built-in courses', (
 })
 
 test('A glycine pinches and shifts pavement on loops and sheets, leaving the kart and helix alone', () => {
-  const source = { ...straight.course, sheets: [[4, 7]], helices: [[11, 16]] }
+  const source = { ...straight.course, sheets: [[4, 10]], helices: [[11, 16]] }
   const base = new Track(2, source)
   const traits = source.ca.map((_, i) => [1, 4, 12].includes(i) ? 'G' : '-').join('')
   const track = new Track(2, { ...source, traits })
@@ -832,17 +849,13 @@ test('Glucose and ATP retain the reference heavy atoms, rings, substitutions and
 test('A tap in the last 150 ms buffers one jump at contact and survives a network tick', () => {
   const race = new Race(straight, [player]), [p] = race.racers
   race.time = 1
-  const tap = () => {
-    setKeys(p, KEY.JUMP)
-    setKeys(p, 0)
-  }
-  tap()
+  tap(p, KEY.JUMP)
   race.step()
   while (p.jump > 0.18) race.step()
-  tap()
+  tap(p, KEY.JUMP)
   assert.equal(p.jumpTap, false)
   while (p.jump > 0.15) race.step()
-  tap()
+  tap(p, KEY.JUMP)
   assert.equal(p.jumpTap, true)
   const packet = race.snapshot()
   assert.deepEqual(packet.events, [['jump', player.id]])
@@ -857,9 +870,9 @@ test('A tap in the last 150 ms buffers one jump at contact and survives a networ
     else break
   }
   assert.ok(!p.jumpTap && p.jump > AIR_TIME - STEP)
-  assert.ok(Math.abs(client.racers[0].jump - p.jump) < 0.01)
+  assertClose(client.racers[0].jump, p.jump, 0.01)
   assert.deepEqual(race.events, [['jump', player.id]])
-  for (let i = 0; i < 80; i++) race.step()
+  tick(race, 80)
   assert.ok(!p.jump && !p.recovery && race.events.length === 1)
 })
 
@@ -889,7 +902,8 @@ test('Live tuning changes inertia, speed and turn rate independently on host and
   const heavy = compare({ inertia: 175 })
   assert.ok(heavy.turn < base.turn && heavy.vx > base.vx && heavy.v === base.v)
   const nimble = compare({ handling: 150 })
-  assert.ok(Math.abs(nimble.yaw / base.yaw - 1.5) < 1e-8 && nimble.turn === base.turn)
+  assertClose(nimble.yaw / base.yaw, 1.5)
+  assert.equal(nimble.turn, base.turn)
   compare({ speed: 50 })
   compare({ speed: 50 })
   assert.equal(p.v, 26)
@@ -902,5 +916,6 @@ test('Live tuning changes inertia, speed and turn rate independently on host and
   assert.deepEqual(predicted.tuning, host.tuning)
   for (const key of ['v', 'd', 'x', 'vx', 'turn', 'yaw']) assert.equal(predicted[key], host[key])
   race.setTuning(defaultTuning)
-  assert.ok(Math.abs(p.v - 52) < 1e-8 && p.speedFactor === 1.3)
+  assertClose(p.v, 52)
+  assert.equal(p.speedFactor, 1.3)
 })

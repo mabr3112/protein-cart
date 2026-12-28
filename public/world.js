@@ -4,9 +4,11 @@ import { Sky, Landscape, outcrops, environments } from './scenery.js'
 import { kart } from './karts.js'
 import { Road } from './road.js'
 import { Pickups, Sparks } from './pickups.js'
-import { CombatFX, shieldBubble } from './combat-fx.js'
+import { SlideTraces } from './slide-traces.js'
+import { SulfurBlur } from './sulfur.js'
+import { armorPlates, CombatFX, GravityLens, shieldBubble } from './combat-fx.js'
 import { makeFrame, clamp, smooth } from './track.js'
-import { COUNTDOWN, DRIFT_TIME, FINISH_FLIGHT, KART_SCALE, boostLevel, driftStage, finishSpeed, jumpHeight, jumpTime } from './race.js'
+import { COUNTDOWN, DRIFT_TIME, FINISH_FLIGHT, KART_SCALE, boostLevel, driftStage, finishSpeed, jumpHeight, jumpProgress } from './race.js'
 import { Flyover } from './flyover.js'
 import { Mirror } from './mirror.js'
 
@@ -21,8 +23,9 @@ const shadeMat = new T.MeshBasicMaterial({ color: 0x0d113f, transparent: true, o
 // On some folds an earlier strand crosses the launch path past the arch.
 // Check once per course, starting just beyond the end of the asphalt.
 function clearRunway(track) {
+  const end = track.frame(track.length)
   for (let d = 24; d <= 320; d += 8) {
-    track.frame(track.length + d, 0, 0, frame)
+    frame.pos.copy(end.pos).addScaledVector(end.forward, d)
     if (!track.hasSpace(frame.pos, 36, track.length, 75)) return d
   }
   return Infinity
@@ -62,9 +65,14 @@ export class World {
     this.distant.add(this.sky, this.scenery)
     illuminate(this.distant)
     this.road = new Road(track, environments[track.theme.id].road)
-    this.pickups = new Pickups(this.track)
+    this.pickups = new Pickups(track, this.road.surface.elementStyle)
     this.sparks = new Sparks()
+    if (track.slides.length) {
+      this.traces = new SlideTraces(track.theme)
+      this.scene.add(this.traces.mesh)
+    }
     this.combat = new CombatFX(track)
+    this.gravityLens = new GravityLens()
     this.outcrops = outcrops(track)
     this.scene.add(this.camera, this.road, this.outcrops, this.pickups.group, this.sparks.mesh, this.combat.group)
     // Rotate the rig with the driver, but keep its origin at the light
@@ -89,8 +97,8 @@ export class World {
     models.forEach((model, i) => {
       const entry = entries[i]
       model.scale.setScalar(KART_SCALE)
-      const bubble = shieldBubble()
-      model.add(bubble)
+      const bubble = shieldBubble(), armor = armorPlates()
+      model.add(bubble, armor)
       const shadow = new T.Mesh(shadeGeo, shadeMat)
       const label = document.createElement('span')
       label.className = 'tag'
@@ -98,7 +106,7 @@ export class World {
       label.hidden = true
       labels.append(label)
       this.scene.add(model, shadow)
-      this.models.set(entry.id, { model, shadow, label, bubble, slide: 0 })
+      this.models.set(entry.id, { model, shadow, label, bubble, armor, slide: 0 })
     })
   }
 
@@ -121,7 +129,12 @@ export class World {
   dispose() {
     this.clear()
     this.mirror.dispose()
+    this.blur?.dispose()
+    this.gravityLens.dispose()
     const resources = new Set([this.road.lamp])
+    for (const material of [this.road.surface.material, this.road.surface.bridge, this.road.surface.element]) {
+      if (material) resources.add(material)
+    }
     for (const scene of [this.scene, this.distant]) {
       scene.traverse(obj => {
         if (obj.isInstancedMesh) resources.add(obj)
@@ -146,7 +159,8 @@ export class World {
       this.flight = null
     }
     const aspect = innerWidth / innerHeight
-    const boost = boostLevel(focus, time)
+    const section = track.section(focus.d)
+    const boost = boostLevel(focus, time, section.slide)
     const departure = focus.finish ? smooth(0, 0.86, time - focus.finish) : 0
     const fovTarget = 59 + 6 * (focus.v / 55) + 8 * boost + (aspect < 1 ? 12 : 0)
     camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 6)
@@ -157,9 +171,9 @@ export class World {
     const grid = racers.length > 1 ? smooth(1, 0, time) : 0
     const d = focus.d, x = focus.x * (1 - grid)
     const refresh = !flying && this.mirror.due(t, focus)
-    const section = track.section(d)
+    const descent = section.slide ? track.sample(d, 'descent') : 0
     const tube = track.sample(d, 'tube')
-    const lift = jumpHeight(focus) * (1 - departure)
+    const lift = Math.max(jumpHeight(focus), track.rampLift(d, x)) * (1 - departure)
     const distance = 9.8 + (aspect < 1 ? 3.6 : 0)
     track.frame(d - distance, x * 0.89, 5.55, eyes)
     track.frame(d + 9.8, x, 0.94, target)
@@ -171,6 +185,16 @@ export class World {
     camera.position.copy(eyes.pos).lerp(point, strength)
     point.copy(frame.pos).addScaledVector(frame.forward, 9.8).addScaledVector(frame.up, 0.94)
     target.pos.lerp(point, strength)
+    if (descent) {
+      // Rise over the lip and look down far enough to see the landing.
+      camera.position.addScaledVector(frame.up, descent * 10).addScaledVector(frame.forward, -descent * 4)
+      target.pos.addScaledVector(frame.up, -descent * 3)
+    }
+    if (section.slide && focus.fall) {
+      const sink = smooth(1.15, 0.34, focus.fall)
+      camera.position.addScaledVector(frame.forward, 6 * sink)
+      target.pos.addScaledVector(frame.up, -16 * sink)
+    }
     if (grid) {
       camera.position.addScaledVector(frame.up, 2.75 * grid)
       target.pos.addScaledVector(frame.up, -0.84 * grid)
@@ -178,8 +202,8 @@ export class World {
     const look = Math.sin(focus.yaw) * (1 - 0.8 * section.tube) * (1 - departure)
     camera.position.addScaledVector(frame.right, -look * 3.2)
     target.pos.addScaledVector(frame.right, look * 3)
-    camera.position.addScaledVector(frame.up, lift * (focus.stun ? 0.64 : 0.39))
-    target.pos.addScaledVector(frame.up, lift * (focus.stun ? 0.63 : 0.27))
+    camera.position.addScaledVector(frame.up, lift * (focus.ramp ? 0.75 : focus.stun ? 0.64 : 0.39))
+    target.pos.addScaledVector(frame.up, lift * (focus.ramp ? 0.7 : focus.stun ? 0.63 : 0.27))
     if (departure) {
       // Let the camera coast up to the arch and look out along the jets.
       camera.position.addScaledVector(frame.forward, 4.3 * departure)
@@ -215,28 +239,42 @@ export class World {
     const viewCamera = flying ? this.flight.view(camera, time) : camera
     this.lights.quaternion.copy(viewCamera.quaternion)
     if (flying) this.road.sign.visible = false
-    this.road.update(d, flying ? null : camera)
+    this.road.update(d, flying ? null : camera, race.walls, time, focus.glycine > 0)
     this.outcrops.update?.(viewCamera.position)
     this.scenery.rotation.z = clamp(-section.bend * 4 - focus.vx * 0.01, -0.23, 0.23)
     this.scenery.position.x = frame.forward.x * 5 + Math.sin(d / 225) * 10
     this.scenery.position.y = 1.6 + frame.forward.y * 2.4 + Math.sin(d / 186) * 2.6
     this.scenery.update(t, aspect)
+    this.horizon.rotation.x = -descent * 0.48
     this.sky.update(aspect, -this.scenery.position.x / 15)
     this.lines.visible = !!boost
     this.lines.position.z = (t * 5 % 1) * 0.2
     this.lines.material.opacity = (0.3 + Math.sin(t * 24) * 0.14) * boost
     this.pickups.update(d, t, hidden, shots, slicks, time)
-    this.combat.update(d, t, shots, racers)
+    const warmup = time < 0 && refresh && this.mirror.last < 0
+    this.combat.update(d, t, shots, racers, warmup)
+    if (warmup) this.gravityLens.prepare(renderer, camera)
+    this.traces?.begin()
     for (const [id, view] of this.models) {
-      const { model, label, shadow, bubble } = view
+      const { model, label, shadow, bubble, armor } = view
       const p = racers.find(r => r.id === id)
       const age = p?.finish ? Math.max(0, time - p.finish) : 0
-      const visible = !!p && (this.flight?.showRearRows || p.d > d - 3.65) && p.d < d + 205 && age < FINISH_FLIGHT
-      view.rear = refresh && !!p && p !== focus && !p.finish && !p.fall && p.d <= d && p.d > d - 155
+      const gap = p ? track.gap(d, p.d) : Infinity
+      const visible = (this.flight?.showRearRows || gap > -3.65) && gap < 205 && age < FINISH_FLIGHT
+      view.rear = refresh && gap <= 0 && gap > -155 && p !== focus && !p.finish && !p.fall
+      // The passing window is part of the same draft. Start the gust
+      // once, even if the driver leaves and rejoins the same wake.
+      if (p?.draft) view.windAt ??= t
+      else view.windAt = null
       model.visible = visible
       shadow.visible = visible && !p.fall && !p.finish
       label.hidden = true
-      if (!visible && !view.rear) continue
+      if (!visible && !view.rear) {
+        if (view.marks) view.marks.length = 0
+        continue
+      }
+      armor.visible = !!p.testosterone && !p.finish
+      if (armor.visible) armor.position.y = 0.06 * Math.sin(t * 7.5)
       bubble.visible = !!p.barrier && !p.finish
       if (p.barrier) {
         bubble.material.uniforms.time.value = t
@@ -245,13 +283,13 @@ export class World {
       const drop = p.fall > 0 ? 1.15 - p.fall : 0
       const bob = Math.sin(t * 3.6 + id) * 0.088
       if (p.finish) {
-        // Keep scoring and map distance at the line. Track.frame extends the
-        // final tangent into open space, so even a curved finish flies clear.
+        // Launch along the final tangent, even where the deck loops back.
         const climb = age * age * (2.6 + 4.5 * age)
         const settle = 1 - smooth(0, 0.42, age)
         // With constant acceleration, the halfway speed is the mean speed.
         const distance = age * finishSpeed(p, age / 2)
-        track.frame(p.d + distance, p.x, 1.27 + jumpHeight(p) * settle + climb, frame)
+        track.frame(p.d, p.x, 1.27 + jumpHeight(p) * settle + climb, frame)
+        frame.pos.addScaledVector(frame.forward, distance)
         model.position.copy(frame.pos)
         model.quaternion.copy(frame.rotation)
         model.rotateY(-p.yaw * settle)
@@ -284,9 +322,15 @@ export class World {
       const slide = view.slide
       const pop = p.drift < 11 ? Math.sin(Math.PI * p.drift / 11) : 0
       const tumble = p.stun ? 1 - p.stun / p.stunDuration : 0
-      const height = jumpHeight(p) + 0.38 * pop
+      const road = track.section(p.d)
+      const slope = road.ragged ? road.ragged.lift(track.local(p.d), p.x) : track.rampLift(p.d, p.x)
+      const height = Math.max(jumpHeight(p), slope) + 0.38 * pop
       point.copy(frame.pos).addScaledVector(frame.up, 1.27 + height + bob - 13 * drop * drop)
-      model.position.copy(point).addScaledVector(frame.right, Math.sign(p.x) * drop * 3)
+      model.position.copy(point)
+      if (road.slide) {
+        if (road.slide.missing(track.local(p.d), p.x)) shadow.visible = false
+        if (drop) model.position.addScaledVector(frame.forward, 6 * smooth(0, 0.54, drop))
+      } else model.position.addScaledVector(frame.right, Math.sign(p.x) * drop * 3)
       model.quaternion.copy(frame.rotation)
       // The cylinder already rolls the whole kart. Avoid banking it twice.
       const barrel = track.sample(p.d, 'tube')
@@ -296,21 +340,33 @@ export class World {
       view.lastD = p.d
       view.yaw = p.yaw + ((view.yaw ?? p.yaw) - p.yaw) * ease
       view.lean = lean + ((view.lean ?? lean) - lean) * ease
-      model.rotateY(-view.yaw - slide * (0.52 + pop * 0.13) + (p.slip ? Math.sin(t * 18) * 0.65 : 0))
-      model.rotateZ(-clamp(view.lean, -0.52, 0.52) + drop * 5 + (p.hit > 1 ? Math.cos(t * 25) * 0.19 : 0))
-      model.rotateX(Math.sin(t * 2.7 + id) * 0.026 - drop - Math.sin(p.jump / jumpTime(p) * Math.PI * 2) * 0.21 + pop * 0.14)
+      const skating = road.slide && !p.jump && !p.hop && !p.fall && !p.stun && !p.slamHeight
+      let yaw = -view.yaw - slide * (0.52 + pop * 0.13) + (p.slip ? Math.sin(t * 18) * 0.65 : 0)
+      if (skating) {
+        // Pitch 30% past level before swinging the tail. Ease with the slope at both lips.
+        model.rotateX(1.3 * track.sample(p.d, 'descent'))
+        yaw += (Math.sin(t * 5.2 + id) * 0.085 - clamp(p.vx * 0.012, -0.2, 0.2)) * smooth(0, 25, p.v)
+        model.rotateY(yaw)
+      } else {
+        model.rotateY(yaw)
+        model.rotateZ(-clamp(view.lean, -0.52, 0.52) + drop * 5 + (p.hit > 1 ? Math.cos(t * 25) * 0.19 : 0))
+        const pitch = p.slamHeight ? -0.36 : p.jump ? Math.sin(jumpProgress(p) * Math.PI * 2) * 0.21 : road.ragged ? 0 : slope * 0.1
+        model.rotateX(Math.sin(t * 2.7 + id) * 0.026 - drop + pitch + pop * 0.14)
+      }
+      if (skating && p.v > 1) this.traces.follow(view, track, p, t, -yaw)
+      if (view.marks?.length) this.traces.draw(view.marks, track, t, p.v)
       if (tumble) {
         const spin = tumble * (1.45 - 0.45 * tumble)
         model.rotateX(Math.PI * 2 * spin)
         model.rotateZ(Math.PI * 4 * spin)
       }
-      model.userData.update(t, p.v / 58, boostLevel(p), slide, view.stage === 2, view.burst)
-      shadow.position.copy(frame.pos).addScaledVector(frame.up, 0.24)
+      model.userData.update(t, p.v / 58, boostLevel(p, undefined, road.slide), slide, view.stage === 2, view.burst)
+      shadow.position.copy(frame.pos).addScaledVector(frame.up, 0.24 + slope)
       shadow.scale.setScalar(KART_SCALE * Math.max(0.24, 1 - 0.1 * height))
       shadow.quaternion.copy(frame.rotation)
-      shadow.rotateY(-view.yaw - slide * 0.52)
-      if (p.shield && !p.hit && Math.floor(t * 13) % 4 === 0) model.visible = view.rear = false
-      if (!flying && p.id !== focus.id && p.d >= d - 1.8 && p.d < d + 70 && !p.fall) {
+      shadow.rotateY(yaw)
+      if (p.shield && !p.testosterone && !p.hit && Math.floor(t * 13) % 4 === 0) model.visible = view.rear = false
+      if (!flying && p.id !== focus.id && gap >= -1.8 && gap < 70 && !p.fall) {
         // On the grid, a tag above one kart covers the next kart in its lane.
         const side = time < 0 ? Math.sign(p.x) : 0
         trail.copy(model.position)
@@ -325,6 +381,7 @@ export class World {
         }
       }
     }
+    this.traces?.finish()
     this.sparks.update(this.models, t)
     renderer.autoClear = false
     if (flying) this.flight.render(renderer, this)
@@ -335,6 +392,11 @@ export class World {
       renderer.render(this.scene, camera)
       if (refresh) this.mirror.capture(renderer, this, focus, t)
       this.mirror.draw(renderer)
+      if (focus.sulfur > 0 && !focus.finish) {
+        this.blur ??= new SulfurBlur()
+        this.blur.draw(renderer)
+      }
+      if (this.gravityLens.update(focus, race.id, t, aspect)) renderer.render(this.gravityLens, camera)
     }
     renderer.autoClear = true
   }

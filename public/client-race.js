@@ -1,6 +1,8 @@
-import { boostLevel, BOOST_UNIT, buffers, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER, jumpTime, lateral, launchPower,
-  LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, rank, setKeys, STEP, unpack } from './race.js'
-import { AUTO_TIME, GRAVITY_FACTOR, GRAVITY_TIME, MEGA_COST, MEGA_TIME, rewards, SHOT_SPEEDS } from './items.js'
+import { boostLevel, BOOST_UNIT, buffers, canSlam, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER,
+  jumpTime, lateral, launchPower, LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, raceStartTime, rank, setKeys,
+  SLAM_GAUGE_TIME, SLAM_WINDOW, slamProgress, SLIDE_BOOST, STEP, unpack } from './race.js'
+import { ATP_TIME, AUTO_TIME, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME, IPTG_TIME, MEGA_COST, rewards,
+  SHIELD_BOOST_TIME, SHOT_SPEEDS, SULFUR_TIME, TESTOSTERONE_TIME } from './items.js'
 import { racerModel } from './rivals.js'
 import { clamp, smooth } from './track.js'
 import { describeProtein } from './protein-info.js'
@@ -24,7 +26,8 @@ export class ClientRace {
     this.hidden = new Set()
     this.shots = []
     this.slicks = []
-    this.time = -COUNTDOWN - FLYOVER
+    this.walls = []
+    this.time = raceStartTime(track)
     this.endAt = 240
     this.pausedAt = null
     this.pausedMs = 0
@@ -56,6 +59,7 @@ export class ClientRace {
     this.shots = tick.shots.map(([id, d, x, kind, target, lock, dodged]) =>
       ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged }))
     this.slicks = tick.slicks.map(([d, x]) => ({ kind: 'lipid', d, x }))
+    this.walls = tick.walls.map(([d, until, kind]) => ({ d, until, kind }))
     this.racers = tick.racers.map(row => {
       const current = unpack(row, tick.speedFactor, tick.tuning)
       const last = this.racers.find(p => p.id === current.id)
@@ -113,7 +117,7 @@ export class ClientRace {
         }
         if (p.id === this.id) setKeys(p, keys)
         for (let left = delta; left > 0; left -= STEP) moveKart(p, this.track, Math.min(STEP, left))
-        p.d = Math.min(p.d, this.track.length)
+        p.d = Math.min(p.d, this.track.raceLength)
       }
       for (const shot of this.shots) {
         if (shot.age === null) shot.d += delta * SHOT_SPEEDS[shot.kind]
@@ -139,7 +143,7 @@ function update(id, text) {
   if (el.textContent !== value) el.textContent = value
 }
 
-// Orthographic overview of the same fold, baked once per sprint.
+// One physical lap. The progress bar shows the full race distance.
 class CourseMap {
   constructor(track) {
     this.track = track
@@ -149,22 +153,36 @@ class CourseMap {
     canvas.height = 300
     const ctx = canvas.getContext('2d')
     const coords = track.frames.map(({ pos: p }) => [p.x * 0.85 - p.z * 0.53, -0.91 * p.y + p.z * 0.35 + p.x * 0.22])
-    const xs = coords.map(([x]) => x), ys = coords.map(([, y]) => y)
-    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys)
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const [x, y] of coords) {
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y)
+      maxY = Math.max(maxY, y)
+    }
+    const w = maxX - minX, h = maxY - minY
     const scale = Math.min(312 / w, 250 / h)
-    const left = 180 - scale * (Math.min(...xs) + w / 2)
-    const top = 150 - scale * (Math.min(...ys) + h / 2)
+    const left = 180 - scale * (minX + w / 2)
+    const top = 150 - scale * (minY + h / 2)
     this.points = coords.map(([x, y]) => [x * scale + left, y * scale + top])
     ctx.lineJoin = ctx.lineCap = 'round'
     for (const outline of [true, false]) {
       for (let i = 0; i < this.points.length - 1; i += 4) {
         const f = track.frames[i]
-        ctx.strokeStyle = outline ? '#10215a' : f.tube > 0.6 ? f.inside ? '#fe8da9' : '#ff5759' : f.arrow ? '#ffd139' : '#86e5e0'
+        ctx.strokeStyle = outline ? '#10215a' : f.bridge ? '#77ffae' :
+          f.tube > 0.6 ? f.inside ? '#fe8da9' : '#ff5759' : f.arrow ? '#ffd139' : '#86e5e0'
         ctx.lineWidth = (outline ? 12 : 6) + f.tube * 6
         ctx.beginPath()
         ctx.moveTo(...this.points[i])
         ctx.lineTo(...this.points[Math.min(i + 4, this.points.length - 1)])
         ctx.stroke()
+      }
+    }
+    if (track.closed) {
+      const [x, y] = this.points[0]
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? '#06132a' : '#ffffff'
+        ctx.fillRect(x - 9 + (i % 3) * 6, y - 6 + Math.floor(i / 3) * 6, 6, 6)
       }
     }
   }
@@ -174,7 +192,7 @@ class CourseMap {
     ctx.clearRect(0, 0, 360, 300)
     ctx.drawImage(this.base, 0, 0)
     for (const p of [...racers.filter(p => p !== focus), focus]) {
-      const i = clamp(Math.round(p.d / this.track.step), 0, this.points.length - 1)
+      const i = clamp(Math.round(this.track.local(p.d) / this.track.step), 0, this.points.length - 1)
       ctx.beginPath()
       ctx.arc(...this.points[i], p === focus ? 14 : 9, 0, Math.PI * 2)
       ctx.fillStyle = racerModel(p).color
@@ -191,27 +209,38 @@ const feedback = {
   lipidPickup: '+1 Lipid', drop: 'Lipid dropped', slickHit: 'Lipid hit!',
   lipid: 'Lipid slip!', hit: 'O₂ hit!', return: 'Back on track', fire: 'O₂ away', bump: 'Bumped!',
   drift: 'Drift boost!', proline: 'Proline bump!', shield: 'Shield · 1 hit', block: 'Blocked!',
-  shatter: 'Shield shattered!',
-  drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'Already in first', dodge: 'Dodged!',
+  shatter: 'Shield shattered!', ramHit: 'Rammed!', armorBlock: 'Armor blocked it!', lipidBreak: 'Slick cleared!',
+  drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'No target ahead', dodge: 'Dodged!',
+  mutation: 'C14 · Proline ahead', noSite: 'No room for a wall',
   burst: 'Stage II burst!', sulfur: 'Sulfur burst!',
+  crest: 'Crest · −20%', spike: 'Spike hit!',
+  slam: 'Slam boost!', wall: 'Slam wall!', slamHit: 'Slam hit!', wallBreak: 'Wall smashed!',
+}
+const attackFeedback = {
+  hit: 'Direct hit!', blast: 'Direct hit!', teleBlast: 'Direct hit!',
+  bump: 'Boost bump!', slamHit: 'Slam hit!', ramHit: 'Ram hit!',
 }
 
 const itemHints = {
-  single: 'Drop slick', triple: 'Drop slick', insulin: 'Fire drain dart', tele: 'Target first place',
-  gravity: 'Rivals · ' + GRAVITY_FACTOR + ' g · ' + GRAVITY_TIME + 's',
+  single: 'Drop slick', triple: 'Drop slick', insulin: 'Steal fuel + 1 bar', tele: 'Target first place',
+  glycine: 'Personal rails · ' + GLYCINE_TIME + 's',
+  testosterone: 'Ram rivals · ' + TESTOSTERONE_TIME + 's',
+  gravity: 'Rivals · ' + GRAVITY_FACTOR + ' g · ' + GRAVITY_TIME + 's', c14: 'Place proline wall',
 }
 const itemFeedback = {
-  insulin: 'Insulin away', tele: 'Telepathic shot!', gravity: 'Centrifuge fired!',
+  glycine: 'Guardrails up!', testosterone: 'Armor up! +20% speed',
+  insulin: 'Insulin away', tele: 'Telepathic shot!', gravity: 'Centrifuge fired!', c14: 'Proline mutation!',
 }
 const icon = kind => '#ic-' + (kind === 'single' || kind === 'triple' ? 'lipid-pickup' : kind)
 const instant = { sugar: '+1 boost added', tank: '+100% added', shield: 'Active · 3 hits',
   heme: '+3 O₂ loaded', iptg: 'Free boost · 20s', super: 'Autopilot · ' + AUTO_TIME + 's' }
 const kinds = Object.keys(rewards)
 
-function showEffect(id, seconds, label) {
+function showEffect(id, seconds, label, duration) {
   const el = $(id)
   el.hidden = !seconds
   if (!seconds) return
+  if (duration) el.style.setProperty('--remaining', Math.min(1, seconds / duration))
   const text = label + Math.ceil(seconds) + 's'
   if (el.lastElementChild.textContent !== text) el.lastElementChild.textContent = text
 }
@@ -228,16 +257,30 @@ export class Hud {
     this.chain = 0
     this.markers = new Map()
     update('flyTitle', race.track.course.name)
-    update('flyFold', race.track.course.pdb + ' · ' + race.track.residues.length + ' Cα')
+    this.routeLabel = race.track.course.pdb + ' · ' + race.track.residues.length + ' Cα' +
+      (race.track.closed ? ' · ' + race.track.lapLabel : '')
+    if (race.track.structure) {
+      const size = race.track.structure.reduce((sum, chain) => sum + chain.ca.length, 0)
+      this.structureLabel = race.track.course.pdb.split(' ')[0] + ' · Full structure · ' + size + ' Cα'
+    }
+    update('flyFold', this.structureLabel || this.routeLabel)
+    $('lap').hidden = !race.track.closed
     update('flyTheme', race.track.theme.name)
     describeProtein($('flyProtein'), race.track.course)
     $('waitProtein').hidden = true
     $('countdown').textContent = ''
     $('itemRoll').hidden = true
-    $('race').classList.remove('sulfur', 'heavy')
+    $('slamGauge').style.setProperty('--window', SLAM_WINDOW / SLAM_GAUGE_TIME * 100 + '%')
+    this.jumpButton = document.querySelector('#touch [data-key="32"]')
+    $('race').classList.remove('heavy')
     $('chargeBar').classList.remove('active')
     $('race').classList.toggle('watching', race.watching)
     $('lane').replaceChildren()
+    for (let lap = 1; lap < race.track.laps; lap++) {
+      const split = document.createElement('b')
+      split.style.left = lap / race.track.laps * 100 + '%'
+      $('lane').append(split)
+    }
     for (const entry of race.lineup) {
       const dot = document.createElement('i')
       dot.style.backgroundColor = racerModel(entry).color
@@ -254,8 +297,8 @@ export class Hud {
     const box = $('itemRoll')
     const winner = rewards[kind]
     const icons = []
-    for (let i = 0; i < 7; i++) {
-      const card = i === 6 ? kind : kinds[(kinds.indexOf(kind) + 2 + i * 3) % kinds.length]
+    for (let i = 9; i >= 0; i--) {
+      const card = kinds[(kinds.indexOf(kind) + i * 5) % kinds.length]
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
       const use = document.createElementNS(svg.namespaceURI, 'use')
       use.setAttribute('href', icon(card))
@@ -268,7 +311,7 @@ export class Hud {
     update('rollName', winner.name)
     update('rollDetail', instant[kind] || (kind === 'triple' ? '3 drops' : itemHints[kind]))
     this.rolledFor = this.race.focus
-    this.rollUntil = this.race.time + 2.3
+    this.rollUntil = this.race.time + 3.45
     void box.offsetWidth
     box.hidden = false
   }
@@ -278,31 +321,39 @@ export class Hud {
     // so a slow WebGL frame cannot swallow most of the warning.
     const me = this.race.racers.find(p => p.id === this.race.id)
     // At point blank the alarm and impact can arrive in the same snapshot.
-    const instant = events.some(([kind, id]) => kind === 'megaWarn' && id === me?.id)
-    const mega = me?.megaIncoming || (instant ? 0.07 : 0)
-    const incoming = me?.incoming && this.race.time > 0 && !document.hidden ? me.incoming : 0
+    const armor = me?.testosterone || 0
+    const instant = !armor && events.some(([kind, id]) => kind === 'megaWarn' && id === me?.id)
+    const mega = me?.megaIncoming > armor ? me.megaIncoming : instant ? 0.07 : 0
+    const incoming = me?.incoming > armor && this.race.time > 0 && !document.hidden ? me.incoming : 0
     this.sound.incoming(mega || incoming, !!mega)
     let heardBlast = false
-    for (const [kind, id, owner] of events) {
+    for (const [kind, id, owner, gain] of events) {
       if (kind === 'megaWarn') continue
       if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
         if (id === this.race.focus || owner === this.race.id) this.sound.play(kind)
         continue
       }
-      if (id !== owner && ['hit', 'bump', 'drain', 'blast', 'teleBlast'].includes(kind) && owner === this.race.id) {
-        this.notice = kind === 'bump' ? 'Boost bump!' : 'Direct hit!'
+      if (id !== owner && owner === this.race.id && (attackFeedback[kind] || kind === 'drain')) {
+        this.notice = kind === 'drain' ? 'Insulin +' + gain + (gain === 1 ? ' bar' : ' bars') : attackFeedback[kind]
         this.stamp = this.race.time + 0.8
         if (kind !== 'blast' && kind !== 'teleBlast') {
           this.sound.play('select')
           continue
         }
       } else if (id === this.race.focus) {
+        if (kind === 'lap') {
+          this.notice = owner === this.race.track.laps ? 'Final lap!' : 'Lap ' + owner
+          this.stamp = this.race.time + 1.6
+          this.sound.play('select')
+          continue
+        }
         if (kind === 'box') {
           this.roll(owner)
           this.sound.play('box')
           continue
         }
         this.notice = feedback[kind] || ''
+        if (kind === 'shield' && owner) this.notice = 'Shield boost +10%'
         if (kind === 'use') this.notice = itemFeedback[owner]
         if (kind === 'pad') {
           this.chain = this.race.time - this.lastPad < 0.64 ? this.chain + 1 : 1
@@ -331,20 +382,20 @@ export class Hud {
       if (active) {
         const { name, color } = rewards[active.kind]
         $('activeItem').style.setProperty('--item', color)
-        $('activeItem').dataset.count = active.kind === 'triple' ? '×' + active.uses : ''
+        $('activeItem').dataset.count = active.kind === 'triple' ? active.uses : ''
         $('activeItem').querySelector('use').setAttribute('href', icon(active.kind))
-        update('itemName', name)
-        update('itemAction', itemHints[active.kind] + (active.kind === 'triple' ? ' ×' + active.uses : ''))
+        $('activeItem').setAttribute('aria-label', name + (active.kind === 'triple' ? ', ' + active.uses + ' left' : ''))
         button.style.setProperty('--item', color)
         button.setAttribute('aria-label', 'Use ' + name)
       } else button.setAttribute('aria-label', 'Drop lipid')
       const spare = $('nextItem')
-      spare.classList.toggle('empty', !next)
-      update('nextName', next ? rewards[next.kind].name : '')
-      spare.setAttribute('aria-label', next ? 'Next item, ' + rewards[next.kind].name : 'Empty slot')
-      spare.querySelector('span').textContent = next?.kind === 'triple' ? '×3' : ''
-      spare.style.setProperty('--item', next ? rewards[next.kind].color : '')
-      if (next) spare.querySelector('use').setAttribute('href', icon(next.kind))
+      spare.hidden = !next
+      if (next) {
+        spare.setAttribute('aria-label', 'Next item, ' + rewards[next.kind].name)
+        spare.dataset.count = next.kind === 'triple' ? next.uses : ''
+        spare.style.setProperty('--item', rewards[next.kind].color)
+        spare.querySelector('use').setAttribute('href', icon(next.kind))
+      }
     }
     update('dropCount', active ? (active.kind === 'triple' ? active.uses : '') : p.lipids)
     button.disabled = !active && !p.lipids
@@ -357,26 +408,22 @@ export class Hud {
       update('windLabel', p.draft ? 'Windschatten +10%' : 'Windschatten')
       wind.style.setProperty('--fill', p.draft ? p.draft / DRAFT_TAIL : p.followTime / DRAFT_DELAY)
     }
-    showEffect('iptgTime', p.iptg, 'IPTG ')
-    showEffect('autoTime', p.auto, 'Auto ')
-    showEffect('sulfurTime', p.sulfur, 'Sulfur ')
+    $('timers').hidden = !!p.finish
+    showEffect('iptgTime', p.iptg, 'IPTG ', IPTG_TIME)
+    showEffect('autoTime', p.auto, 'Auto ', AUTO_TIME)
+    showEffect('glycineTime', p.glycine, 'Glycine ', GLYCINE_TIME)
+    showEffect('testosteroneTime', p.testosterone, 'Armor ', TESTOSTERONE_TIME)
+    showEffect('atpTime', p.kick, 'ATP ', ATP_TIME)
+    showEffect('shieldBoostTime', p.shieldBoost, '+10% · ', SHIELD_BOOST_TIME)
+    showEffect('sulfurTime', p.sulfur, 'Sulfur ', SULFUR_TIME)
     // Keep the lens local. Spectators can follow a target without
     // receiving that kart's gravity cue, including after finishing.
     const heavy = p.id === this.race.id && !p.finish && p.gravity > 0
     $('race').classList.toggle('heavy', heavy)
-    showEffect('gravityTime', heavy ? p.gravity : 0, 'High gravity ')
-    const meter = $('megaCharge')
-    meter.hidden = p.ammo < MEGA_COST || !!p.stun || !!p.fall || !!p.finish
-    const full = p.fireHold >= MEGA_TIME - 1e-8
-    document.querySelector('#touch [data-key="64"]').classList.toggle('ready', full)
-    if (!meter.hidden) {
-      meter.classList.toggle('charging', p.fireHold > 0)
-      meter.classList.toggle('ready', full)
-      meter.style.setProperty('--charge', Math.floor(100 * p.fireHold / MEGA_TIME) + '%')
-      update('megaText', full ? 'Release to fire!' : p.fireHold ? 'Charging mega' : 'Hold · Mega ' + MEGA_COST + ' O₂')
-      if (full && !this.charged && p.id === this.race.id) this.sound.play('charged')
-    }
-    this.charged = full
+    showEffect('gravityTime', heavy ? p.gravity : 0, GRAVITY_FACTOR + ' g · ', GRAVITY_TIME)
+    const ready = p.ammo >= MEGA_COST && !p.stun && !p.fall && !p.finish
+    document.querySelector('#touch [data-key="64"]').classList.toggle('ready', ready)
+    $('resources').classList.toggle('ready', ready)
   }
 
   launchHint(p, time) {
@@ -411,6 +458,25 @@ export class Hud {
     update('launchText', text)
   }
 
+  slamHint(p) {
+    const hint = $('slamHint')
+    const active = !!p.ramp && !p.slamHeight && !p.finish
+    const ready = active && canSlam(p)
+    if (active !== this.showSlam) {
+      this.showSlam = active
+      hint.hidden = !active
+      this.jumpButton.textContent = active ? 'Slam' : 'Jump'
+      this.jumpButton.setAttribute('aria-label', this.jumpButton.textContent)
+    }
+    this.jumpButton.classList.toggle('slamReady', ready)
+    if (!active) return
+    const progress = slamProgress(p)
+    hint.classList.toggle('ready', ready)
+    hint.classList.toggle('miss', !ready && progress > 0.5)
+    $('slamNeedle').style.left = clamp(progress, 0, 1) * 100 + '%'
+    update('slamText', ready ? 'Slam now!' : p.slamIn > 0 ? 'Slam in ' + (p.slamIn - SLAM_WINDOW / 2).toFixed(2) + 's' : 'Missed')
+  }
+
   draw(p, now) {
     const { racers, id, time, track, endAt } = this.race
     const me = racers.find(r => r.id === id)
@@ -422,8 +488,9 @@ export class Hud {
       $('flyover').hidden = !flying
     }
     if (flying) {
-      const elapsed = time + COUNTDOWN + FLYOVER
-      $('flyover').style.opacity = smooth(0, 0.28, elapsed) * smooth(FLYOVER - 0.8, FLYOVER - 1.65, elapsed)
+      const full = this.structureLabel && time < -COUNTDOWN - FLYOVER
+      update('flyFold', full ? this.structureLabel : this.routeLabel)
+      $('flyover').style.opacity = smooth(0, 0.28, time - raceStartTime(track)) * smooth(-0.8, -1.65, time + COUNTDOWN)
       return
     }
     // A spectator can first see the new heat well after its countdown.
@@ -441,18 +508,24 @@ export class Hud {
       this.lastCount = countdown
     }
     update('time', formatTime(p.finish || time))
+    this.slamHint(p)
     if (now - this.lastDraw < 33 && this.lastDraw >= 0) return
     this.lastDraw = now
     update('place', [...racers].sort(rank).indexOf(p) + 1)
     update('field', '/ ' + racers.length)
-    let tail
+    if (track.closed) update('lap', 'Lap ' + track.lap(p.d) + ' / ' + track.laps)
+    let tail, nearest = Infinity
     for (const other of racers) {
-      if (!other.finish && !other.fall && other.d < p.d - 0.5 && (!tail || other.d > tail.d)) tail = other
+      const gap = track.gap(other.d, p.d)
+      if (!other.finish && !other.fall && gap > 0.5 && gap < nearest) {
+        tail = other
+        nearest = gap
+      }
     }
     $('pursuit').hidden = !tail
     if (tail) {
       update('rearName', tail.name)
-      update('gap', Math.round(p.d - tail.d) + ' m')
+      update('gap', Math.round(nearest) + ' m')
       $('rearDot').style.background = racerModel(tail).color
     }
     const speed = p.finish ? finishSpeed(p, time - p.finish) : p.v * Math.cos(p.yaw)
@@ -460,7 +533,6 @@ export class Hud {
     update('ammoCount', p.ammo)
     update('lipidCount', p.lipids)
     if (p.id !== this.rolledFor || time >= this.rollUntil) $('itemRoll').hidden = true
-    $('race').classList.toggle('sulfur', p.sulfur > 0 && !p.finish)
     this.inventory(p)
     $('lipidStock').classList.toggle('ready', p.lipids > 0)
     for (let i = 0; i < MAX_AMMO; i++) $('ammo').children[i].classList.toggle('on', i < p.ammo)
@@ -478,8 +550,9 @@ export class Hud {
       cell.style.setProperty('--fill', Math.floor(fill * 100) + '%')
       cell.style.setProperty('--extra', Math.floor(clamp(units - bars - i, 0, 1) * 100) + '%')
     }
-    $('chargeBar').classList.toggle('active', !!p.boosting || !!p.auto)
     const seg = track.section(p.d)
+    const sliding = !!seg.slide
+    $('chargeBar').classList.toggle('active', !!p.boosting || !!p.auto)
     $('drift').hidden = !p.drift
     if (p.drift) {
       const stage = driftStage(p.drift)
@@ -489,20 +562,21 @@ export class Hud {
       update('drift', stage === 2 ? 'II · Release for burst' : stage ? 'I · Release to boost' : 'Drifting')
     }
     $('progress').classList.toggle('onGrid', p.d < 16)
-    const section = p.finish ? 'Finish' : seg.tube > 0.5
+    const section = p.finish ? 'Finish' : sliding ? 'β-Slide' : seg.ragged ? 'Ragged helix' : seg.bridge ? 'Bridge' : seg.tube > 0.5
       ? seg.inside ? 'α-Helix · Inside' : 'α-Helix · Outside' : seg.arrow > 0.5 ? 'β-Sheet' : 'Loop'
     if (section !== this.section) {
       this.section = section
       update('structure', section)
       const label = $('structure')
-      label.dataset.type = seg.tube > 0.5 ? 'helix' : seg.arrow > 0.5 ? 'sheet' : 'loop'
+      label.dataset.type = seg.bridge ? 'bridge' : seg.tube > 0.5 ? 'helix' : sliding || seg.arrow > 0.5 ? 'sheet' : 'loop'
       label.classList.remove('arrive')
       if (time > 0) {
         void label.offsetWidth
         label.classList.add('arrive')
       }
     }
-    update('residue', 'Cα ' + track.residue(p.d) + ' / ' + track.residues.length)
+    const residue = p.finish ? track.residues.length : track.residue(Math.max(0, p.d))
+    update('residue', 'Cα ' + residue + ' / ' + track.residues.length)
     const exit = !p.fall && track.exitGuide(p.d, p.x)
     const sign = $('helixExit')
     sign.hidden = !exit
@@ -517,25 +591,56 @@ export class Hud {
     const until = endAt - time
     // Time the jump by speed down the road, even on a steep diagonal.
     let warning = exit?.unsafe ? 'Steer ' + exit.direction + '!' : ''
-    // At 1.4 g the lower arc only clears a Hard wall near its peak.
+    let rampAhead = false
+    // At 1.6 g the lower arc only clears a Hard wall near its peak.
     const jumpLead = jumpTime(p) * (p.gravity ? 0.6 : 0.75)
-    if (!p.jump && !p.shield && !p.auto) {
-      const speed = p.v * Math.cos(p.yaw)
-      for (let i = track.nextItem(p.d); i < track.items.length; i++) {
-        const rock = track.items[i]
-        if (rock.d - p.d > Math.max(28, speed * 1.12)) break
-        if (rock.kind === 'proline') {
+    if (!p.jump && !p.finish) {
+      let range = Math.min(track.raceLength - p.d, Math.max(28, speed * 1.12))
+      const vulnerable = !p.shield && !p.auto
+      const smashRange = speed * Math.max(p.slamBoost, p.testosterone)
+      if (vulnerable) for (const wall of this.race.walls) {
+        const gap = track.gap(p.d, wall.d)
+        if (gap > smashRange && gap <= range && gap < speed * (wall.until - time)) {
+          warning = gap <= speed * jumpLead ? 'Wall · Jump!' : wall.kind === 'c14' ? feedback.mutation : 'Slam wall ahead'
+          range = gap
+        }
+      }
+      for (const rock of track.itemsBetween(p.d, p.d + range)) {
+        if (rock.overGap) {
+          warning = rock.d - p.d <= speed * jumpTime(p) * 0.65 ? 'Gap · Jump!' : 'Gap ahead'
+          break
+        }
+        if (rock.kind === 'ramp') rampAhead = true
+        if (rock.kind === 'proline' && vulnerable && rock.d - p.d > smashRange) {
           // A jump at the first prompt still clears even the tallest wall.
           warning = rock.d - p.d <= speed * jumpLead ? 'Proline · Jump!' : 'Proline ahead'
           break
         }
       }
+      if (!warning && sliding) {
+        const d = track.local(p.d)
+        const next = seg.slide.cuts.find(c => c.end > d && c.start < d + range)
+        if (next?.side) warning = next.side < 0 ? 'Left edge broken' : 'Right edge broken'
+      }
     }
-    if (p.megaIncoming && !p.jump) warning = p.megaIncoming <= jumpLead ? 'Mega · Jump!' : 'Mega shot!'
-    $('notice').classList.toggle('danger', !!(p.megaIncoming || p.stun))
-    const message = p.fall ? 'Off track!' : p.finish ? 'Finished  ' + formatTime(p.finish) : p.stun ? 'Tumbling!' :
-      warning || (p.hit ? 'O₂ hit!' : p.slip ? (p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!') : this.stamp > time ? this.notice :
-      until < 15 ? Math.ceil(until) + 's left' : p.boosting ? 'Boost!' : seg.pinch > 0.35 ? 'Glycine' : '')
+    const spike = seg.ragged?.spikeAhead(track.local(p.d), p.x, Math.max(20, speed * 0.72), time, speed)
+    if (spike && !exit?.unsafe) warning = spike < 0 ? 'Spikes · Left!' : 'Spikes · Right!'
+    const mega = p.megaIncoming > p.testosterone
+    if (mega && !p.jump) warning = p.megaIncoming <= jumpLead ? 'Mega · Jump!' : 'Mega shot!'
+    $('notice').classList.toggle('danger', !!(mega || p.stun || spike))
+    // Keep urgent warnings above hits, and optional ramps below them.
+    let message = ''
+    if (p.fall) message = sliding ? 'Dropped through!' : 'Off track!'
+    else if (p.finish) message = 'Finished  ' + formatTime(p.finish)
+    else if (p.stun) message = 'Tumbling!'
+    else if (warning) message = warning
+    else if (p.hit) message = feedback[p.hitKind]
+    else if (p.slip) message = p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!'
+    else if (this.notice && this.stamp > time) message = this.notice
+    else if (rampAhead) message = 'β ramp ahead'
+    else if (until < 15) message = Math.ceil(until) + 's left'
+    else if (p.boosting) message = sliding ? 'Boost · ' + SLIDE_BOOST * 100 + '%' : 'Boost!'
+    else if (seg.pinch > 0.35) message = 'Glycine'
     update('notice', message)
     const flyingAway = p.finish && time - p.finish < FINISH_FLIGHT
     $('watch').hidden = !this.race.watching || !!flyingAway
@@ -551,10 +656,10 @@ export class Hud {
     for (const [key, dot] of this.markers) {
       const driver = racers.find(r => r.id === key)
       dot.hidden = !driver
-      if (driver) dot.style.left = Math.max(0, driver.d / track.length * 100) + '%'
+      if (driver) dot.style.left = clamp(driver.d / track.raceLength, 0, 1) * 100 + '%'
     }
     this.map.draw(racers, p)
-    const power = boostLevel(p, time)
+    const power = boostLevel(p, time, sliding)
     this.sound.engine(p.finish ? speed * power : p.v, power, p.jet)
   }
 }

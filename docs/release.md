@@ -36,7 +36,7 @@ npm run build:desktop -- --overwrite
 ```
 
 - On a trusted LAN, replace `npm run test:browser` with `npm run test:browser -- --lan`. This runs the same suite with the host on loopback and the guest on the private IP. Both browsers run on this computer.
-- The workflows fetch root files, `public/`, `tools/` and `test/`. The Pages job also needs the reference MP3s in `theme_preview/overdrive/effects/sounds/` for the unit tests. Include any new build or test inputs in the appropriate checkout.
+- The workflows fetch root files, `public/`, `tools/` and `test/`. The Pages tests also need the reference MP3s in `theme_preview/overdrive/effects/sounds/` plus the course, pilot and textures in `theme_preview/variants/`. Include any new build or test inputs in the appropriate checkout.
 - `dist/pages/` contains the complete static site. Serve it over HTTPS or local HTTP. The worker runs the shared room simulation for one player. The offline cache contains only published game files. A new cache takes over after the old tabs close.
 - `dist/desktop/` contains the native download and its SHA-256 file for the build computer. Each build stages and checks its output before replacing its own folder. The executable embeds the game files, dependencies and notices. Use `--no-open` to run a foreground host for testing.
 - To update Node, refresh `.node-version` and the six corresponding official archive hashes in `tools/node-checksums.txt` together. Check both setup scripts in the release workflow.

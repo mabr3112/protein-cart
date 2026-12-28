@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Room } from '../room.js'
 import { standard, wild } from '../public/assets/circuits.js'
-import { courses, cups, customSlot, FINAL_SECONDS } from '../public/circuits.js'
+import { disulfides } from '../public/assets/disulfides.js'
+import { eligibleCircuit } from '../public/disulfides.js'
+import { courses, cups, customSlot, RESULTS_SECONDS } from '../public/circuits.js'
 import { sectionCounts } from '../public/course.js'
 import { proteinInfo } from '../public/protein-info.js'
 import { Track } from '../public/track.js'
@@ -31,16 +33,16 @@ function finish(room, order, now) {
   for (const [i, p] of race.racers.entries()) {
     const place = order.indexOf(i)
     p.finish = place === -1 ? 0 : 139.875 + 2.46 * place
-    p.d = p.finish ? room.track.length : room.track.length - 350 - i
+    p.d = p.finish ? room.track.raceLength : room.track.raceLength - 350 - i
   }
   room.step(now)
   assert.equal(room.phase, 'results')
 }
 
-test('Both libraries cover the same themes with distinct protein traces and facts', () => {
-  const all = [...standard, ...wild]
-  assert.equal(new Set(all.map(c => c.pdb.slice(0, 4))).size, 32)
-  for (const set of [standard, wild]) {
+test('All libraries cover the same themes with distinct protein traces and facts', () => {
+  const all = [...standard, ...wild, ...disulfides]
+  assert.equal(new Set(all.map(c => c.pdb.slice(0, 4))).size, 48)
+  for (const set of [standard, wild, disulfides]) {
     assert.equal(set.length, themes.length)
     assert.deepEqual(new Set(set.map(c => c.theme)), new Set(themes.map(t => t.id)))
   }
@@ -48,7 +50,9 @@ test('Both libraries cover the same themes with distinct protein traces and fact
   for (const c of all) {
     const { helix, sheet, loop } = sectionCounts(c)
     const n = c.ca.length
-    assert.ok(n >= 150 && n <= 400 && c.traits.length === n, c.pdb)
+    assert.equal(c.traits.length, n)
+    if (disulfides.includes(c)) assert.ok(eligibleCircuit(c), c.pdb)
+    else assert.ok(n >= 150 && n <= 400, c.pdb)
     if (standard.includes(c)) {
       assert.ok(n <= 300 && loop >= 0 && loop / n <= 0.4, c.pdb)
       for (const count of [helix, sheet]) assert.ok(count / (helix + sheet) >= 0.3, c.pdb)
@@ -56,7 +60,7 @@ test('Both libraries cover the same themes with distinct protein traces and fact
     const info = proteinInfo(c)
     assert.ok(info.name && info.note.length > 30 && info.note.length < 110, c.name)
     assert.equal(proteinInfo({ ...c }), undefined, 'Imports do not inherit labels just by matching a PDB ID')
-    for (const [i, point] of c.ca.entries()) {
+    if (!c.route) for (const [i, point] of c.ca.entries()) {
       if (i) assert.ok(Math.hypot(...point.map((x, j) => x - c.ca[i - 1][j])) <= 4.2, c.pdb)
     }
   }
@@ -77,9 +81,9 @@ test('Wild folds get longer in cup order and include the structural extremes', (
 test('All cups have four distinct tracks and the selection is host-only, reversible and lightweight', () => {
   const room = new Room('test')
   const host = join(room, 'Nova'), guest = join(room, 'Toby')
-  assert.equal(cups.length, 8)
+  assert.equal(cups.length, 12)
   assert.equal(new Set(cups.map(c => c.id)).size, cups.length)
-  assert.deepEqual(new Set(cups.flatMap(c => c.tracks)), new Set([...standard, ...wild]))
+  assert.deepEqual(new Set(cups.flatMap(c => c.tracks)), new Set([...standard, ...wild, ...disulfides]))
   guest.press('cup', { id: cups[0].id })
   host.press('cup', { id: 'unknown' })
   assert.equal(room.queue.length, 1)
@@ -112,8 +116,11 @@ test('The host chooses road difficulty independently of CPU level for the whole 
   const host = join(room, 'Ella'), guest = join(room, 'Kai')
   host.press('cup', { id: 'wild-prism' })
   guest.press('setup', { trackDifficulty: 1 })
-  host.press('setup', { trackDifficulty: 3 })
+  host.press('setup', { trackDifficulty: 4 })
   assert.equal(room.track.trackDifficulty, 0)
+  host.press('setup', { trackDifficulty: 3 })
+  assert.equal(room.track.level.name, 'Boomer')
+  assert.equal(guest.received.room.trackBend, 80)
   guest.press('ready', { ready: true })
   host.press('setup', { trackDifficulty: 2, difficulty: 0 })
   assert.equal(room.seats[1].ready, false)
@@ -125,6 +132,7 @@ test('The host chooses road difficulty independently of CPU level for the whole 
   host.press('setup', { trackDifficulty: 0 })
   finish(room, [0, 1], 500)
   host.press('again')
+  guest.press('again')
   assert.equal(room.leg, 1)
   assert.equal(room.race.track.trackDifficulty, 2)
   assert.equal(room.cup, 'wild-prism')
@@ -183,7 +191,7 @@ test('Humans select any fold and keep their gear. The CPU grid rotates without d
   host.press('custom', { rival: rivals.length })
   assert.equal(host.player.rival, 15)
   host.press('custom', { rival: 0 })
-  host.press('setup', { bots: 7 })
+  host.press('setup', { bots: MAX_PLAYERS - 1 })
   const seen = new Set()
   for (let i = 0; i < 3; i++) {
     const expected = room.state().botGrid
@@ -194,7 +202,7 @@ test('Humans select any fold and keep their gear. The CPU grid rotates without d
     assert.deepEqual(bots.map(p => p.rival), expected)
     assert.equal(new Set([human, ...bots].map(racerModel)).size, MAX_PLAYERS)
     for (const bot of bots) seen.add(bot.rival)
-    finish(room, [0, 1, 2, 3, 4, 5, 6, 7], 2000 * (i + 1))
+    finish(room, [...room.race.racers.keys()], 2000 * (i + 1))
     host.press('again')
   }
   assert.equal(seen.size, rivals.length - 1)
@@ -207,7 +215,7 @@ test('All 16 CPU racers finish standard courses at 60 Hz in full grids', () => {
   const host = join(room, 'Pilot')
   const seen = new Set()
   for (const course of standard) {
-    host.press('setup', { bots: 7, course: courses.indexOf(course) })
+    host.press('setup', { bots: MAX_PLAYERS - 1, course: courses.indexOf(course) })
     host.press('start')
     const { track, race } = room
     const pilot = race.racers[0]
@@ -215,7 +223,7 @@ test('All 16 CPU racers finish standard courses at 60 Hz in full grids', () => {
       if (frame % 4 === 0) setKeys(pilot, KEY.GAS | steer(track, pilot))
       race.step()
     }
-    assert.equal(race.racers.length, 8)
+    assert.equal(race.racers.length, MAX_PLAYERS)
     assert.deepEqual(race.racers.filter(p => !p.finish).map(p => p.name), [], course.name)
     for (const p of race.racers) if (p.bot) seen.add(p.rival)
     room.lobby()
@@ -263,9 +271,9 @@ test('Standings use all four heats. A guest reconnect or new viewer cannot reset
       guest = join(room, 'Kai', key)
       assert.deepEqual(guest.received.room.standings, standings)
       assert.deepEqual(room.points, points)
-      room.step(t + 11999)
+      room.step(t + 29999)
       assert.equal(room.phase, 'results')
-      room.step(t + 12000)
+      room.step(t + 30000)
     } else if (i < 3) {
       if (i === 1) assert.deepEqual(standings.map(r => r.change), [0, 1, -1, 0])
       guest.press('again')
@@ -273,12 +281,12 @@ test('Standings use all four heats. A guest reconnect or new viewer cannot reset
       host.press('again')
     } else {
       assert.equal(room.state().next, undefined)
-      assert.equal(room.state().remaining, FINAL_SECONDS * 1000)
+      assert.equal(room.state().remaining, 30000)
       assert.deepEqual(standings.map(r => [r.name, points[r.id], r.place]),
         [['Nova', 13, 3], ['GFP', 11, 1], ['Kai', 9, 2], ['Hemoglobin', 6, 4]])
       guest.press('leave')
       assert.deepEqual(host.received.room.standings, standings)
-      room.step(t + 1000 * FINAL_SECONDS)
+      room.step(t + 1000 * RESULTS_SECONDS)
     }
   }
   assert.equal(room.phase, 'lobby')
@@ -288,7 +296,7 @@ test('Standings use all four heats. A guest reconnect or new viewer cannot reset
   assert.deepEqual(room.standings, [])
   assert.deepEqual(room.queue, tracks)
   assert.equal(room.track.course, tracks[0])
-  assert.equal(fanfare.bars.length * 240 / fanfare.bpm, FINAL_SECONDS)
+  assert.equal(fanfare.bars.length * 240 / fanfare.bpm, 20)
 })
 
 test('Equal totals are resolved by the latest finish in a custom series', () => {

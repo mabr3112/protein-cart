@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { Batch, Paving, glow, unlit, pavingMaterial } from './art.js'
-import { EDGE_LIMIT, EXIT_APPROACH, EXIT_LANE, ORBIT_HEIGHT, TAU, clamp, exitLane, exitLimit, makeFrame, smooth, trackLevels } from './track.js'
+import { EDGE_LIMIT, EXIT_APPROACH, EXIT_LANE, ORBIT_HEIGHT, RAMP_LENGTH, RAMP_RISE, TAU, clamp, exitLane, exitLimit, makeFrame, smooth, trackLevels } from './track.js'
+import { gridStartIndex, wallHeight } from './race.js'
+import { crestPanels, deck as slideDeck, elementStyle } from './element-art.js'
 
 const V = T.Vector3
 const white = '#fff3d4', dark = '#151932', bronze = '#985639', gold = '#e6ae5b'
@@ -9,6 +11,9 @@ const slate = new T.Color(0.94, 0.81, 1.28)
 const amber = new T.Color(14, 2.45, 0.38)
 const ruby = new T.Color(8.7, 0.48, 0.34)
 const garnet = new T.Color(4.35, 0.44, 0.69)
+const mint = '#77ffae', sulfur = '#ffdb59'
+const deckLight = new T.Color(1, 1, 1)
+const deckShade = new T.Color(0.54, 0.67, 0.68)
 
 function valleyLamp(b, p, wick) {
   b.rod(dark, p(0, 0.09), p(0, 0.88), 0.41, 0.24, 6)
@@ -191,6 +196,67 @@ function prolineWall(b, track, rock) {
   }
 }
 
+// Inset the arrows into the slope. Sample along the fold so the entrance
+// stays flush even on a crest or the flared tip of a sheet.
+function ramp(b, track, { d, x, halfWidth }) {
+  const at = (u, t, lift = 0) => track.frame(d - (1 - t) * RAMP_LENGTH, x + u * halfWidth,
+    0.1 + t * RAMP_RISE + lift, stamp).pos.clone()
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6, c = (i + 1) / 6
+    const lane = (l, r, color) => b.quad(at(l, a), at(r, a), at(r, c), at(l, c), color)
+    lane(-0.83, 0.83, i % 2 ? '#183765' : '#152b5b')
+    for (const s of [-1, 1]) {
+      lane(s * 0.83, s * 0.89, '#061636')
+      lane(s * 0.89, s * 0.95, i % 2 ? '#dbffff' : '#12e7ef')
+      lane(s * 0.95, s, '#1168ab')
+      b.quad(at(s, a), at(s, c), at(s, c, -1.5), at(s, a, -1.5), '#092459')
+    }
+  }
+  b.quad(at(-1, 1), at(1, 1), at(1, 1, -1.6), at(-1, 1, -1.6), '#144683')
+  for (const t of [0.05, 0.34, 0.63]) {
+    for (const s of [-1, 1]) {
+      const arrow = (y, h, color) => b.quad(at(0, t + 0.14, h), at(s * 0.72, t, h),
+        at(s * 0.72, t + y, h), at(0, t + 0.14 + y, h), color)
+      arrow(0.13, 0.045, '#25f6fa')
+      arrow(0.042, 0.07, '#e3ffff')
+    }
+  }
+  b.quad(at(-1, 0.95, 0.04), at(1, 0.95, 0.04), at(1, 1, 0.04), at(-1, 1, 0.04), '#85fff9')
+}
+
+// Each panel rises along its own road normal. A landing past the end of
+// a sheet can put the barrier across a taper or all the way around a tube.
+function risingWall(track, { d, kind }) {
+  const mutation = kind === 'c14'
+  const trim = mutation ? '#ffae13' : '#ff397c'
+  const span = track.sample(d, 'span'), center = track.sample(d, 'offset')
+  const count = Math.ceil(2 * span / 3.2)
+  function panels(height) {
+    const b = new Batch()
+    for (let i = 0; i < count; i++) {
+      const pt = (u, y, z) => {
+        track.frame(d, center + span * (2 * (i + u) / count - 1), y * height, stamp)
+        return stamp.pos.clone().addScaledVector(stamp.forward, z)
+      }
+      const band = (a, z, c, w, color) => b.quad(pt(0, a, z), pt(1, a, z), pt(1, c, w), pt(0, c, w), color)
+      band(-0.12, -0.84, 0.15, -0.62, mutation ? '#b65308' : '#a51954')
+      band(0.15, -0.62, 0.86, -0.62, mutation ? '#221d31' : i % 2 ? '#491444' : '#311544')
+      band(0.86, -0.62, 1, -0.48, trim)
+      band(1, -0.48, 1, 0.48, mutation ? '#fff399' : '#ffbbd0')
+      band(1, 0.48, 0.84, 0.62, trim)
+      band(0.84, 0.62, -0.12, 0.84, mutation ? '#7e410e' : '#641045')
+      for (const u of [0.08, 0.92]) {
+        b.quad(pt(0.5, 0.82, -0.65), pt(u, 0.5, -0.65), pt(u, 0.22, -0.65),
+          pt(0.5, 0.54, -0.65), mutation ? '#ffdb52' : i % 2 ? '#fe7099' : '#fff3d4')
+      }
+    }
+    return b
+  }
+  const geometry = panels(0).build()
+  geometry.morphAttributes.position = [new T.Float32BufferAttribute(panels(track.level.proline).positions, 3)]
+  return new T.Mesh(geometry, unlit)
+}
+
 // A pair of floating, bevelled gold chevrons.
 function crestSign() {
   const b = new Batch()
@@ -211,6 +277,11 @@ function crestSign() {
 // Keep it between the mirror and kart on sharp climbs out of a tunnel.
 function guideCrest(sign, track, d, camera) {
   sign.visible = false
+  // A floating cue for a nearby blind corner can otherwise cover a
+  // fracture or its reward, even when the sign is beyond the slide.
+  if (track.slides.length) {
+    for (const o of track.itemsBetween(d - 12, d + 100)) if (o.overGap) return
+  }
   const { step, frames } = track
   const end = Math.min(frames.length, (d + 84) / step)
   for (let i = Math.max(0, Math.ceil((d + 5) / step)); i < end; i++) {
@@ -245,7 +316,7 @@ function guardrail(b, at, i, d, e, a, c, side, road) {
     b.quad(edge(d, a, x, y), edge(d, a, x2, y2), edge(e, c, x2, y2), edge(e, c, x, y), color)
   }
   beam(0.06, 0.47, 0, 0.68, dark)
-  beam(0, 0.68, 0, 1.08, (i >> 1) & 1 ? '#ffb341' : '#fff1a4')
+  beam(0, 0.68, 0, 1.08, a.bridge ? mint : (i >> 1) & 1 ? '#ffb341' : '#fff1a4')
   beam(0, 1.08, 0.04, 1.28, dark)
   beam(0.04, 1.28, 0.49, 1.31, road.trim)
   beam(0.49, 1.31, 0.49, 0.47, road.base)
@@ -257,8 +328,59 @@ function guardrail(b, at, i, d, e, a, c, side, road) {
   }
 }
 
-function roadChunk(track, from, to, lamps, road) {
-  const b = new Batch(), paving = new Paving()
+// Suspend a deck between two cysteines. Sample in road space so the
+// cables follow the bend, even across the seam at the starting grid.
+function suspension(b, at, track, { start, end }, lamps, road) {
+  const length = end - start
+  for (const side of [-1, 1]) {
+    function point(t, y, out = EDGE_LIMIT + 1.8) {
+      const d = start + length * t
+      return at(d, (track.sample(d, 'span') + out) * side, y)
+    }
+    for (const t of [0.14, 0.86]) {
+      b.rod(road.joint, point(t, -0.8, -0.5), point(t, -2.2), 0.68, 1.1, 6)
+      b.rod(road.base, point(t, -2.6), point(t, 11.9), 1.26, 0.68, 6)
+      for (const h of [0, 1.2, 10.1, 11.7]) {
+        b.rod(h === 1.2 ? mint : gold, point(t, h), point(t, h + 0.35), 1.22, 1.1, 6)
+      }
+      // The paired sulfur atoms are visible against each sky.
+      const head = point(t, 13)
+      b.rod(white, head, point(t, 15.2), 0.26)
+      b.ball(sulfur, ...head, 1.15)
+      b.ball(sulfur, ...point(t, 15.2), 0.82)
+      lamps.push(point(t, 15.2))
+      b.rod(gold, point(t, 11.9), point(t < 0.5 ? 0.02 : 0.98, 0, 0.5), 0.23)
+    }
+    let prev
+    for (let i = 0; i <= 20; i++) {
+      const t = 0.14 + 0.72 * i / 20
+      const h = 3.2 + 8.7 * ((i - 10) / 10) ** 2
+      const p = point(t, h)
+      if (i) b.rod(mint, prev, p, 0.19, 0.19, 6)
+      if (i % 2 && i !== 9 && i !== 11) {
+        b.rod(gold, p, point(t, -0.8, 0.05), 0.11, 0.11, 5)
+        b.ball(white, ...p, 0.3, 0.3, 0.3, 0)
+      }
+      prev = p
+    }
+  }
+}
+
+// Build a distant section a few rows at a time. Only complete meshes enter
+// the scene, so splitting the work costs no extra draw calls.
+const ROWS_PER_FRAME = 22
+function* roadChunk(track, from, to, road, lamp) {
+  const lamps = []
+  const b = new Batch(unlit), paving = new Paving(), deck = new Paving()
+  const special = new Paving()
+  for (const slide of track.slides) {
+    const first = Math.max(from, Math.round(slide.start / track.step))
+    const last = Math.min(to, Math.round(slide.end / track.step))
+    for (let i = first; i < last; i += ROWS_PER_FRAME) {
+      slideDeck(track, road, b, special, i, Math.min(i + ROWS_PER_FRAME, last), slide)
+      yield
+    }
+  }
   const marks = [], uv = [], tint = []
   function stud(v, u, i, pinch) {
     marks.push(v.x, v.y, v.z)
@@ -271,13 +393,29 @@ function roadChunk(track, from, to, lamps, road) {
     const item = track.items[i]
     if (item.d > to * track.step) break
     if (item.kind === 'proline') prolineWall(b, track, item)
+    if (item.kind === 'ramp') ramp(b, track, item)
   }
   for (let i = from; i < to; i++) {
+    if (i > from && (i - from) % ROWS_PER_FRAME === 0) yield
     const d = i * track.step, e = (i + 1) * track.step
     const a = track.section(d), c = track.section(e)
+    // Nothing may span a gap or hang in midair over a missing edge.
+    if (a.slide) {
+      const cut = a.slide.cutAt((d + e) / 2)
+      for (const s of [-1, 1]) {
+        if (s !== cut?.side && (a.guard || c.guard)) guardrail(b, at, i, d, e, a, c, s, road)
+      }
+      continue
+    }
     const w = a.span, w2 = c.span
     const h = Math.max(a.tube, c.tube)
     const tube = h > 0
+    const bridge = !tube && a.bridge
+    // Keep the pattern in register on the two halves of the grid bridge.
+    const along = bridge ? d - bridge.start + (d < bridge.start ? track.length : 0) : 0
+    if (bridge && along <= (bridge.end - bridge.start) / 2 && along + track.step > (bridge.end - bridge.start) / 2) {
+      suspension(b, at, track, bridge, lamps, road)
+    }
     const subdivisions = tube ? 32 : 8
     const sheet = a.arrow > 0.3
     let left = at(d, -w), far = at(e, -w2)
@@ -288,8 +426,20 @@ function roadChunk(track, from, to, lamps, road) {
       const r = (j + 1) * 2 / subdivisions - 1
       const right = at(d, r * w), end = at(e, r * w2)
       const rc = lightAt(i, a, r, road), ec = lightAt(i + 1, c, r, road)
-      paving.tile(left, right, end, far, j / subdivisions * repeats, i / 5,
-        (j + 1) / subdivisions * repeats, (i + 1) / 5, lc, rc, ec, fc)
+      if (a.ragged) {
+        const l = 0.94 - 0.2 * Math.cos(j * TAU / subdivisions)
+        const r = 0.94 - 0.2 * Math.cos((j + 1) * TAU / subdivisions)
+        lc.setScalar(l)
+        rc.setScalar(r)
+        special.tile(left, right, end, far, j / 8, d / 22, (j + 1) / 8, e / 22, lc, rc, rc, lc)
+      } else if (bridge) {
+        const l = j === 0 ? deckShade : deckLight, r = j + 1 === subdivisions ? deckShade : deckLight
+        deck.tile(left, right, end, far, j / subdivisions, along / 30,
+          (j + 1) / subdivisions, (along + track.step) / 30, l, r, r, l)
+      } else {
+        paving.tile(left, right, end, far, j / subdivisions * repeats, i / 5,
+          (j + 1) / subdivisions * repeats, (i + 1) / 5, lc, rc, ec, fc)
+      }
       if (h < 0.5 && (a.pinch || c.pinch)) {
         const u = j * 2 / subdivisions, v = (j + 1) * 2 / subdivisions
         stud(left, u, i, a.pinch)
@@ -304,15 +454,24 @@ function roadChunk(track, from, to, lamps, road) {
       lc = rc
       fc = ec
     }
-    exitLines(b, at, d, e, a, c, track.trackDifficulty)
+    exitLines(b, at, d, e, a, c, track.level.strictExit)
     if (a.tube === 1 && c.tube === 1) continue
-    const signSide = !tube && !a.blind && Math.abs(a.bend) > 0.009 && i % 10 === 0 ? -Math.sign(a.bend) : 0
+    const signSide = !bridge && !tube && !a.blind && Math.abs(a.bend) > 0.009 && i % 10 === 0 ? -Math.sign(a.bend) : 0
     for (const s of [-1, 1]) {
       const strip = (x1, x2, y1, y2, color) => {
         b.quad(at(d, (w - x1) * s, y1), at(d, (w - x2) * s, y2),
           at(e, (w2 - x2) * s, y2), at(e, (w2 - x1) * s, y1), color)
       }
       const lip = (1 - h) * 0.21
+      if (bridge) {
+        strip(0, 0.64, lip, 0.1, road.trim)
+        strip(0.64, 1.04, 0.1, 0.08, dark)
+        strip(1.04, 1.38, 0.08, 0.08, mint)
+        strip(0, 0, lip, -1.32, road.base)
+        strip(-0.02, -0.02, -0.62, -0.89, gold)
+        guardrail(b, at, i, d, e, a, c, s, road)
+        continue
+      }
       // Wrap the outer light over the lip, clear of the inner driving cue.
       const rim = road.edge ? 0.1 : 0
       const bevel = lip + (0.08 - lip) * (rim / 0.82)
@@ -340,7 +499,7 @@ function roadChunk(track, from, to, lamps, road) {
       }
     }
     if (!tube) b.quad(at(d, -w, -1.32), at(d, w, -1.32), at(e, w2, -1.32), at(e, -w2, -1.32), road.base)
-    if (!tube && i % 24 === 6) {
+    if (!bridge && !tube && i % 24 === 6) {
       for (const s of [-1, 1]) {
         const x = (sheet ? 5.5 : 1.6) * s
         b.quad(at(d, x, 0.11), at(d + 2.3, 0, 0.11), at(d + 3.3, 0, 0.11), at(d + 1, x, 0.11),
@@ -362,7 +521,15 @@ function roadChunk(track, from, to, lamps, road) {
       }
     }
   }
-  const meshes = [paving.mesh(road.material), b.mesh(unlit)]
+  for (const { start, end, crest } of track.raggedHelices) {
+    if (start >= to * track.step || end <= from * track.step) continue
+    crestPanels(track, crest, b, from * track.step, to * track.step, road.elementStyle)
+  }
+  yield
+  const meshes = [b.mesh()]
+  if (special.positions.length) meshes.push(special.mesh(road.element))
+  if (paving.positions.length) meshes.push(paving.mesh(road.material))
+  if (deck.positions.length) meshes.push(deck.mesh(road.bridge))
   if (marks.length) {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(marks, 3))
@@ -372,6 +539,9 @@ function roadChunk(track, from, to, lamps, road) {
     pattern.renderOrder = -1
     meshes.push(pattern)
   }
+  const pads = spirals(track, from * track.step, to * track.step, road)
+  if (pads) meshes.push(pads)
+  if (lamps.length) meshes.push(new T.Points(new T.BufferGeometry().setFromPoints(lamps), lamp))
   return meshes
 }
 
@@ -412,12 +582,12 @@ function exitArrows(b, at, h, from, to, strict) {
 }
 
 function spirals(track, from, to, road) {
-  const b = new Batch()
+  const b = new Batch(unlit)
   const at = (d, x, height) => track.frame(d, x, height, stamp).pos.clone()
   for (const h of track.helices) {
     const { pads, inside, radius, start, end } = h
     if (end < from || start >= to) continue
-    exitArrows(b, at, h, from, to, track.trackDifficulty)
+    exitArrows(b, at, h, from, to, track.level.strictExit)
     // Inlaid brass hoops and turquoise running lights on the tunnel wall.
     if (inside) {
       for (let d = start + 10; d < end - 4; d += 32) {
@@ -462,7 +632,7 @@ function spirals(track, from, to, road) {
       }
     }
   }
-  return b.positions.length ? b.mesh(unlit) : null
+  return b.positions.length ? b.mesh() : null
 }
 
 // Broken brass orbits outside the drivable cylinder. Leave clearance for
@@ -548,14 +718,40 @@ function arch(track, finish, road) {
   ctx.font = '900 124px Alegreya, Georgia, serif'
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffdb8d'
-  ctx.fillText(finish ? 'FINISH' : 'START', 256, 116, 481)
   const map = new T.CanvasTexture(canvas)
+  let current
+  group.setLabel = label => {
+    if (label === current) return
+    current = label
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.fillText(label, 256, 116, 481)
+    map.needsUpdate = true
+  }
+  group.setLabel(finish ? 'FINISH' : 'START')
   map.colorSpace = T.SRGBColorSpace
   const title = new T.Mesh(new T.PlaneGeometry(7.7, 2.58), new T.MeshBasicMaterial({ map, transparent: true }))
-  title.scale.x = 1 / group.scale.x
+  title.scale.x = track.closed ? 1 : 1 / group.scale.x
   title.position.set(0, 9.67, 0.96)
   group.add(b.mesh(), trim.mesh(unlit), title)
   return group
+}
+
+// The cyan beams belong to the viewed kart. Cache them separately so a
+// pickup or a spectator switch never rebuilds the permanent road mesh.
+function glycineRails(track, from, to) {
+  const b = new Batch(unlit)
+  for (let i = from; i < to; i++) {
+    const d = i * track.step, e = (i + 1) * track.step
+    const a = track.section(d), c = track.section(e)
+    if ((a.tube === 1 && c.tube === 1) || (a.guard === 1 && c.guard === 1)) continue
+    for (const side of [-1, 1]) {
+      if (a.slide?.cutAt((d + e) / 2)?.side === side) continue
+      const edge = (s, f, height) => track.frame(s, f.offset + side * (f.span - 0.06), height, stamp).pos.clone()
+      b.quad(edge(d, a, 0.58), edge(d, a, 1.26), edge(e, c, 1.26), edge(e, c, 0.58), i & 2 ? '#0cb5bd' : '#63fff5')
+      b.quad(edge(d, a, 1.26), edge(d, a, 1.43), edge(e, c, 1.43), edge(e, c, 1.26), '#deffff')
+    }
+  }
+  return b.mesh()
 }
 
 // Keep nearby stretches of the folded track resident, including other
@@ -565,28 +761,66 @@ export class Road extends T.Group {
     super()
     this.track = track
     this.surface = surface(track.theme, style)
+    if (track.slides.length || track.raggedHelices.length) {
+      const path = track.preview ? './variants/textures/' + track.theme.id + '-' + track.preview.kind
+        : './assets/variants/' + track.theme.id
+      this.surface.element = pavingMaterial(path + '.webp')
+      this.surface.element.map.wrapT = T.MirroredRepeatWrapping
+      this.surface.elementStyle = elementStyle(track.theme, this.surface)
+    }
+    if (track.closed) {
+      this.surface.bridge = pavingMaterial('./assets/bridges/' + track.theme.id + '.webp')
+      this.surface.bridge.map.wrapT = T.MirroredRepeatWrapping
+    }
     this.sign = crestSign()
     this.add(this.sign)
     this.chunks = []
+    this.walls = new Map()
     this.lamp = new T.PointsMaterial({
       size: 6.6, map: glow, color: track.theme.halo, opacity: 0.81,
       transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     })
-    const n = track.frames.length - 1
-    for (let i = -15; i < n + 11; i += 110) {
-      const end = Math.min(n + 11, i + 110)
+    const n = track.frames.length - 1 + (track.closed ? 0 : 11)
+    for (let i = gridStartIndex(track); i < n; i += 110) {
+      const end = Math.min(n, i + 110)
       const center = track.section((i + end) / 2 * track.step).pos
       this.chunks.push({ start: i, end, center })
     }
-    this.add(orbits(track, this.surface), arch(track, false, this.surface), arch(track, true, this.surface))
+    this.gate = arch(track, true, this.surface)
+    this.add(orbits(track, this.surface), this.gate)
+    if (!track.closed) this.add(arch(track, false, this.surface))
+    this.last = -Infinity
     this.update(0)
   }
 
-  update(d, camera) {
-    if (camera) guideCrest(this.sign, this.track, d, camera)
-    if (Math.abs(this.last - d) < 24) return
-    this.last = d
+  update(d, camera, walls = [], time = 0, glycine = false) {
     const { track } = this
+    if (track.closed) {
+      const lap = track.lap(d)
+      this.gate.setLabel(time <= 0 || d <= 0 ? 'START' : lap === track.laps ? 'FINISH' : 'LAP ' + (lap + 1))
+    }
+    if (camera) guideCrest(this.sign, track, track.local(d), camera)
+    for (const [site, mesh] of this.walls) {
+      if (walls.some(w => w.d === site && w.until > time)) continue
+      this.remove(mesh)
+      mesh.geometry.dispose()
+      this.walls.delete(site)
+    }
+    for (const wall of walls) {
+      if (wall.until <= time) continue
+      let mesh = this.walls.get(wall.d)
+      if (!mesh) {
+        mesh = risingWall(this.track, wall)
+        this.walls.set(wall.d, mesh)
+        this.add(mesh)
+      }
+      mesh.morphTargetInfluences[0] = wallHeight(this.track, wall, time) / this.track.level.proline
+    }
+    const travel = Math.abs(this.last - d)
+    if (!this.pending && travel < 24 && glycine === this.glycine) return
+    this.glycine = glycine
+    this.last = d
+    this.pending = false
     const pos = track.section(d).pos
     for (const chunk of this.chunks) {
       const { start, end, center } = chunk
@@ -596,16 +830,31 @@ export class Road extends T.Group {
           this.remove(...chunk.objects)
           for (const obj of chunk.objects) obj.geometry.dispose()
           chunk.objects = null
+          chunk.rails = null
         }
-      } else if (distance2 < 980 ** 2) {
-        const lamps = []
-        const objects = roadChunk(track, start, end, lamps, this.surface)
-        const pads = spirals(track, start * track.step, end * track.step, this.surface)
-        if (pads) objects.push(pads)
-        if (lamps.length) objects.push(new T.Points(new T.BufferGeometry().setFromPoints(lamps), this.lamp))
-        this.add(...objects)
-        chunk.objects = objects
+      } else if (distance2 >= 980 ** 2) {
+        chunk.build = null
+      } else {
+        // A fold can bring several sections into range at once. Share one
+        // slice per frame. Finish the grid, camera jumps and nearby road
+        // immediately, allowing for the distance from the center to an end.
+        const urgent = travel >= 120 || distance2 <= (730 + (end - start) * track.step / 2) ** 2
+        if (!urgent && this.pending) continue
+        chunk.build ??= roadChunk(track, start, end, this.surface, this.lamp)
+        let part = chunk.build.next()
+        while (urgent && !part.done) part = chunk.build.next()
+        if (!urgent) this.pending = true
+        if (!part.done) continue
+        chunk.build = null
+        chunk.objects = part.value
+        this.add(...chunk.objects)
       }
+      if (glycine && chunk.objects && !chunk.rails && distance2 < 500 ** 2) {
+        chunk.rails = glycineRails(track, start, end)
+        this.add(chunk.rails)
+        chunk.objects.push(chunk.rails)
+      }
+      if (chunk.rails) chunk.rails.visible = glycine
     }
   }
 }

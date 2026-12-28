@@ -9,14 +9,14 @@ import { molecules } from '../public/assets/chemistry.js'
 import { defaultAppearance, proteinStats, checkedProtein, proteinFromChains, MAX_RACER_RESIDUES } from '../public/protein.js'
 import { foldMesh, ribbonPainter } from '../public/fold-mesh.js'
 import { cars, rivals, racerModel } from '../public/rivals.js'
-import { buffers, jets, KEY, moveKart, newDriver, Race, setKeys, STEP, topSpeed } from '../public/race.js'
+import { buffers, jets, KEY, moveKart, newDriver, Race, racerMass, setKeys, STEP, topSpeed } from '../public/race.js'
 import { ClientRace } from '../public/client-race.js'
+import { assertClose } from './race-helpers.js'
 
 const track = new Track(0)
 const profile = (residues, helix = residues, sheet = 0) => proteinStats({ residues, helix, sheet })
 const light = profile(50), heavy = profile(500)
 const driver = (protein, jet = 0) => newDriver({ id: 1, car: 0, protein, jet }, 0, 0)
-const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' ≠ ' + b)
 
 test('The stock and CPU stats count the actual ribbon residues, excluding chain markers', () => {
   for (const [folder, models] of [['', cars], ['rivals/', rivals]]) {
@@ -30,8 +30,8 @@ test('The stock and CPU stats count the actual ribbon residues, excluding chain 
     }
   }
   for (const car of cars) {
-    close(car.top, 47 + 6 * car.speed)
-    close(car.launch, 16 + 13 * car.accel)
+    assertClose(car.top, 47 + 6 * car.speed)
+    assertClose(car.launch, 16 + 13 * car.accel)
     assert.equal(car.mass, 1)
   }
   assert.ok(racerModel({ car: 0, rival: 0 }).handling > 1)
@@ -62,9 +62,9 @@ test('Contact splits push and overlap by mass once, regardless of join order or 
     Object.assign(small, { d: 0, x: -0.75, boosting: Number(boost === 1) })
     Object.assign(large, { d: 0, x: 0.75, boosting: Number(boost === 2) })
     race.bump()
-    close((-small.x - 0.75) / (large.x - 0.75), heavy.mass / light.mass)
+    assertClose((-small.x - 0.75) / (large.x - 0.75), heavy.mass / light.mass)
     assert.ok(small.shove < 0 && large.shove > 0)
-    if (!boost) close(-small.shove / large.shove, heavy.mass / light.mass)
+    if (!boost) assertClose(-small.shove / large.shove, heavy.mass / light.mass)
     if (boost === 1) assert.ok(large.shove < 18 && large.shove > 12)
     if (boost === 2) assert.equal(small.shove, -21)
     const impulse = small.shove
@@ -74,29 +74,46 @@ test('Contact splits push and overlap by mass once, regardless of join order or 
   }
 })
 
-test('Oxygen hits, the temporary speed cap and proline all respect inertia', () => {
+test('Vortex Ring and Ironclad change top speed and add mass in collisions', () => {
+  for (const [name, speed, mass] of [['Vortex Ring', 0.99, 0.1], ['Ironclad', 1.10, 0.30]]) {
+    const jet = jets.findIndex(j => j.name === name)
+    const race = new Race(track, [{ id: 1, car: 0 }, { id: 2, car: 0, jet }])
+    const [base, fitted] = race.racers
+    assertClose(topSpeed(fitted), topSpeed(base) * speed)
+    assertClose(racerMass(base), 1)
+    assertClose(racerMass(fitted), 1 + mass)
+    Object.assign(base, { d: 0, x: -0.75 })
+    Object.assign(fitted, { d: 0, x: 0.75 })
+    race.bump()
+    assertClose(-base.shove / fitted.shove, 1 + mass)
+    assertClose(racerMass(driver(heavy, jet)), heavy.mass + mass)
+  }
+})
+
+test('Oxygen hits, the temporary speed cap and proline all respect racer and engine mass', () => {
   const hurdle = track.items.find(item => item.kind === 'proline')
-  for (const protein of [light, profile(200), heavy]) {
-    const race = new Race(track, [{ id: 1, car: 0 }, { id: 2, car: 1, protein }])
+  for (const protein of [light, profile(200), heavy]) for (const jet of [0, 3, 5]) {
+    const race = new Race(track, [{ id: 1, car: 0 }, { id: 2, car: 1, protein, jet }])
     const [shooter, target] = race.racers
+    const protection = protein.protection + jets[jet].mass / 10
     Object.assign(shooter, { ammo: 1, x: 0 })
     Object.assign(target, { d: 2, x: 0, v: 40 })
     race.shoot(shooter)
     race.projectiles()
-    close(target.v, 40 * (0.52 + protein.protection))
+    assertClose(target.v, 40 * (0.52 + protection))
     setKeys(target, KEY.GAS)
     for (let i = 0; i < 40; i++) moveKart(target, track, STEP)
-    close(target.v, topSpeed(target) * (0.51 + protein.protection))
+    assertClose(target.v, topSpeed(target) * (0.51 + protection))
     Object.assign(target, { d: hurdle.d, v: 40, shield: 0 })
     race.collect(target, target.d - 0.01)
-    close(target.v, 40 * (0.34 + protein.protection))
+    assertClose(target.v, 40 * (0.34 + protection))
   }
 })
 
 test('Helix and sheet balance affects speed and turning. Each new jet offsets a different trait', () => {
   const alpha = profile(200), beta = profile(200, 0, 200)
   assert.deepEqual(profile(200, 0, 0).handling, profile(200, 45, 45).handling)
-  close(profile(200, 40, 120).top, profile(200, 5, 15).top)
+  assertClose(profile(200, 40, 120).top, profile(200, 5, 15).top)
   const steer = (protein, jet) => {
     const p = driver(protein, jet)
     p.v = 25
@@ -104,8 +121,8 @@ test('Helix and sheet balance affects speed and turning. Each new jet offsets a 
     for (let i = 0; i < 10; i++) moveKart(p, track, STEP)
     return Math.abs(p.yaw)
   }
-  close(topSpeed(driver(beta)) / topSpeed(driver(alpha)), 0.95)
-  close(steer(beta) / steer(alpha), 1.12)
+  assertClose(topSpeed(driver(beta)) / topSpeed(driver(alpha)), 0.95)
+  assertClose(steer(beta) / steer(alpha), 1.12)
   const ring = jets.findIndex(j => j.name === 'Vortex Ring')
   const trio = jets.findIndex(j => j.name === 'Pulse Trio')
   assert.ok(steer(alpha, ring) > steer(alpha))
@@ -119,9 +136,9 @@ test('Helix and sheet balance affects speed and turning. Each new jet offsets a 
   assert.ok(start[2].v / STEP > 25)
 })
 
-test('The client predicts the same motion for an uploaded model with either new engine', () => {
-  for (const jet of [3, 4]) {
-    const lineup = [{ id: 1, car: 5, jet, buffer: jet + 1, protein: profile(417, 57, 178) }]
+test('The client predicts the same motion for an uploaded model with every engine', () => {
+  for (const jet of jets.keys()) {
+    const lineup = [{ id: 1, car: 5, jet, buffer: (jet + 1) % buffers.length, protein: profile(417, 57, 178) }]
     const race = new Race(track, lineup)
     race.time = 1
     const [server] = race.racers
@@ -133,7 +150,7 @@ test('The client predicts the same motion for an uploaded model with either new 
       setKeys(server, keys)
       race.step()
       const predicted = client.animate(1000 * i * STEP, STEP, keys)
-      for (const key of ['v', 'd', 'x', 'yaw', 'charge']) close(predicted[key], server[key])
+      for (const key of ['v', 'd', 'x', 'yaw', 'charge']) assertClose(predicted[key], server[key])
     }
   }
 })
@@ -309,7 +326,10 @@ test('Same-label racers remain distinct across reconnects, multi-heat races and 
     room.step(1000 + heat)
     assert.equal(room.phase, 'results')
     assert.deepEqual(room.standings.slice(0, 2).map(p => p.protein), models)
-    if (!heat) host.act('again')
+    if (!heat) {
+      host.act('again')
+      back.act('again')
+    }
   }
   back.act('leave')
   assert.equal(connect(room).packets('protein').length, 0)

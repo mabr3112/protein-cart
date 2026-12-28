@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { chromium } from 'playwright-core'
+import { joinLobby, launchChrome } from './browser-helpers.js'
 import { courses } from '../public/assets/molecules.js'
 
 const prefix = '/a-project/'
@@ -25,10 +25,7 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 let browser
 try {
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome()
   const page = await browser.newPage({ viewport: { width: 1100, height: 680 }, deviceScaleFactor: 0.65 })
   page.on('pageerror', e => failures.push(e.message))
   page.on('websocket', ws => failures.push(ws.url()))
@@ -39,8 +36,7 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   await page.context().setOffline(true)
   await page.reload()
-  await page.click('#join')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   assert.ok(await page.isHidden('#invite') && await page.isHidden('#chatPanel'))
   assert.ok(await page.isHidden('#widthTuning'))
   await page.click('#gear')
@@ -48,6 +44,15 @@ try {
   assert.ok(await page.isVisible('#bindings'))
   await page.click('#resume')
   assert.equal(await page.inputValue('#raceSpeed'), '1')
+  assert.equal(await page.inputValue('#bots'), '11')
+  await page.click('#ringBell')
+  await page.waitForSelector('#toast:visible:text("You rang the lobby bell")')
+  await page.click('#myTracks')
+  await page.waitForSelector('#randomLibrary:enabled')
+  await page.click('#randomLibrary')
+  await page.waitForSelector('#useCourse:enabled')
+  assert.notEqual(await page.inputValue('#customName'), courses[0].name)
+  await page.click('#close')
   // The full roster, including previously unseen models, is cached offline.
   await page.click('#prevCar')
   await page.waitForSelector('#chooseProtein.equipped')
@@ -81,14 +86,14 @@ try {
   await page.click('#prevJet')
   await page.click('#prevBuffer')
   assert.equal(await page.textContent('#model'), 'Offline fold')
-  assert.equal(await page.textContent('#jetName'), 'Pulse Trio')
+  assert.equal(await page.textContent('#jetName'), 'Ironclad')
   assert.equal(await page.textContent('#bufferName'), 'Citrate')
   await page.selectOption('#bots', '2')
   await page.click('#start')
   await page.waitForSelector('#race:visible')
-  await page.keyboard.down('w')
+  await page.keyboard.down('Numpad8')
   await page.waitForFunction(() => Number(document.getElementById('speed').textContent) > 0)
-  await page.keyboard.up('w')
+  await page.keyboard.up('Numpad8')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#race.paused')
   assert.ok(await page.isHidden('#drivingTuning') && await page.isHidden('#widthTuning'))
@@ -102,8 +107,22 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForFunction(t => document.getElementById('time').textContent !== t, frozen)
   assert.ok(await page.locator('#tags .tag').count() >= 2)
+  // Reload without a connection, then request a deck that the sprint never used.
+  await page.reload()
+  await joinLobby(page)
+  await page.click('#grandPrix')
+  await page.click('[data-set="disulfide"]')
+  await page.click('[data-cup="disulfide-lantern"]')
+  await page.click('#chooseCup')
+  await page.waitForSelector('#laps:visible')
+  assert.equal(await page.inputValue('#laps'), '3')
+  await page.click('#start')
+  await page.waitForSelector('#flyFold:visible:text("Full structure")')
+  await page.waitForSelector('#flyFold:visible:text("3 laps")')
+  await page.waitForFunction(() => document.getElementById('lap').textContent === 'Lap 1 / 3' &&
+    performance.getEntriesByName(new URL('./assets/bridges/moonlit-valley.webp', location.href).href).length)
   assert.deepEqual(failures, [])
-  console.log('Solo page passed at a nested URL, including offline reload, custom track and racer, bots and driving.')
+  console.log('Solo page passed at a nested URL, including offline reload, custom track and racer, bots, driving and a disulfide cup.')
 } finally {
   if (failures.length) console.error(failures)
   await browser?.close()

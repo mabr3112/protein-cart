@@ -1,5 +1,69 @@
 import * as T from 'three'
-import { ORBIT_HEIGHT } from './track.js'
+import { clamp, ORBIT_HEIGHT } from './track.js'
+
+// Blur the finished view, including the mirror, before the browser adds
+// the HUD. Both passes stay on the GPU even with software compositing.
+export class SulfurBlur {
+  constructor() {
+    this.half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+    this.camera = new T.Camera()
+    this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: { source: { value: null }, radius: { value: new T.Vector2() } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0., 1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D source;
+        uniform vec2 radius;
+        varying vec2 vUv;
+        void main() {
+          vec3 sum = vec3(0.);
+          float weight = 0.;
+          for (int i = -6; i <= 6; i++) {
+            float x = float(i) * .5;
+            float w = exp(-.5 * x * x);
+            sum += w * texture2D(source, vUv + radius * x).rgb;
+            weight += w;
+          }
+          gl_FragColor = vec4(sum / weight, 1.);
+        }`,
+    }))
+    this.quad.frustumCulled = false
+  }
+
+  draw(renderer) {
+    const { width, height } = renderer.domElement
+    if (!this.frame || this.frame.image.width !== width || this.frame.image.height !== height) {
+      this.frame?.dispose()
+      this.frame = new T.FramebufferTexture(width, height)
+      this.frame.minFilter = this.frame.magFilter = T.LinearFilter
+      this.half.setSize(Math.ceil(width / 2), Math.ceil(height / 2))
+    }
+    // Keep the original radius in CSS pixels as render resolution changes.
+    const sigma = clamp(innerHeight * 0.00285, 1.875, 3.9)
+    const { source, radius } = this.quad.material.uniforms
+    renderer.copyFramebufferToTexture(this.frame)
+    source.value = this.frame
+    radius.value.set(sigma / innerWidth, 0)
+    renderer.setRenderTarget(this.half)
+    renderer.render(this.quad, this.camera)
+    source.value = this.half.texture
+    radius.value.set(0, sigma / innerHeight)
+    renderer.setRenderTarget(null)
+    renderer.render(this.quad, this.camera)
+  }
+
+  dispose() {
+    this.frame?.dispose()
+    this.half.dispose()
+    this.quad.material.dispose()
+    this.quad.geometry.dispose()
+  }
+}
 
 // A pair of parametrized surfaces share a draw call per hazard type.
 function surface(count, sides, rings, shader) {
@@ -28,8 +92,9 @@ function surface(count, sides, rings, shader) {
 }
 
 // A hot twisting core lights two ribbons and rising droplets in the outer skin.
-export function sulfurColumn(count) {
+export function sulfurColumn(count, through = false) {
   return surface(count, 28, 42, {
+    defines: { THROUGH: Number(through) },
     uniforms: { time: { value: 0 } },
     vertexShader: `
       uniform float time;
@@ -39,6 +104,9 @@ export function sulfurColumn(count) {
         uvw = position;
         float a = position.x * 6.2831853;
         float h = position.y;
+        #if THROUGH
+          h = min(h, 1. - h);
+        #endif
         phase = time * 2.4 + mod(instanceMatrix[3].x, 6.28);
         float twist = h * 8.8 - phase;
         float pulse = sin(h * 23. - phase * 3.);
@@ -47,13 +115,16 @@ export function sulfurColumn(count) {
         width *= 1. - .32*h - .52*smoothstep(.72, 1., h);
         vec2 center = (.12 + .04*pulse) * vec2(sin(twist), cos(twist)) * (1.-foot);
         vec2 p = center + mix(width, .99, foot) * vec2(cos(a), sin(a));
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p.x,h,p.y,1.);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p.x,position.y,p.y,1.);
       }`,
     fragmentShader: `
       varying vec3 uvw;
       varying float phase;
       void main(){
         float h = uvw.y;
+        #if THROUGH
+          h = min(h, 1. - h);
+        #endif
         float a = uvw.x * 6.2831853;
         float heat = .5 + .5*sin(a * 3. - h * 18. + phase * 2.);
         float foot = 1.-smoothstep(.01,.13,h);

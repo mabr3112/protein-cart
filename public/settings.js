@@ -5,14 +5,14 @@ import { raceScore } from './scores/index.js'
 
 const $ = id => document.getElementById(id)
 const actions = {
-  gas: ['Accelerate', KEY.GAS, 'KeyW', 'ArrowUp'],
-  brake: ['Brake', KEY.BRAKE, 'KeyS', 'ArrowDown'],
-  left: ['Steer left', KEY.LEFT, 'KeyA', 'ArrowLeft'],
-  right: ['Steer right', KEY.RIGHT, 'KeyD', 'ArrowRight'],
+  gas: ['Accelerate', KEY.GAS, 'ArrowUp', 'KeyW'],
+  brake: ['Brake', KEY.BRAKE, 'ArrowDown', 'KeyS'],
+  left: ['Steer left', KEY.LEFT, 'ArrowLeft', 'KeyA'],
+  right: ['Steer right', KEY.RIGHT, 'ArrowRight', 'KeyD'],
   jump: ['Jump', KEY.JUMP, 'Space', ''],
   drift: ['Drift', KEY.DRIFT, 'AltLeft', 'AltRight'],
   boost: ['Boost', KEY.BOOST, 'ShiftLeft', 'ShiftRight'],
-  fire: ['Fire / charge O₂', KEY.FIRE, 'Digit1', 'Numpad1'],
+  fire: ['Fire O₂ / double-tap mega', KEY.FIRE, 'Digit1', 'Numpad1'],
   mute: ['Toggle sound', 'mute', 'KeyM', ''],
   fullscreen: ['Fullscreen', 'fullscreen', 'KeyF', ''],
   drop: ['Use item / drop lipid', KEY.DROP, 'Digit2', 'Numpad2'],
@@ -64,9 +64,42 @@ function loadKeys(value) {
 
 const prompt = 'Select a key to change it. Esc always opens the menu.'
 
+function addSlider(container, id, name, label = name) {
+  const row = document.createElement('label')
+  const slider = document.createElement('input')
+  const percent = document.createElement('output')
+  slider.type = 'range'
+  slider.id = id
+  slider.setAttribute('aria-label', label)
+  slider.oninput = () => { percent.value = slider.value + '%' }
+  row.append(name, percent, slider)
+  $(container).append(row)
+  return slider
+}
+
 export class Settings {
   constructor(storage, sound, send) {
     this.storage = storage
+    this.setupTuning(send)
+    this.setupKeys()
+    this.setupAudio(sound)
+
+    const bell = $('muteBell')
+    bell.checked = storage.read('muteBell') === 'on'
+    bell.onchange = () => storage.write('muteBell', bell.checked ? 'on' : 'off')
+    const helper = $('startHelper')
+    helper.checked = storage.read('startHelper') !== 'off'
+    helper.onchange = () => storage.write('startHelper', helper.checked ? 'on' : 'off')
+    const reel = $('reelSize')
+    reel.value = storage.read('reelSize') === '200' ? '200' : '150'
+    $('race').dataset.reelSize = reel.value
+    reel.onchange = () => {
+      $('race').dataset.reelSize = reel.value
+      storage.write('reelSize', reel.value)
+    }
+  }
+
+  setupTuning(send) {
     // Rebuild every client's road only when the host releases the slider.
     this.trackSliders = {}
     for (const [key, limits] of [['trackWidth', TRACK_WIDTH], ['trackBend', TRACK_BEND]]) {
@@ -84,37 +117,21 @@ export class Settings {
     this.sliders = {}
     for (const key of Object.keys(defaultTuning)) {
       const name = key[0].toUpperCase() + key.slice(1)
-      const row = document.createElement('label')
-      const slider = document.createElement('input')
-      const percent = document.createElement('output')
-      slider.type = 'range'
-      slider.id = 'tune' + name
-      slider.setAttribute('aria-label', name)
+      const slider = addSlider('tuningSliders', 'tune' + name, name)
       slider.min = TUNING_LIMITS.min
       slider.max = TUNING_LIMITS.max
-      slider.oninput = () => { percent.value = slider.value + '%' }
       slider.onchange = () => {
         const tuning = {}
         for (const [id, input] of Object.entries(this.sliders)) tuning[id] = input.valueAsNumber
         send('tuning', { tuning })
       }
       this.sliders[key] = slider
-      row.append(name, percent, slider)
-      $('tuningSliders').append(row)
     }
     $('resetTuning').onclick = () => send('tuning', { tuning: defaultTuning })
+  }
 
-    this.keys = loadKeys(storage.read('keys'))
-    const helper = $('startHelper')
-    helper.checked = storage.read('startHelper') !== 'off'
-    helper.onchange = () => storage.write('startHelper', helper.checked ? 'on' : 'off')
-    const reel = $('reelSize')
-    reel.value = storage.read('reelSize') === '200' ? '200' : '150'
-    $('race').dataset.reelSize = reel.value
-    reel.onchange = () => {
-      $('race').dataset.reelSize = reel.value
-      storage.write('reelSize', reel.value)
-    }
+  setupKeys() {
+    this.keys = loadKeys(this.storage.read('keys'))
     this.buttons = {}
     for (const [id, [name]] of Object.entries(actions)) {
       const row = document.createElement('div')
@@ -141,6 +158,10 @@ export class Settings {
     }
     $('dialog').addEventListener('close', () => { if (this.listen) this.refresh() })
     this.refresh()
+  }
+
+  setupAudio(sound) {
+    const { storage } = this
     const savedMix = storage.read('raceMix')
     if (savedMix === 'original' || savedMix === 'overdrive') sound.setRaceMix(savedMix)
     for (const input of $('raceMix').querySelectorAll('input')) {
@@ -153,22 +174,14 @@ export class Settings {
     }
     for (const [id, name] of Object.entries(channels)) {
       sound.setLevel(id, Number(storage.read(id) ?? DEFAULT_VOLUME))
-      const row = document.createElement('label')
-      const slider = document.createElement('input')
-      const percent = document.createElement('output')
-      slider.type = 'range'
-      slider.id = id + 'Volume'
-      slider.setAttribute('aria-label', name + ' volume')
+      const slider = addSlider('mixer', id + 'Volume', name, name + ' volume')
       slider.step = 5
       slider.value = sound.levels[id]
-      percent.textContent = slider.value + '%'
-      slider.oninput = () => {
-        percent.textContent = slider.value + '%'
+      slider.oninput()
+      slider.addEventListener('input', () => {
         sound.setLevel(id, slider.valueAsNumber)
         storage.write(id, slider.value)
-      }
-      row.append(name, percent, slider)
-      $('mixer').append(row)
+      })
     }
   }
 
@@ -196,7 +209,7 @@ export class Settings {
 
   describeMix(mix, theme) {
     const song = theme && raceScore(theme, mix)
-    $('mixInfo').textContent = song ? song.title + ' · ' + song.bpm + ' BPM' : 'Overdrive plays a darker, faster mix.'
+    $('mixInfo').textContent = song ? song.title + ' · ' + song.bpm + ' BPM' : 'Each theme has its own Overdrive and Original tracks.'
   }
 
   refresh(message = prompt) {
@@ -209,6 +222,10 @@ export class Settings {
         button.textContent = code ? label(code) : '–'
         if (code) this.mapping[code] = actions[id][1]
       }
+    }
+    // The physical number pad can also drive. Explicit bindings take priority.
+    for (const [id, num] of Object.entries({ gas: 8, brake: 5, left: 4, right: 6 })) {
+      if (this.keys[id][0] === actions[id][2]) this.mapping['Numpad' + num] ??= actions[id][1]
     }
     for (const kbd of document.querySelectorAll('kbd[data-bind]')) {
       const code = this.keys[kbd.dataset.bind][Number(kbd.hasAttribute('data-alt'))]

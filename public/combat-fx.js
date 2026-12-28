@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { glow } from './art.js'
+import { Batch, glow, rot, unlit } from './art.js'
 import { clamp, makeFrame } from './track.js'
-import { jumpHeight } from './race.js'
+import { jumpHeight, SLAM_RADIUS } from './race.js'
 import { MEGA_SCALE, TELE_DIVE, TELE_HOVER } from './items.js'
 
 // Draw the rim most brightly so the ship and the track stay visible
@@ -51,6 +51,46 @@ export function shieldBubble() {
   return bubble
 }
 
+// Armored side pods and a low plow. Leave the protein and both exhausts
+// visible from the chase camera. All karts share one set of plates.
+function plates() {
+  const b = new Batch()
+  for (const side of [-1, 1]) {
+    const at = (x, y, z) => new T.Vector3(side * x, y, z)
+    const nose = at(0, -0.26, -2.6), tip = at(2.17, -0.26, -1.32)
+    b.quad(nose, tip, at(2.22, -0.74, -1.36), at(0, -0.74, -2.75), '#9e2931')
+    b.rod('#ffdb69', nose, tip, 0.1, 0.1, 5)
+    b.box('#441d39', side * 2.06, -0.35, 0, 0.55, 0.66, 3.04)
+    for (let i = 0; i < 3; i++) {
+      const z = i * 0.99 - 1.48
+      const a = at(1.7, 0.01, z), c = at(2.32, 0.17, z + 0.11)
+      const e = at(2.69, 0.55, z + 1.12), f = at(1.87, 0.3, z + 0.92)
+      const g = at(2.53, -0.56, z + 0.96), h = at(1.93, -0.7, z + 0.86)
+      b.quad(a, c, e, f, '#ff762b')
+      b.quad(c, e, g, at(2.28, -0.42, z), '#c23728')
+      b.quad(e, f, h, g, '#771d39')
+      b.rod('#ffc94b', c, e, 0.07, 0.1, 5)
+      b.rod('#ffedac', f, e, 0.075, 0.075, 5)
+    }
+    // A pair of lit bars on the trailing face of the armor.
+    for (const y of [0.07, -0.24]) {
+      b.box('#ffb32a', side * 2.26, y, 1.62, 0.59, 0.13, 0.12, rot(0, -side * 0.18, side * 0.31))
+    }
+  }
+  return b.build()
+}
+const plateGeometry = plates()
+export function armorPlates() {
+  const armor = new T.Mesh(plateGeometry, unlit)
+  armor.visible = false
+  return armor
+}
+
+const wallColors = {
+  proline: [0x63384b, 0xb66b53, 0xff793d, 0xffbd3d],
+  c14: [0x30203e, 0xb65308, 0xffae13, 0xffef87],
+  slam: [0x491444, 0xa51954, 0xff397c, 0xffccd9],
+}
 const hot = [0xff3911, 0xff820e, 0xffda4c, 0xfffee1]
 const blue = [0x1956ff, 0x009dff, 0x57eaff, 0xe6ffff]
 const frame = makeFrame()
@@ -61,8 +101,9 @@ const color = new T.Color()
 function pool(group, geometry, material, capacity) {
   const mesh = new T.InstancedMesh(geometry, material, capacity)
   mesh.count = 0
-  // Three creates instanceColor on the first setColorAt. An empty pool
-  // must stay out of the render pass until its first update.
+  // Give the shader its color attribute even before the first shot.
+  mesh.setColorAt(0, color)
+  mesh.instanceColor.setUsage(T.DynamicDrawUsage)
   mesh.visible = false
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -70,7 +111,7 @@ function pool(group, geometry, material, capacity) {
   return mesh
 }
 
-// Batch all shots and blasts into four draw calls. Each local effect
+// Batch effects by geometry. Each local effect
 // keeps its own orientation on a wall, an inside tube or a level road.
 function part(mesh, hue, x, y, z, w, h = w, l = w, rx = 0, ry = 0, rz = 0) {
   if (mesh.count === mesh.instanceMatrix.count) return
@@ -110,16 +151,19 @@ export class CombatFX {
     const aura = new T.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false,
       blending: T.AdditiveBlending, side: T.DoubleSide })
     this.flame = pool(this.group, new T.IcosahedronGeometry(1, 1), plasma, 1600)
+    this.shards = pool(this.group, new T.OctahedronGeometry(), plasma, 768)
     this.tips = pool(this.group, new T.ConeGeometry(1, 2, 7).rotateX(Math.PI / 2), plasma, 320)
     this.light = pool(this.group, new T.PlaneGeometry(1, 1), aura, 120)
     this.ring = pool(this.group, new T.TorusGeometry(1, 0.026, 5, 40), new T.MeshBasicMaterial(), 96)
   }
 
   emit(events, now) {
-    for (const [kind, , , d, x] of events) {
+    for (const [kind, , source, d, x, speed] of events) {
       if (kind === 'blast' || kind === 'teleBlast' || kind === 'miss') {
         this.bursts.push({ d, x, at: now, tones: kind === 'blast' ? hot : blue })
       }
+      if (kind === 'slam') this.bursts.push({ d, x, at: now, slam: true })
+      if (kind === 'wallBreak') this.bursts.push({ d, x, at: now, wall: source, speed })
     }
   }
 
@@ -208,8 +252,64 @@ export class CombatFX {
     }
   }
 
+  slam({ d, x }, age) {
+    if (age >= 1) return
+    this.anchor(d, x, 0.38)
+    const radius = SLAM_RADIUS * (1 - (1 - age) ** 3)
+    part(this.light, 0x66fff6, 0, 0, 0, 14 * (1 - age))
+    part(this.ring, 0x99fff6, 0, 0, 0, radius, radius, 6 * (1 - age), Math.PI / 2)
+    for (let i = 0; i < 36; i++) {
+      const angle = Math.PI * i / 35
+      const w = (1 - age) * 0.22, r = radius * (1 - (i % 5) * 0.1)
+      const y = age * (1 - age) * (5 + i % 9)
+      part(this.flame, i % 2 ? 0xff438a : 0x40faff, r * Math.cos(angle), y, r * Math.sin(angle), w, 3 * w, w, angle, i)
+    }
+  }
+
+  breakWall({ d, x, wall, speed }, age) {
+    const tones = wallColors[wall]
+    const height = this.track.level.proline
+    const seconds = age * 0.85
+    const fade = 1 - age * age
+    this.anchor(d, x, height * 0.5)
+    if (age < 0.32) {
+      const r = 0.4 + age * 16
+      part(this.light, tones[2], 0, 0, 0, 8 * (1 - age / 0.32))
+      part(this.ring, tones[3], 0, 0, 0, r, r, r)
+    }
+    // The outer panels crumble in place. The center splinters carry
+    // the kart's momentum down the road, then tumble out of its wake.
+    if (wall !== 'proline') {
+      const span = this.track.sample(d, 'span'), center = this.track.sample(d, 'offset')
+      for (let i = 0; i < 18; i++) {
+        this.anchor(d, center + span * ((i + 0.5) / 9 - 1), 0)
+        const w = Math.min(1.6, span / 9) * fade
+        const y = height * 0.45 + seconds * (3 + i % 5 - 16 * seconds)
+        part(this.shards, tones[i % 3], 0, y, -seconds * (i % 7), w, height * 0.48 * fade, 0.48 * fade, age * 9, i, age * i)
+      }
+    }
+    this.anchor(d + speed * seconds * (1 - 0.25 * age), x, 0)
+    for (let i = 0; i < 40; i++) {
+      const side = i % 2 ? 1 : -1
+      const f = (i * 0.618) % 1
+      const dx = side * (0.25 + 1.65 * f + seconds * (3.4 + i % 7))
+      const y = height * ((i * 0.39) % 1) + seconds * (3 + i % 10 - 18 * seconds)
+      const z = seconds * (i % 13 - 6)
+      const w = (0.12 + 0.57 * f) * fade
+      part(this.shards, tones[Math.floor(f * 4)], dx, y, z, w, w * 0.65, w * 0.32, i + age * 9, age * i, side * age * 13)
+    }
+  }
+
   ship(p, t) {
     this.anchor(p.d, p.x, 1.2 + jumpHeight(p))
+    if (p.slamHeight || p.slamBoost) {
+      const strength = p.slamHeight ? 1 : Math.min(1, p.slamBoost * 5)
+      part(this.ring, 0x73ffec, 0, -0.5, 0, 1.66, 1.66, 2 * strength, Math.PI / 2)
+      for (let i = 0; i < 6; i++) {
+        const angle = t * 9 + i * Math.PI / 3
+        part(this.light, 0x41ffe9, Math.sin(angle) * 1.66, -0.5, Math.cos(angle) * 1.66, strength)
+      }
+    }
     if (p.stun) {
       for (let n = 0; n < 6; n++) {
         const f = (t * 1.25 + n * 0.71) % 1
@@ -229,24 +329,115 @@ export class CombatFX {
     }
   }
 
-  update(d, t, shots, racers) {
+  update(d, t, shots, racers, warmup = false) {
     const meshes = this.group.children
     for (const mesh of meshes) mesh.count = 0
     for (const s of shots) {
-      if ((s.kind === 'mega' || s.kind === 'tele') && s.d > d - 160 && s.d < d + 220) this.shot(s, t, racers)
+      const gap = this.track.gap(d, s.d)
+      if ((s.kind === 'mega' || s.kind === 'tele') && gap > -160 && gap < 220) this.shot(s, t, racers)
     }
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const burst = this.bursts[i], age = (t - burst.at) / 0.85
       if (age >= 1) this.bursts.splice(i, 1)
-      else if (Math.abs(burst.d - d) < 165) this.explosion(burst, Math.max(0, age))
+      else if (Math.abs(this.track.gap(d, burst.d)) < 165) {
+        if (burst.slam) this.slam(burst, Math.max(0, age * 1.8))
+        else if (burst.wall) this.breakWall(burst, Math.max(0, age))
+        else this.explosion(burst, Math.max(0, age))
+      }
     }
     for (const p of racers) {
-      if ((p.stun || p.auto) && !p.finish && !p.fall && Math.abs(p.d - d) < 165) this.ship(p, t)
+      if ((p.stun || p.auto || p.slamHeight || p.slamBoost) && !p.finish && !p.fall &&
+          Math.abs(this.track.gap(d, p.d)) < 165) this.ship(p, t)
     }
     for (const mesh of meshes) {
-      mesh.visible = !!mesh.count
+      // Zero instances draw no particles, but let Three prepare both
+      // the main and mirror programs during the countdown.
+      mesh.visible = warmup || !!mesh.count
       if (!mesh.count) continue
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
     }
+  }
+}
+
+// Rasterize the three arms once. Both edges sample the same premultiplied texture.
+function spiralTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 512
+  const ctx = canvas.getContext('2d')
+  ctx.translate(256, 256)
+  ctx.scale(512 / 208, 512 / 208)
+  const arm = new Path2D('M4 0C8 8 2 15-6 14C-24 12-29-12-11-25C18-46 54-13 40 22C20 69-49 63-66 10C-83-46-29-97 35-82C61-76 82-58 96-36')
+  for (const [color, width, angle] of [['#8a41ff7a', 6, 0], ['#f0ddff', 0.95, 0], ['#ff98ff', 0.6, 14]]) {
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.rotate(angle * Math.PI / 180)
+    for (let i = 0; i < 3; i++) {
+      ctx.stroke(arm)
+      ctx.rotate(2 * Math.PI / 3)
+    }
+    ctx.restore()
+  }
+  const texture = new T.CanvasTexture(canvas)
+  texture.premultiplyAlpha = true
+  return texture
+}
+
+// Two mirrored strips in one draw. Leave the middle 52% of the screen untouched.
+export class GravityLens extends T.Mesh {
+  constructor() {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute([
+      -1, -1, 0, -0.52, -1, 0, -0.52, 1, 0, -1, 1, 0,
+      0.52, -1, 0, 1, -1, 0, 1, 1, 0, 0.52, 1, 0
+    ], 3))
+    geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+    super(geometry, new T.ShaderMaterial({
+      depthWrite: false, depthTest: false, transparent: true, premultipliedAlpha: true,
+      uniforms: { spiral: { value: spiralTexture() }, lens: { value: new T.Vector3() } },
+      vertexShader: `
+        varying vec2 edge;
+        void main() {
+          edge = vec2(1. - abs(position.x), 1. + position.y) * .5;
+          gl_Position = vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D spiral;
+        uniform vec3 lens;
+        varying vec2 edge;
+        void main() {
+          vec2 p = (edge - vec2(.02, .5)) * vec2(1., lens.x);
+          vec2 uv = mat2(lens.y, lens.z, -lens.z, lens.y) * p + .5;
+          vec4 swirl = texture2D(spiral, uv) * (.86 * (1. - smoothstep(.04, .22, length(p))));
+          float r = length((edge - vec2(.5, .54)) / vec2(.707, .764));
+          float a = .267 * smoothstep(.46, .68, r) + .66 * smoothstep(.68, .96, r);
+          float border = min(edge.x, min(edge.y, 1. - edge.y) * lens.x);
+          float rim = 1. - smoothstep(0., .07 * min(1., lens.x), border);
+          vec4 glow = mix(vec4(.39, .12, .76, 1.) * a, vec4(.79, .52, 1., 1.), .36 * rim);
+          glow *= 1. - smoothstep(.03, .24, edge.x);
+          gl_FragColor = swirl + (1. - swirl.a) * glow;
+        }`
+    }))
+    this.frustumCulled = false
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  }
+
+  prepare(renderer, camera) {
+    renderer.initTexture(this.material.uniforms.spiral.value)
+    renderer.compile(this, camera)
+  }
+
+  update(focus, id, t, aspect) {
+    if (focus.id !== id || focus.finish || !(focus.gravity > 0)) return false
+    const phase = this.reducedMotion.matches ? 0 : t * 2 * Math.PI / 5.4
+    const size = Math.min(0.96 / aspect, 0.56)
+    this.material.uniforms.lens.value.set(1 / aspect, Math.cos(phase) / size, Math.sin(phase) / size)
+    return true
+  }
+
+  dispose() {
+    this.geometry.dispose()
+    this.material.uniforms.spiral.value.dispose()
+    this.material.dispose()
   }
 }

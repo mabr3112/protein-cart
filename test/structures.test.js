@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import { parseStructure, courseFromChain } from '../public/structure.js'
 import { checkedCourse, MAX_RESIDUES } from '../public/course.js'
 import { Track } from '../public/track.js'
+import { customSlot } from '../public/circuits.js'
+import { themes } from '../public/themes.js'
 import { courses } from '../public/assets/molecules.js'
 
 const lyz = courses[0]
+const importedTrack = (course, element) => new Track(customSlot, {
+  ...course, theme: themes.find(theme => theme.element === element).id,
+})
 const atom = (n, xyz, chain = 'A', alt = ' ', occupancy = 1, code = ' ') =>
   'ATOM  ' + String(n + 50).padStart(5) + '  CA ' + alt + 'LYS ' + chain + String(n).padStart(4) + code +
   '   ' + xyz.map(x => x.toFixed(3).padStart(8)).join('') + occupancy.toFixed(2).padStart(6) +
@@ -34,7 +39,10 @@ test('PDB import translates residue numbering, insertion codes and alternate pos
   const slice = courseFromChain(pdb, chains[0], 3, 7)
   assert.deepEqual(slice.sheets, [[1, 2]])
   assert.deepEqual(slice.helices, [[3, 5]])
-  assert.equal(new Track(2, slice).pads.length, 3)
+  assert.deepEqual(importedTrack(slice, 'slide').pads.map(p => p.ca), [3, 4, 5])
+  const { raggedHelices: [ragged], pads } = importedTrack(slice, 'ragged')
+  assert.deepEqual([ragged.first, ragged.last], [3, 5])
+  assert.equal(pads.length, 0)
 })
 
 test('Unannotated PDBs use the cartoon estimate, including blank chain IDs', () => {
@@ -42,7 +50,7 @@ test('Unannotated PDBs use the cartoon estimate, including blank chain IDs', () 
   const course = courseFromChain(pdb, chains[0])
   assert.equal(chains[0].inferred, true)
   assert.ok(course.helices.length && course.sheets.length)
-  const track = new Track(2, course)
+  const track = importedTrack(course, 'slide')
   assert.ok(track.pads.length > 10)
   assert.equal(track.residue(track.length), 129)
 })
@@ -84,8 +92,10 @@ _atom_site.label_comp_id
   assert.deepEqual(course.ca, lyz.ca)
   assert.deepEqual(course.helices, [[6, 13]])
   assert.deepEqual(course.sheets, [[1, 4]])
-  const track = new Track(2, course)
-  assert.equal(track.pads.length, 8)
+  assert.deepEqual(importedTrack(course, 'slide').pads.map(p => p.ca), [6, 7, 8, 9, 10, 11, 12, 13])
+  const { raggedHelices: [ragged], pads } = importedTrack(course, 'ragged')
+  assert.deepEqual([ragged.first, ragged.last], [6, 13])
+  assert.equal(pads.length, 0)
 })
 
 test('Malformed and oversized paths are rejected, and only the course fields are retained', () => {
@@ -123,18 +133,19 @@ test('The winning Cα preserves road and pickup traits through both importers, s
   assert.deepEqual(checkedCourse(old), old)
 })
 
-test('PDB and mmCIF produce the same pickup rows using side chains only', () => {
+test('PDB and mmCIF agree on side-chain pickups in both track variants', () => {
   const names = 'PRO GLY VAL LEU ILE GLU GLN ASP ASN SER THR TYR ALA ARG CYS HIS LYS MET PHE TRP UNK'.split(' ')
   const pdb = names.map((name, i) => atom(i + 1, lyz.ca[i]).replace('LYS', name)).join('\n')
   const cif = ['data_test', 'loop_', '_atom_site.label_atom_id', '_atom_site.label_comp_id',
     '_atom_site.label_seq_id', '_atom_site.Cartn_x', '_atom_site.Cartn_y', '_atom_site.Cartn_z',
     ...names.map((name, i) => ['CA', name, i + 1, ...lyz.ca[i]].join(' '))].join('\n')
-  const [a, b] = [pdb, cif].map(text => {
+  const recipes = [pdb, cif].map(text => {
     const { chains } = parseStructure(text)
     const course = courseFromChain('Test', chains[0])
-    assert.equal(course.traits, 'PGVLIEQDNSTY--C------')
-    return new Track(2, course)
+    assert.equal(course.traits, 'PGVLIEQDNSTY-RCHK-FW-')
+    return course
   })
+  const [a, b] = recipes.map(course => importedTrack(course, 'slide'))
   assert.deepEqual(a.items, b.items)
   const sites = kind => a.items.filter(o => o.kind === kind).map(o => o.ca)
   assert.deepEqual(sites('lipid'), [3, 4])
@@ -142,4 +153,10 @@ test('PDB and mmCIF produce the same pickup rows using side chains only', () => 
   assert.deepEqual(sites('oxygen'), [6, 6, 6, 8, 8])
   assert.deepEqual(sites('sugar'), [11])
   assert.deepEqual(sites('sulfur'), [15])
+  const [c, d] = recipes.map(course => importedTrack(course, 'ragged'))
+  assert.deepEqual(c.items, d.items)
+  assert.deepEqual(c.raggedHelices[0].goods.map(item => [item.ca, item.kind]), [
+    [4, 'shield'], [7, 'sugar'], [9, 'sugar'], [10, 'sugar'], [11, 'sugar'], [12, 'sugar'],
+  ])
+  assert.deepEqual(c.items.filter(item => item.kind === 'lipid').map(item => item.ca), [3])
 })

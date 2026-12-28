@@ -22,19 +22,20 @@ if (values.help || !!values.theme === !!values.podium || (values.podium && value
 }
 const theme = values.podium ? { name: 'Podium' } : getTheme(values.theme)
 const song = values.podium ? fanfare : raceScore(theme.id, values.mix)
-const duration = song.bars.length * (song.beats ?? 4) * 60 / song.bpm
+const duration = song.duration ?? song.bars.length * (song.beats ?? 4) * 60 / song.bpm
 const seconds = Number(values.seconds ?? duration)
 if (!(seconds > 0 && seconds <= duration)) throw new Error('Choose a positive duration up to ' + duration + ' seconds')
 const output = resolve(values.output)
 if (!values.overwrite && existsSync(output)) throw new Error('Output exists. Pass --overwrite to replace ' + output)
 
-async function bounce({ id, duration, count, rate, mix }) {
+async function bounce({ id, title, duration, count, rate, mix }) {
   const { Music } = await import('/music.js')
   // Render the previous two seconds as well so delayed notes cross the loop.
   const offset = Math.round((id ? 2.025 : 0.025) * rate)
   const ctx = new OfflineAudioContext(2, count + offset, rate)
   const music = new Music(ctx, ctx.destination)
-  music.start(id ? 'race' : 'podium', id ? duration - 2 : 0, id, mix)
+  await music.start(id ? 'race' : 'podium', id ? duration - 2 : 0, id, mix)
+  if (music.song.title !== title) throw new Error('Failed to load ' + title)
   // Keep the live graph small, even for long, dense arrangements.
   const pauses = []
   for (let t = 2; t < ctx.length / rate; t += 2) pauses.push(ctx.suspend(t))
@@ -90,7 +91,7 @@ try {
   await page.exposeFunction('sendChunk', b64 => { chunks.push(Buffer.from(b64, 'base64')) })
   await page.route('**/main.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto(game.urls[0])
-  const mix = await page.evaluate(bounce, { id: theme.id, duration, count, rate, mix: values.mix })
+  const mix = await page.evaluate(bounce, { id: theme.id, title: song.title, duration, count, rate, mix: values.mix })
   await mkdir(dirname(output), { recursive: true })
   await writeFile(output, Buffer.concat(chunks), { flag: values.overwrite ? 'w' : 'wx' })
   console.log(theme.name, song.title, seconds.toFixed(2) + 's', mix)

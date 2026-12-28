@@ -105,6 +105,14 @@
       <use href="#jetPod" transform="translate(11 36) scale(.71 .59)"/>
       <use href="#jetPod" transform="translate(0 11) scale(1 .71)"/>
     </symbol>
+    <symbol id="jet-5" viewBox="0 0 100 76" stroke="none">
+      <path d="M37 18H83L97 30V46L83 58H37Z" fill="#899cc1"/>
+      <path d="M33 8H78V21H33ZM33 55H78V68H33Z" fill="#982337"/>
+      <path d="M43 12H76V16H43ZM43 60H76V64H43ZM78 17H84V59H78Z" fill="#ffb352"/>
+      <path d="M22 15H45L58 28V48L45 61H22L9 48V28Z" fill="#18203a" stroke="currentColor" stroke-width="5"/>
+      <path d="M27 24H40L48 32V44L40 52H27L19 44V32Z" fill="#ffb352"/>
+      <path d="M32 29H38L43 34V42L38 47H32L0 38Z" fill="#fffbe0"/>
+    </symbol>
     <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v6h18v-6"/></symbol>
     <symbol id="ic-rotate" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></symbol>
     <symbol id="ic-view" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -115,7 +123,7 @@
     <symbol id="ic-file" viewBox="0 0 24 24"><path d="M2 18V5h8l2 3h8v3M2 19l3-7h17l-3 7z"/></symbol>
     <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"/></symbol>
     <symbol id="ic-bin" viewBox="0 0 24 24"><path d="M4 6h16M9 3h6M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
-    <symbol id="ic-chat" viewBox="0 0 24 24"><path d="M3 4h18v13H10l-6 4v-4H3zM7 9h10M7 12.5h6"/></symbol>
+    <symbol id="ic-bell" viewBox="0 0 24 24"><path d="M5 11a7 7 0 0 1 14 0c0 3 1 4 2 6H3c1-2 2-3 2-6ZM10 20q2 3 4 0M12 2v2M2 8q0-3 3-5m17 5q0-3-3-5"/></symbol>
     <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
     <symbol id="ic-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2h7l-6 8h6L7 22l3-9H5Z"/></symbol>
     <symbol id="ic-box" viewBox="0 0 32 32">
@@ -164,6 +172,25 @@
       <g transform="rotate(42 16 16)" stroke="#ffc2ef" stroke-width="2">
         <path d="M11 9h10v13l-5 4-5-4Z" fill="#dc3fa3"/><path d="M9 9h14m-7 0V4m-4 0h8m-4 22v5" stroke="white"/>
         <path d="M12 13h4m-4 4h6m-6 4h4"/>
+      </g>
+    </symbol>
+    <symbol id="ic-glycine" viewBox="0 0 32 32" stroke-linejoin="round">
+      <path d="m3 28 8-24h10l8 24Z" fill="#114e65" stroke="#61fff4" stroke-width="2.6"/>
+      <path d="m7 24 6-5 5 1 4-5-7-5 3-4" stroke="#fbffff" stroke-width="2"/>
+      <g fill="#eaffeb" stroke="#12859a"><circle cx="7" cy="24" r="3"/><circle cx="18" cy="20" r="3"/><circle cx="15" cy="10" r="3"/></g>
+    </symbol>
+    <symbol id="ic-testosterone" viewBox="0 0 32 32" stroke-linejoin="round">
+      <path d="M2 5 16 2l14 3-2 14-12 11L4 19Z" fill="#eb5222" stroke="#ffe597" stroke-width="2"/>
+      <path d="m16 3 13 3-2 12-11 11Z" fill="#982037" stroke="none"/>
+      <path d="M6 8 16 6l10 2-1 6-9 10-9-10Z" fill="#491c35" stroke="#ff9e38" stroke-width="1.5"/>
+      <path d="M9 10h14v4h-5v5l-2 2-2-2v-5H9Z" fill="#fff5c3" stroke="none"/>
+      <path d="m6 17 10 9 10-9" fill="none" stroke="#ffc44b" stroke-width="2"/>
+    </symbol>
+    <symbol id="ic-c14" viewBox="0 0 32 32" stroke="none">
+      <circle cx="16" cy="16" r="14.6" fill="#ffce36" stroke="#fff1a7" stroke-width="1.6"/>
+      <g fill="#221d31">
+        <circle cx="16" cy="16" r="2.8"/>
+        <path d="M4 16a12 12 0 0 1 6-10.4l3.8 6.6a4.4 4.4 0 0 0-2.2 3.8Zm24 0a12 12 0 0 0-6-10.4l-3.8 6.6a4.4 4.4 0 0 1 2.2 3.8ZM10 26.4a12 12 0 0 0 12 0l-3.8-6.6a4.4 4.4 0 0 1-4.4 0Z"/>
       </g>
     </symbol>
     <symbol id="ic-gravity" viewBox="0 0 32 32" stroke-width="1.7" stroke-linejoin="round">
@@ -272,6 +299,8 @@
           <div class="ratings">
             <div title="Top speed at the mean residue spacing on this track, before boosts or catch-up"><b>Speed</b><span id="kcatStat"></span><span id="speedStat"></span></div><div class="meter"><i id="speedBar"></i></div>
             <div><b>Accel</b><span id="accelStat"></span></div><div class="meter"><i id="accelBar"></i></div>
+            <div id="massRating"><b>Racer mass</b><span id="massStat"></span></div>
+            <div id="massGauge" class="meter" role="meter" aria-label="Racer mass" aria-valuemin="0"><i id="massBar"></i></div>
           </div>
           <div class="engine">
             <small id="jetName"></small>
@@ -300,7 +329,7 @@
       </div>
       <div id="roomPanel" class="panel">
         <div class="players-title">
-          <h3>Racers <span id="seatCount"></span></h3>
+          <h3>Racers <span id="seatCount" title="Human players in the lobby"></span></h3>
           <button id="myTracks" title="Save or open a track"><svg><use href="#ic-save"/></svg>My tracks</button>
           <button id="invite"><svg><use href="#ic-wifi"/></svg>Invite</button>
         </div>
@@ -319,6 +348,7 @@
             <form id="chatForm">
               <input id="chatText" aria-label="Lobby message" placeholder="Message the lobby…" maxlength="240" autocomplete="off">
               <button type="submit" id="sendChat">Send<svg><use href="#ic-right"/></svg></button>
+              <button type="button" id="ringBell" title="Ring the lobby bell" aria-label="Ring the lobby bell"><svg><use href="#ic-bell"/></svg></button>
               <button type="button" id="showChat" aria-expanded="false" aria-controls="chatPanel" title="Expand chat" aria-label="Expand chat"><svg><use href="#ic-expand"/></svg></button>
             </form>
           </div>
@@ -336,16 +366,17 @@
             <button id="grandPrix" aria-pressed="false" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#ic-cup"/></svg>Grand Prix</button>
             <button id="randomCup" aria-pressed="false" aria-haspopup="dialog" title="Draw four proteins and themes"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random Cup</button>
           </div>
-          <div class="field"><div class="courseHead">
+          <div class="field courseHead">
             <button id="inspect" title="View course model"><span id="courseLabel">Course</span><svg><use href="#ic-expand"/></svg></button>
-            <button id="loadPdb" title="Load a PDB or mmCIF course">+ PDB</button>
-          </div>
             <select id="course" aria-label="Course"></select>
+            <button id="loadPdb" title="Import a PDB ID or file" aria-label="Import a PDB ID or file">PDB</button>
+            <button id="randomRace" title="Draw one random protein from RCSB" aria-label="Random race"><svg aria-hidden="true"><use href="#mark-random"/></svg></button>
           </div>
           <div id="series">
             <div class="series-head">
               <button id="editTheme" title="Choose a theme"><i></i><span id="themeName"></span><svg><use href="#ic-right"/></svg></button>
               <span id="raceCount"></span>
+              <select id="laps" aria-label="Circuit laps" title="Laps for every disulfide circuit in this series" hidden></select>
               <button id="orderToggle" aria-expanded="false" aria-controls="trackOrder"></button>
               <button id="removeFirst" aria-label="Remove first race" hidden><svg><use href="#ic-bin"/></svg></button>
             </div>
@@ -357,35 +388,30 @@
             <select id="bots" aria-label="CPU racers"></select>
             <label for="difficulty">CPU level</label><select id="difficulty"></select>
             <label for="trackDifficulty">Track level</label>
-            <select id="trackDifficulty" title="Loop bends are 80% on Easy, 90% on Medium and 100% on Hard. Medium and Hard have 5% narrower roads and marked helix exits. Prolines get taller at each level."></select>
+            <select id="trackDifficulty" title="Boomer adds continuous guardrails to Easy. Bends are 80% on both, 90% on Medium and 100% on Hard. Medium and Hard have narrower roads, taller barriers and marked exits."></select>
             <label for="raceSpeed">Race speed</label>
             <select id="raceSpeed" title="Every kart uses the same speed setting. Slow runs at 70%, Medium at 100% and Fast at 130%."></select>
           </div>
         </div>
         <button class="button primary" id="start"><span>Start race</span></button>
       </div>
-      <aside id="briefing" aria-label="Race controls and pickups">
+      <aside id="briefing" aria-label="Race controls">
         <div class="driving">
-          <span><kbd data-bind="gas">W</kbd><kbd data-bind="gas" data-alt>↑</kbd> Accelerate</span>
-          <span><kbd data-bind="brake">S</kbd><kbd data-bind="brake" data-alt>↓</kbd> Brake</span>
-          <span><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd> <kbd data-bind="left" data-alt>←</kbd><kbd data-bind="right" data-alt>→</kbd> Steer</span>
-          <span><kbd data-bind="jump">Space</kbd> Jump</span>
+          <span><kbd data-bind="gas">↑</kbd> Gas</span>
+          <span><kbd data-bind="brake">↓</kbd> Brake</span>
+          <span><kbd data-bind="left">←</kbd><kbd data-bind="right">→</kbd> Steer</span>
+          <span><kbd data-bind="jump">Space</kbd> Jump / Slam</span>
           <span><kbd data-bind="drift">Alt</kbd> Drift</span>
-          <span><kbd>Esc</kbd> Pause / menu</span>
-          <span><kbd data-bind="mute">M</kbd> Sound</span>
-          <span><kbd data-bind="fullscreen">F</kbd> Fullscreen</span>
+          <span><kbd>Esc</kbd> Pause</span>
         </div>
         <div class="items">
-          <span><i class="oxygen"></i>O₂ +1 shot <kbd data-bind="fire">1</kbd> Fire</span>
-          <span><svg><use href="#ic-sugar"/></svg>Sugar +1 boost <kbd data-bind="boost">Shift</kbd> Use</span>
-          <span><svg><use href="#ic-atp"/></svg>ATP surge</span>
-          <span><svg><use href="#ic-box"/></svg><kbd data-bind="drop">2</kbd> Use item / Drop Lipid</span>
-          <span><svg><use href="#ic-arrows"/></svg>Pad turbo</span>
+          <span title="Sugar adds one boost. ATP gives an instant surge."><kbd data-bind="boost">Shift</kbd> Boost</span>
+          <span><kbd data-bind="fire">1</kbd> Fire O₂</span>
+          <span><kbd data-bind="drop">2</kbd> Item / Drop Lipid</span>
         </div>
       </aside>
     </section>
     <section id="race" hidden>
-      <div id="gravityLens" aria-hidden="true"></div>
       <div id="pauseNotice" role="status" hidden>
         <svg aria-hidden="true"><use href="#ic-pause"/></svg>
         Race paused
@@ -403,17 +429,10 @@
       <div id="rearView" role="group" aria-label="Rear-view mirror">
         <div id="pursuit" hidden><i id="rearDot"></i><span id="rearName"></span><span id="gap"></span></div>
       </div>
-      <div id="rank"><span id="place">1</span><span id="field">/ 4</span><small id="heat"></small></div>
+      <div id="rank"><span id="place">1</span><span id="field">/ 4</span><small id="heat"></small><small id="lap" hidden></small></div>
       <div id="itemRack" hidden>
-        <div id="activeItem">
-          <svg><use/></svg>
-          <div><b id="itemName"></b><span id="itemAction"></span></div>
-          <kbd data-bind="drop">2</kbd>
-        </div>
-        <div id="nextItem">
-          <svg><use/></svg><span></span>
-          <div><small>Next</small><b id="nextName"></b></div>
-        </div>
+        <div id="activeItem" role="img"><svg><use/></svg></div>
+        <div id="nextItem" role="img" hidden><svg><use/></svg></div>
       </div>
       <div id="raceSignals">
         <div id="progress">
@@ -422,6 +441,10 @@
             <span id="structure">Start</span><span id="residue"></span>
             <div id="helixExit" hidden><svg><use href="#ic-arrows"/></svg>Exit <span id="exitDistance"></span></div>
           </div>
+        </div>
+        <div id="slamHint" hidden>
+          <span id="slamText">Slam at peak</span><kbd data-bind="jump">Space</kbd>
+          <div id="slamGauge"><i id="slamNeedle"></i></div>
         </div>
         <div id="notice"></div>
       </div>
@@ -433,26 +456,28 @@
         <button id="raceMenu" class="round" title="Race menu (Esc)" aria-label="Race menu"><svg><use href="#ic-pause"/></svg></button>
       </div>
       <canvas id="map" width="360" height="300"></canvas>
+      <div id="timers" aria-label="Timed effects">
+        <span id="glycineTime" hidden><svg><use href="#ic-glycine"/></svg><b></b></span>
+        <span id="testosteroneTime" hidden><svg><use href="#ic-testosterone"/></svg><b></b></span>
+        <span id="iptgTime" hidden><svg><use href="#ic-iptg"/></svg><b></b></span>
+        <span id="autoTime" hidden><svg><use href="#ic-super"/></svg><b></b></span>
+        <span id="atpTime" hidden><svg><use href="#ic-atp"/></svg><b></b></span>
+        <span id="shieldBoostTime" hidden><svg><use href="#ic-shield"/></svg><b></b></span>
+        <span id="sulfurTime" hidden><svg><use href="#ic-sulfur"/></svg><b></b></span>
+        <span id="gravityTime" hidden><svg><use href="#ic-gravity"/></svg><b></b></span>
+      </div>
       <div id="resources" class="ammo">
         <div id="effects">
           <div id="effectStrip">
             <span id="wind" hidden><svg><use href="#ic-arrows"/></svg><b id="windLabel"></b></span>
             <span id="shieldTime" hidden><svg><use href="#ic-shield"/></svg><b></b></span>
-            <span id="iptgTime" hidden><svg><use href="#ic-iptg"/></svg><b></b></span>
-            <span id="autoTime" hidden><svg><use href="#ic-super"/></svg><b></b></span>
-            <span id="sulfurTime" hidden><svg><use href="#ic-sulfur"/></svg><b></b></span>
-            <span id="gravityTime" hidden><svg><use href="#ic-gravity"/></svg><b></b></span>
-          </div>
-          <div id="megaCharge" hidden>
-            <span id="megaFill"></span><svg><use href="#ic-mega"/></svg>
-            <span id="megaText">Hold to charge</span><kbd data-bind="fire">1</kbd>
           </div>
         </div>
         <i class="oxygen"></i><span id="ammoCount"></span><div id="ammo"></div><kbd data-bind="fire">1</kbd>
         <span id="lipidStock" aria-label="Lipids"><svg><use href="#ic-lipid-pickup"/></svg><span id="lipidCount">0</span><kbd data-bind="drop">2</kbd></span>
       </div>
       <div class="charge">
-        <div id="boostLabel">Boost <span id="boostCount">1</span></div>
+        <div id="boostLabel"><span id="boostMode">Boost</span> <span id="boostCount">1</span></div>
         <div id="chargeBar" aria-labelledby="boostLabel"></div>
         <svg><use href="#ic-bolt"/></svg><kbd data-bind="boost">Shift</kbd>
       </div>
@@ -495,21 +520,24 @@
         <div id="medallists"></div>
         <button id="podiumView" aria-pressed="false">View podium</button>
       </div>
-      <div class="panel results-panel">
-        <div id="cupStamp" hidden><svg aria-hidden="true"><use/></svg><span></span></div>
-        <h2 id="finishTitle">Finish!</h2>
-        <p id="resultCourse"></p>
-        <div id="resultProtein" class="proteinCaption" hidden></div>
-        <div id="classification" role="table" aria-labelledby="finishTitle">
-          <div id="resultColumns" role="row"></div>
-          <div id="standings" role="rowgroup"></div>
+      <div class="results-board">
+        <div class="panel results-panel">
+          <div id="cupStamp" hidden><svg aria-hidden="true"><use/></svg><span></span></div>
+          <h2 id="finishTitle">Finish!</h2>
+          <p id="resultCourse"></p>
+          <div id="resultProtein" class="proteinCaption" hidden></div>
+          <div id="classification" role="table" aria-labelledby="finishTitle">
+            <div id="resultColumns" role="row"></div>
+            <div id="standings" role="rowgroup"></div>
+          </div>
+          <p id="tiebreak" hidden>Points tied · Latest race breaks the tie</p>
+          <p id="nextRace"></p>
+          <div class="results-actions">
+            <button id="again" class="button primary" title="Skip when every human driver votes">Skip wait</button>
+            <button id="quitResults" class="link">Leave game</button>
+          </div>
         </div>
-        <p id="tiebreak" hidden>Points tied · Latest race breaks the tie</p>
-        <p id="nextRace"></p>
-        <div class="results-actions">
-          <button id="again" class="button primary">Back to lobby</button>
-          <button id="quitResults" class="link">Leave game</button>
-        </div>
+        <aside id="raceAwards" aria-label="Race awards"></aside>
       </div>
     </section>
     <dialog id="dialog">
@@ -520,34 +548,43 @@
         <p>Choose <b>Race speed</b> in the lobby. Medium is the original pace. Slow and Fast change every kart’s speed by 30% while steering stays the same.</p>
         <p>Use the garage arrows to try all six RADs and 16 protein racers with your current jets and buffer. Open <b>Proteins</b> and choose <b>Use setup</b> to equip the displayed racer, jets and buffer.</p>
         <p>Choose <b>Upload</b> to open a file or fetch a PDB ID. Drag the protein to rotate it between the jets. Pick colors by structure, a solid color or an N-to-C spectrum. Press <b>Use racer</b> to keep your changes.</p>
-        <p>Smaller folds accelerate faster. Larger folds push harder and keep more speed after hits. Helices favor speed. Sheets improve steering and boost regeneration. Change jets to balance your fold.</p>
+        <p>Smaller folds accelerate faster. <b>Racer mass</b> includes your jets. Heavier karts push harder and keep more speed after hits. Vortex Ring adds 0.10 Race-Dalton and Ironclad adds 0.30. Helices favor speed. Sheets improve steering and boost regeneration.</p>
         <div id="keys">
-          <div><kbd data-bind="gas">W</kbd><kbd data-bind="gas" data-alt>↑</kbd>Accelerate</div><div><kbd data-bind="brake">S</kbd><kbd data-bind="brake" data-alt>↓</kbd>Brake</div>
-          <div><kbd data-bind="left">A</kbd><kbd data-bind="right">D</kbd>Steer</div><div><kbd data-bind="jump">Space</kbd>Jump</div>
+          <div><kbd data-bind="gas">↑</kbd><kbd data-bind="gas" data-alt>W</kbd>Accelerate</div><div><kbd data-bind="brake">↓</kbd><kbd data-bind="brake" data-alt>S</kbd>Brake</div>
+          <div><kbd data-bind="left">←</kbd><kbd data-bind="right">→</kbd><kbd data-bind="left" data-alt>A</kbd><kbd data-bind="right" data-alt>D</kbd>Steer</div><div><kbd data-bind="jump">Space</kbd>Jump</div>
         </div>
+        <p>With the default controls, you can also drive on the number pad. Use 8 for gas, 5 for brake and 4 or 6 to steer.</p>
         <p>Hold the accelerator. Tap <kbd data-bind="boost">Shift</kbd> halfway through <b>2</b>. With 1.4–1.6 seconds left you get a stage II burst at GO. Only the first tap counts. It costs no charge. Tap too early or too late and you start slower. Hide the start helper in Settings.</p>
         <p>Hold <kbd data-bind="drift">Alt</kbd> while turning at speed. Steer into the slide to tighten it or countersteer to go wider. Release at 22 m for a gold stage I boost. At 88 m the jets swell and glow pink. Release for a 30% stronger stage II burst.</p>
         <p>Tap <kbd data-bind="jump">Space</kbd> just before landing to jump again on touchdown. The speed readout shows how many residues you pass per second.</p>
-        <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>Windschatten</b> Follow the same racer within 36 m and 3 m to either side for 3 seconds. When the meter turns gold, gain 30% acceleration and 10% top speed. The bonus lasts 1.5 seconds after you pull out.</div></div>
-        <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Jump for rows above prolines. Expect shields and lipids up front, weapons, shields and fuel in the pack, and boosts and fuel at the back. Fuel, shields, heme, IPTG and autopilot activate immediately. Carry two attacks and press <kbd data-bind="drop">2</kbd> to use the oldest. A third replaces it.</div></div>
+        <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>Windschatten</b> Follow the same racer within 36 m and 3 m to either side for 1 second. Wind streaks and a gold meter signal 30% more acceleration and 10% more top speed. The bonus lasts 1.5 seconds after you pull out.</div></div>
+        <div class="tip"><svg><use href="#ic-box"/></svg><div><b>Item boxes</b> Pick one of up to six cases per row. Jump for rows above prolines. Expect shields and lipids up front, weapons, shields and fuel in the pack, and boosts and fuel at the back. Fuel, shields, heme, IPTG and autopilot activate immediately. Carry two items and press <kbd data-bind="drop">2</kbd> to use the oldest. A third replaces it.</div></div>
         <div class="tip"><i class="oxygen"></i><div><b>Oxygen</b> Glutamate gives three lanes and aspartate gives two. Load up to seven shots. Line up behind a rival and tap <kbd data-bind="fire">1</kbd>. Shots can only turn a little. Jump as the warning beeps speed up.</div></div>
         <div class="tip"><svg><use href="#ic-heme"/></svg><div><b>Heme</b> Instantly loads three O₂ rounds, even past seven.</div></div>
-        <div class="tip"><svg><use href="#ic-mega"/></svg><div><b>Mega shot</b> Hold <kbd data-bind="fire">1</kbd> for one second and release to fire a homing shot for five O₂. Keep 12 m clear of the blast. Jump as the siren speeds up. If hit, hold the throttle through the 1.82 s tumble to drive away on landing.</div></div>
-        <div class="tip"><svg><use href="#ic-sulfur"/></svg><div><b>Sulfur burst</b> Avoid the yellow vents. On the outside of a helix, sulfur pours from a quarter of the ring. Even in midair, contact makes you slip and blurs the road for five seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-mega"/></svg><div><b>Mega shot</b> Double-tap <kbd data-bind="fire">1</kbd> or the O₂ button to fire a homing shot for five O₂. Keep 12 m clear of the blast. Jump as the siren speeds up. If hit, hold the throttle through the 1.82 s tumble to drive away on landing.</div></div>
+        <div class="tip"><svg><use href="#ic-sulfur"/></svg><div><b>Sulfur burst</b> Inside a tunnel, dodge both ends of the spinning yellow column. Outside a helix, sulfur pours from a quarter of the ring. Even in midair, contact makes you slip and blurs the road for five seconds.</div></div>
         <div class="tip"><svg><use href="#ic-tele"/></svg><div><b>Telepathic shot</b> The blue shot hunts first place and hovers for 1.5 seconds. Tap <kbd data-bind="boost">Shift</kbd> as it drops. You have 0.1 seconds to start a boost. Jumping and shields won’t save you.</div></div>
-        <div class="tip"><svg><use href="#ic-shield"/></svg><div><b>Shield</b> Blocks up to three O₂, mega or insulin shots for 10 seconds. A sulfur burst shatters the shield and leaves you unharmed. Lipid slicks still make you slide.</div></div>
-        <div class="tip"><svg><use href="#ic-insulin"/></svg><div><b>Insulin</b> Fire a pink dart at a rival to drain their entire boost tank, including any extra charge.</div></div>
+        <div class="tip"><svg><use href="#ic-shield"/></svg><div><b>Shield</b> Blocks three hits from shots, slams or rams for up to 10 seconds. A sulfur burst shatters the shield and leaves you unharmed. Lipid slicks still make you slide.</div></div>
+        <div class="tip"><svg><use href="#ic-insulin"/></svg><div><b>Insulin</b> Steal a rival’s entire boost tank and gain one extra bar, even if they’re running on empty.</div></div>
+        <div class="tip"><svg><use href="#ic-testosterone"/></svg><div><b>Testosterone</b> Press <kbd data-bind="drop">2</kbd> for 10 seconds of armor, 20% more speed and 50% more acceleration. Ram rivals to knock them sideways and score a hit. Smash through walls and slicks. Armor stops shots, slams and sulfur without spending shield charges.</div></div>
+        <div class="tip"><svg><use href="#ic-glycine"/></svg><div><b>Glycine – backbone only</b> Far behind? Press <kbd data-bind="drop">2</kbd> to raise personal cyan guardrails for 20 seconds. Boomer has permanent rails for everyone.</div></div>
         <div class="tip"><svg><use href="#ic-sugar"/></svg><div><b>Sugar</b> Threonine gives one β-D-glucose to restore a boost charge. Tap <kbd data-bind="boost">Shift</kbd> to spend one. Buffers change strength, duration and capacity. Refill time ranges from 40 seconds for pure helix to 25 for pure sheet.</div></div>
         <div class="tip"><svg><use href="#ic-atp"/></svg><div><b>ATP</b> Grab adenosine triphosphate for instant speed.</div></div>
         <div class="tip"><svg><use href="#ic-tank"/></svg><div><b>Full tank</b> Adds 100% of your capacity on top of your current charge. Blue cells show the extra fuel.</div></div>
         <div class="tip"><svg><use href="#ic-iptg"/></svg><div><b>IPTG</b> Boost freely for 20 seconds. Hold Boost for continuous thrust.</div></div>
         <div class="tip"><svg><use href="#ic-super"/></svg><div><b>Super boost</b> Autopilot takes the wheel immediately for 8 seconds. Only racers far behind can draw it or a telepathic shot.</div></div>
-        <div class="tip"><svg><use href="#ic-gravity"/></svg><div><b>Centrifuge</b> Press <kbd data-bind="drop">2</kbd> to increase gravity for every rival by 40% for 8 seconds. Violet edges mean shorter, lower jumps. Jump closer to the barrier.</div></div>
+        <div class="tip"><svg><use href="#ic-c14"/></svg><div><b>C14 · Radioactive carbon</b> Press <kbd data-bind="drop">2</kbd> to turn a residue ahead of the next racer into a proline wall for 30 seconds. Jump over the yellow chevrons. You keep the item if there’s no target or no room for a wall.</div></div>
+        <div class="tip"><svg><use href="#ic-gravity"/></svg><div><b>Centrifuge</b> Press <kbd data-bind="drop">2</kbd> to increase gravity for every rival by 60% for 8 seconds. Violet spirals mean shorter, lower jumps. Jump closer to the barrier.</div></div>
         <div class="tip"><svg><use href="#ic-lipid-pickup"/></svg><div><b>Lipids</b> Boxes give one or three drops. Tap <kbd data-bind="drop">2</kbd> once per slick. When the queue is empty, the same key drops lipids collected at isoleucine. A drop trips the first rival to cross it and expires after 10 seconds.</div></div>
-        <div class="tip"><svg><use href="#ic-lipid"/></svg><div><b>Slicks</b> Lose 10% speed and slide for 1.4 seconds. Jump over a natural slick at valine or leucine for a one-hit shield that lasts 5 seconds.</div></div>
+        <div class="tip"><svg><use href="#ic-lipid"/></svg><div><b>Slicks</b> Lose 10% speed and slide for 1.4 seconds. Jump over a natural slick at valine or leucine for a one-hit shield that lasts 5 seconds. Jump through another shield while protected to gain 10% speed for 2 seconds.</div></div>
         <div class="tip"><svg><use href="#ic-arrows"/></svg><div><b>α-Helices</b> Gold Cα pads give every jet the same boost. Aim for the turquoise lines at the open exit. Once you reach the ribbon, gold rails guard the next three residues or stop at the next helix.</div></div>
-        <p>Floating gold arrows show the turn over a crest. Down means a straight drop. Gold rails catch you on blind bends. Mint diamonds mark glycine pinch points. Jump the striped proline walls. Clear a gold section to earn a boost.</p>
-        <p>Stay on the ribbon. Falling sets you back 32 m. On a phone, use the on-screen controls.</p>
+        <p><b>Ragged helices</b> Two spikes advance one plate per second around each 14-plate turn. Steer around them. Jump through the O₂ on the other plates to avoid losing 20% speed. Collect sugar and shields on the road.</p>
+        <p><b>β-Slides</b> The 40% descent adds 38% speed and halves steering. You can shoot normally. Boosts give 80% of their usual extra speed and acceleration. Avoid broken edges. Jump for an item box over a large gap or a shield or O₂ over a smaller one. You can also take the intact rim.</p>
+        <p>Floating gold arrows show the turn over a crest. Down means a straight drop. Gold rails catch you on blind bends. Sliding along a rail cuts your top speed by 10% until you steer clear. Mint diamonds mark glycine pinch points. Jump the striped proline walls. Clear a gold section to earn a boost.</p>
+        <p><b>β-sheet ramps</b> Drive over the cyan arrows at the first Phe, Tyr or Trp on a sheet. Tap Jump <kbd data-bind="jump">Space</kbd> during the 0.28 s green window near the peak. Slam down to hit rivals within 12 m below and behind you. The first slam on each sheet raises a wall 10 m behind you for 30 seconds.</p>
+        <p><b>Slam boost</b> Land a slam for an extra burst of speed. From the dive until one second after landing, you can shrug off rival slams, smash through walls and cross lipid slicks without slipping.</p>
+        <p><b>Disulfide circuits</b> Green bridges link cysteines. Cross the checkered bridge to start each lap. The gate reads FINISH on your last lap.</p>
+        <p>Stay on the ribbon. Falling sets you back 32 m. On slides you get a longer run-up to retry the jump. On a phone, use the on-screen controls.</p>
         <button id="gotIt" class="button primary">Got it</button>
       </div>
       <div id="share" hidden>
@@ -562,9 +599,9 @@
         <p id="routeInfo"></p>
         <p id="proteinFact" class="proteinCaption" hidden></p>
         <canvas id="route" width="760" height="760" aria-label="Rotating course model"></canvas>
-        <div class="legend"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span><span>Inside</span></div>
+        <div class="legend"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span><span>Inside</span><span id="bridgeKey" hidden>Bridge</span></div>
         <div id="residueMix"></div>
-        <p>Drag to rotate. Race from N to C along the ribbon.</p>
+        <p id="routeTip">Drag to rotate. Race from N to C along the ribbon.</p>
       </div>
       <div id="importRacer" hidden>
         <div id="racerPreview">
@@ -621,7 +658,7 @@
               <div>Top speed <b id="racerSpeed"></b></div>
               <div>Handling <b id="racerHandling"></b></div>
               <div>Acceleration <b id="racerAccel"></b></div>
-              <div title="200 residues have 100% mass">Mass <b id="racerMass"></b></div>
+              <div title="Race-Daltons including the selected jets">Mass <b id="racerMass"></b></div>
             </div>
             <p id="racerSource"></p>
           </div>
@@ -664,10 +701,11 @@
           <div class="drawRules">
             <svg aria-hidden="true"><use href="#mark-random"/></svg>
             <div><b>4 proteins · 4 random themes</b>
-              <span>150–500 residues · α and β each 30–70% of the split, excluding loops</span>
+              <span id="drawCriteria">150–500 residues · α and β each 30–70% of the split, excluding loops</span>
             </div>
           </div>
           <div id="drawTools">
+            <select id="drawFormat" aria-label="Random Cup tracks"><option value="sprint">Sprints</option><option value="circuit">Disulfides</option></select>
             <button id="drawOnline">Draw from RCSB</button>
             <button id="drawLibrary" title="Shuffle matching tracks without internet">From library</button>
           </div>
@@ -675,10 +713,11 @@
         </div>
         <ol id="cupTracks" aria-label="Race order" tabindex="0"></ol>
         <div id="cupDetails">
-          <div id="cupKey"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span></div>
+          <div id="cupKey"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span><span id="cupBridge" hidden>Bridge</span></div>
           <div id="cupRules">Points by place <b id="pointScale"></b> · DNF 0</div>
           <span>Latest race breaks ties</span>
         </div>
+        <div id="cupStatus" role="status" hidden></div>
         <div id="cupActions">
           <button id="singleRace" class="link">Keep first race only</button>
           <button id="chooseCup" class="button primary"></button>
@@ -687,6 +726,7 @@
       <div id="importCourse" hidden>
         <h2 id="editorTitle">Build a course</h2>
         <div class="switch" id="trackSource">
+          <button id="backToCup" hidden>← Back to cup</button>
           <button id="sourceLibrary">Tracks</button>
           <button id="sourcePdb">PDB ID or file</button>
         </div>
@@ -694,8 +734,12 @@
           <form id="pdbLookup">
             <input id="pdbId" placeholder="PDB ID · e.g. 1LYZ" aria-label="PDB ID" maxlength="12" spellcheck="false" autocomplete="off">
             <button type="submit" class="button secondary" id="fetchPdb">Fetch PDB</button>
+            <button type="button" class="drawOne" id="randomProtein" title="Draw a random protein from RCSB"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random</button>
           </form>
-          <p>Look up an ID at RCSB or open a local PDB or mmCIF file.</p>
+          <div id="pdbOptions">
+            <label for="pdbFile">Local PDB or mmCIF</label>
+            <button type="button" class="link" id="randomCircuit" title="Draw a 26–200 residue disulfide circuit from RCSB">Random disulfide circuit</button>
+          </div>
           <input type="file" id="pdbFile" accept=".pdb,.ent,.mmcif,.cif" aria-label="Protein structure">
         </div>
         <div id="trackLibrary" hidden>
@@ -704,6 +748,7 @@
             <option value="file" id="fileChoice" hidden></option>
             <optgroup id="savedList" label="Saved in this browser"></optgroup>
           </select>
+          <button type="button" class="drawOne" id="randomLibrary" title="Draw a random built-in course"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random</button>
           <input hidden type="file" id="trackFile" accept=".json,application/json" aria-label="Protein Cart track file">
         </div>
         <div id="chainFields" hidden>
@@ -711,13 +756,20 @@
             <label>Chain<select id="chain"></select></label>
             <label>First Cα<input id="firstCa" type="number" step="1" min="1"></label>
             <label>Last Cα<input id="lastCa" type="number" step="1" min="1"></label>
+            <label id="directionField" hidden>Direction<select id="direction"><option value="forward">Forward</option><option value="reverse">Reverse</option></select></label>
+          </div>
+          <div id="routeFields" hidden>
+            <label>Race route<select id="routeChoice"></select></label>
+            <label id="gridBridge" hidden>Start bridge<select id="startBridge"></select></label>
+            <button type="button" class="link" id="moreRoutes" hidden>Show more routes</button>
           </div>
           <p id="rangeHelp"></p>
         </div>
         <div id="trackEditor" hidden>
+          <p id="longCircuit" role="status" hidden></p>
           <div id="importPreview">
             <canvas id="customFold" width="420" height="420" aria-label="Selected course"></canvas>
-            <div><small id="previewPdb"></small><b id="courseLength"></b><span id="courseStats"></span><span id="courseSource"></span></div>
+            <div><small id="previewPdb"></small><b id="courseLength"></b><span id="courseStats"></span><span id="courseSource"></span><span id="courseElement"></span></div>
           </div>
           <div class="trackFields">
             <label>Course name<input id="customName" maxlength="24" autocomplete="off"></label>
@@ -757,6 +809,7 @@
               <output id="mixInfo"></output>
             </fieldset>
             <div id="mixer"></div>
+            <label class="startOption" id="bellOption"><input type="checkbox" id="muteBell"> Mute lobby bell</label>
             <button id="toggleSound" class="button secondary">Mute sound</button>
           </div>
           <div id="controlOptions">

@@ -11,10 +11,11 @@ import { getTheme, themes } from '../public/themes.js'
 
 const { values } = parseArgs({ options: {
   theme: { type: 'string' }, output: { type: 'string' }, 'circuit-at': { type: 'string' },
-  overwrite: { type: 'boolean' }, help: { type: 'boolean' },
+  bridge: { type: 'boolean' }, overwrite: { type: 'boolean' }, help: { type: 'boolean' },
 } })
 if (values.help || !values.theme || !/\.jpe?g$/i.test(values.output || '')) {
-  console.log('node tools/preview-theme.js --theme ID --output FILE.jpg [--circuit-at METRES] [--overwrite]')
+  console.log('node tools/preview-theme.js --theme ID --output FILE.jpg [--bridge] [--circuit-at METRES] [--overwrite]')
+  console.log('Use --bridge for the disulfide circuit. Its default view approaches the lap gate.')
   console.log('Use --circuit-at for a single view on the standard circuit. Default: eight matching views on the classics.')
   console.log('Available themes', themes.map(t => t.id).join(', '))
   process.exit(values.help ? 0 : 1)
@@ -34,16 +35,16 @@ const classicViews = [
 ]
 
 function circuitView(position) {
-  const course = courses.findIndex(c => c.theme === theme.id)
-  const d = Number(position)
+  const course = courses.findIndex(c => c.theme === theme.id && !!c.route === !!values.bridge)
   const track = new Track(course)
-  if (!position.trim() || !Number.isFinite(d) || d < 0 || d > track.length) {
+  const d = position === undefined ? track.length - 34 : Number(position)
+  if (position?.trim() === '' || !Number.isFinite(d) || d < 0 || d > track.length) {
     throw Error('Choose a distance from 0 to ' + Math.floor(track.length) + ' m on ' + track.course.name)
   }
   return { course, d }
 }
 
-const single = values['circuit-at'] !== undefined
+const single = values.bridge || values['circuit-at'] !== undefined
 const views = single ? [circuitView(values['circuit-at'])] : classicViews
 
 async function setup({ theme, indices }) {

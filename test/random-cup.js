@@ -1,7 +1,7 @@
 // Exercise the real search worker, LAN room and four heat transitions.
 // By default feed the worker local mmCIF fixtures. --online uses RCSB.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { joinLobby, launchChrome } from './browser-helpers.js'
 import { serve } from '../server.js'
 import { courses } from '../public/circuits.js'
 import { eligible } from '../public/random-cup.js'
@@ -35,18 +35,13 @@ async function player(url, phone) {
     if (new URL(req.url()).hostname.endsWith('.rcsb.org')) external.push(phone ? 'guest' : 'host')
   })
   await page.goto(url)
-  await page.click('#join')
-  await page.waitForSelector('#lobby:visible')
+  await joinLobby(page)
   return page
 }
 
 try {
   if (flags.has('--lan')) assert.ok(urls[1])
-  browser = await chromium.launch({
-    channel: 'chrome', executablePath: process.env.CHROME_PATH,
-    args: flags.has('--gpu') ? ['--use-gl=angle', '--enable-gpu', '--use-angle=vulkan',
-      '--disable-vulkan-surface', '--disable-gpu-compositing'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  })
+  browser = await launchChrome(flags.has('--gpu'))
   const host = await player(urls[0], false)
   const guest = await player(urls[1] || urls[0], true)
   const clients = [host, guest]
@@ -54,6 +49,8 @@ try {
   assert.equal(await host.getAttribute('#singleMode', 'aria-pressed'), 'true')
   await host.click('#loadPdb')
   assert.equal(await host.locator('#themeGrid button').count(), themes.length)
+  const tileSize = () => host.locator('#themeGrid button').first().evaluate(tile => [tile.clientWidth, tile.clientHeight])
+  const size = await tileSize()
   await host.click('#themeGrid [data-theme="shadow-of-m87"]')
   await host.setInputFiles('#pdbFile', { name: 'test.cif', mimeType: 'text/plain', buffer: Buffer.from(cif(fixtures[0])) })
   await host.waitForSelector('#useCourse:enabled')
@@ -89,12 +86,14 @@ try {
   await host.click('#close')
   assert.deepEqual(room.queue, [courses[0]])
   await host.unroute(search)
+  let single = true
   if (!flags.has('--online')) {
     await host.route(search, route => {
       const request = JSON.parse(new URL(route.request().url()).searchParams.get('json'))
       assert.equal(request.return_type, 'polymer_entity')
       const length = request.query.nodes.find(n => n.parameters.attribute === 'entity_poly.rcsb_sample_sequence_length')
-      assert.deepEqual(length.parameters.value, { from: 150, to: 500, include_lower: true, include_upper: true })
+      assert.deepEqual(length.parameters.value, { from: single ? 3 : 150, to: single ? 1024 : 500,
+        include_lower: true, include_upper: true })
       const json = request.request_options.return_counts ? { total_count: fixtures.length }
         : { result_set: fixtures.map(c => ({ identifier: idOf(c) + '_1' })) }
       return route.fulfill({ json, headers })
@@ -104,6 +103,50 @@ try {
       return route.fulfill({ body: cif(course), headers })
     })
   }
+  assert.ok(await guest.isHidden('#randomRace'))
+  await host.click('#randomRace')
+  await host.waitForSelector('#useCourse:enabled', { timeout: 50000 })
+  assert.deepEqual(await tileSize(), size)
+  const first = await host.inputValue('#pdbId')
+  assert.ok(first && first !== idOf(courses[0]))
+  await host.click('#randomProtein')
+  await host.waitForFunction(id => document.getElementById('pdbId').value &&
+    document.getElementById('pdbId').value !== id, first, { timeout: 50000 })
+  assert.deepEqual(await tileSize(), size)
+  await host.fill('#customName', 'One random race')
+  await host.click('#useCourse')
+  await guest.waitForSelector('#course option:checked:text("One random race")', { state: 'attached' })
+  assert.equal(room.queue.length, 1)
+  single = false
+
+  // Keep the draft private until confirmation, even when switching sources.
+  await host.click('#grandPrix')
+  const original = await host.locator('#cupTracks h3').allTextContents()
+  await host.locator('.editProtein').nth(1).click()
+  await host.click('#sourceLibrary')
+  await host.click('#randomLibrary')
+  await host.click('#backToCup')
+  assert.deepEqual(await host.locator('#cupTracks h3').allTextContents(), original)
+  await host.locator('.editProtein').nth(1).click()
+  await host.setInputFiles('#pdbFile', { name: 'short.cif', mimeType: 'text/plain', buffer: Buffer.from(cif(courses[0])) })
+  await host.waitForSelector('#useCourse:enabled')
+  await host.fill('#customName', 'My second race')
+  await host.click('#useCourse')
+  original[1] = 'My second race'
+  assert.deepEqual(await host.locator('#cupTracks h3').allTextContents(), original)
+  assert.equal(room.queue.length, 1)
+  await host.click('#chooseCup')
+  await guest.waitForSelector('#trackOrder span:text("My second race")', { state: 'attached' })
+  assert.deepEqual(room.queue.map(c => c.name), original)
+  for (const page of clients) {
+    await page.click('#grandPrix')
+    assert.deepEqual(await page.locator('#cupTracks h3').allTextContents(), original)
+    assert.equal(await page.locator('.editProtein:visible').count(), page === host ? 4 : 0)
+    await page.click('#close')
+  }
+  await host.click('#singleMode')
+  await host.waitForSelector('#randomRace:visible')
+  console.log('Single draws, redrawing, cancelling a draft and replacing one Grand Prix race passed.')
   await host.click('#randomCup')
   await host.waitForSelector('#chooseCup:enabled, #drawStatus.failed', { timeout: 45000 })
   assert.ok(await host.isEnabled('#chooseCup'), await host.innerText('#drawStatus'))
@@ -175,7 +218,7 @@ try {
       assert.equal(await page.textContent('#cupStamp span'), label)
     }
     if (leg === 3) assert.equal(await host.textContent('#awardTitle'), 'Random Cup champion')
-    await host.click('#again')
+    await Promise.all(clients.map(p => p.click('#again')))
   }
   await host.waitForSelector('#lobby:visible')
   await host.click('#singleMode')

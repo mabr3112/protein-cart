@@ -6,6 +6,12 @@ import { MENU_THEME } from './themes.js'
 const pitch = note => 440 * 2 ** ((note - 69) / 12)
 const tau = 2 * Math.PI
 
+export async function decodeAudio(ctx, path) {
+  const response = await fetch(new URL('./assets/' + path, import.meta.url))
+  if (!response.ok) throw new Error(path + ' returned HTTP ' + response.status)
+  return ctx.decodeAudioData(await response.arrayBuffer())
+}
+
 // Give the race drums a more prominent attack. Numeric kit keys are
 // pitched bass samples, which stay at their written level.
 const raceDrums = {
@@ -109,20 +115,28 @@ export class Music {
   }
 
   start(scene, elapsed = 0, theme = MENU_THEME, mix = DEFAULT_RACE_MIX) {
+    const racing = scene === 'race'
+    const song = racing ? raceScore(theme, mix) : scene === 'podium' ? fanfare : lobby
+    this.origin = this.ctx.currentTime - elapsed + 0.025
+    return this.startCue(song, racing, elapsed)
+  }
+
+  startCue(song, racing, elapsed) {
     const ctx = this.ctx
     const now = ctx.currentTime
     // Each cue has its own output. Fade out even notes already scheduled on
     // the old cue, without touching the engine or the countdown.
     if (this.mix) this.mix.gain.setTargetAtTime(0, now, 0.03)
+    this.recording?.stop(now + 0.15)
+    this.recording = null
     this.mix = ctx.createGain()
     this.mix.connect(this.output)
-    const racing = scene === 'race'
-    this.song = racing ? raceScore(theme, mix) : scene === 'podium' ? fanfare : lobby
-    this.mix.gain.value = this.song.gain ?? 0.71
-    const { bpm, steps, beats = 4, echo = [3, racing ? 0.18 : 0.29] } = this.song
+    this.song = song
+    this.mix.gain.value = song.gain ?? 0.71
+    const { bpm, steps, beats = 4, echo = [3, racing ? 0.18 : 0.29] } = song
     this.tick = 60 * beats / (bpm * steps)
-    this.origin = now - elapsed + 0.025
     this.step = Math.ceil(elapsed / this.tick)
+    if (song.file) return this.playRecording(song, this.mix)
     this.lead = ctx.createGain()
     this.lead.connect(this.mix)
     const delay = ctx.createDelay()
@@ -132,6 +146,26 @@ export class Music {
     const pan = ctx.createStereoPanner()
     pan.pan.value = 0.52
     this.lead.connect(delay).connect(back).connect(pan).connect(this.mix)
+  }
+
+  async playRecording(song, mix) {
+    const ctx = this.ctx
+    try {
+      const buffer = await decodeAudio(ctx, song.file + '.mp3')
+      // The driver may have switched mixes or finished while the file loaded.
+      if (mix !== this.mix) return
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      source.connect(mix)
+      const when = Math.max(this.origin, ctx.currentTime)
+      source.start(when, (when - this.origin) % buffer.duration)
+      this.recording = source
+    } catch (error) {
+      if (mix !== this.mix) return
+      console.warn('Cannot play ' + song.title + ', using ' + song.fallback.title, error)
+      this.startCue(song.fallback, true, ctx.currentTime - this.origin)
+    }
   }
 
   note(t, voice, midi, ticks, level, target = this.mix, cents = 0) {
@@ -283,6 +317,8 @@ export class Music {
     // Skip missed notes instead of playing a backlog after a hidden tab.
     this.step = Math.max(this.step, Math.ceil((now - this.origin) / this.tick))
     while (this.origin + this.step * this.tick < now + 0.24) {
+      // Recorded cues only need the synthesized countdown.
+      if (this.song.file && this.step >= 0) return
       const t = this.origin + this.step * this.tick
       const step = this.step++
       if (step < 0) {

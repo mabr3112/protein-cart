@@ -1,4 +1,4 @@
-import { Music } from './music.js'
+import { decodeAudio, Music } from './music.js'
 import { prepareRocket, rockets } from './rocket.js'
 import { TELE_DIVE, TELE_HOVER } from './items.js'
 import { DEFAULT_RACE_MIX } from './scores/index.js'
@@ -22,12 +22,6 @@ const teleParts = {
   teleBlast: [impact],
 }
 
-async function decode(ctx, path) {
-  const response = await fetch(new URL('./assets/' + path + '.mp3', import.meta.url))
-  if (!response.ok) throw new Error(path + ' returned HTTP ' + response.status)
-  return ctx.decodeAudioData(await response.arrayBuffer())
-}
-
 const fx = {
   oxygen: [680, 1010], sugar: [880, 1318, 1568], atp: [350, 520, 700, 1040],
   lipidPickup: [375, 750], drop: [254, 145], slickHit: [587, 880],
@@ -35,13 +29,16 @@ const fx = {
   fall: [412, 277, 207, 135, 80], return: [370, 740], finish: [524, 660, 784, 1048, 784, 1048],
   select: [690, 810], click: [553], go: [932], count: [466],
   bump: [94, 58], jump: [137, 183, 274], proline: [81, 49], drift: [291, 436, 582],
+  ramp: [185, 370, 740], slam: [139, 72, 43], wall: [93, 53], slamHit: [106, 74, 46],
   box: [575, 862, 1150], shield: [699, 1048, 1398], block: [1250, 840, 1250],
   sulfur: [514, 277, 153, 94], burst: [283, 566, 849],
-  mega: [204, 132, 84], charged: [785, 1570], megaWarn: [760, 1160, 760],
+  mega: [204, 132, 84], megaWarn: [760, 1160, 760],
   tele: [1440, 960, 640], teleLock: [1060, 530], plunge: [1680, 560, 140],
   blast: [114, 68, 46], teleBlast: [158, 94, 47], dodge: [530, 1060, 1590],
   insulin: [1350, 674, 337], drain: [510, 371, 244, 133],
-  noTarget: [172, 132], gravity: [523, 293, 152, 86],
+  noTarget: [172, 132], noSite: [164, 120], gravity: [523, 293, 152, 86],
+  c14: [228, 456, 912], mutation: [932, 466, 932], glycine: [455, 910, 1365],
+  testosterone: [102, 204, 408], armorBlock: [1080, 660], ramHit: [147, 84, 48], lipidBreak: [168, 367],
 }
 export const channels = {
   music: 'Music', boost: 'Rocket boost', engine: 'Engines', pickups: 'Power-ups',
@@ -97,19 +94,18 @@ export class Sound {
     // Decode once in the lobby. The render loop never waits for audio.
     this.rockets = []
     for (const [jet, { file }] of rockets.entries()) {
-      decode(ctx, 'rockets/' + file).then(buffer => { this.rockets[jet] = prepareRocket(buffer) })
+      decodeAudio(ctx, 'rockets/' + file + '.mp3').then(buffer => { this.rockets[jet] = prepareRocket(buffer) })
         .catch(error => console.warn('Cannot load rocket ' + file, error))
     }
     for (const [event, file] of Object.entries(raceEffects)) {
-      decode(ctx, 'effects/' + file).then(buffer => { this.samples[event] = buffer })
+      decodeAudio(ctx, 'effects/' + file + '.mp3').then(buffer => { this.samples[event] = buffer })
         .catch(error => console.warn('Cannot load race effect ' + file, error))
     }
-    this.turbine = ctx.createOscillator()
-    this.turbine.type = 'triangle'
-    this.hum = ctx.createGain()
-    this.hum.gain.value = 0
-    this.turbine.connect(this.hum).connect(this.buses.engine)
-    this.turbine.start()
+    this.motors = new Map()
+    for (const motor of new Set(rockets.map(r => r.motor))) {
+      decodeAudio(ctx, 'engines/' + motor.file + '.wav').then(buffer => this.motors.set(motor, buffer))
+        .catch(error => console.warn('Cannot load engine ' + motor.file, error))
+    }
     this.music = new Music(ctx, this.buses.music)
     this.startMusic()
     setInterval(() => this.sequence(), 64)
@@ -157,11 +153,36 @@ export class Sound {
     this.sequence()
   }
 
+  // Keep the loop running through boosts and crossfade when spectating a different motor.
+  rev(speed, power, motor, t) {
+    const buffer = speed > 0 && this.enabled && this.motors.get(motor)
+    if (this.motor && this.motor.source.buffer !== buffer) {
+      this.motor.level.gain.setTargetAtTime(0, t, 0.02)
+      this.motor.source.stop(t + 0.12)
+      this.motor = null
+    }
+    if (!buffer) return
+    const throttle = Math.min(1, speed / 120 + 0.04 * power)
+    const rate = motor.min + (motor.max - motor.min) * throttle
+    if (!this.motor) {
+      const source = this.ctx.createBufferSource()
+      const level = this.ctx.createGain()
+      source.buffer = buffer
+      source.loop = true
+      source.playbackRate.value = rate
+      level.gain.value = 0
+      source.connect(level).connect(this.buses.engine)
+      source.start(t)
+      this.motor = { source, level }
+    }
+    this.motor.source.playbackRate.setTargetAtTime(rate, t, 0.077)
+    this.motor.level.gain.setTargetAtTime(0.55 * (0.34 + 0.66 * throttle ** 0.72), t, 0.029)
+  }
+
   engine(speed, power, jet) {
     if (!this.ctx) return
     const t = this.ctx.currentTime
-    this.hum.gain.setTargetAtTime(speed > 0 ? 0.056 + speed * 0.0004 : 0, t, 0.09)
-    this.turbine.frequency.setTargetAtTime(55 + speed * 1.8 + power * 28, t, 0.065)
+    this.rev(speed, power, rockets[jet]?.motor, t)
     // A spectator can switch directly between two boosting karts.
     if (this.burn && (!power || jet !== this.burn.jet)) {
       const { source, level } = this.burn
@@ -256,13 +277,13 @@ export class Sound {
     this.nextAlarm = this.nextPing = 0
   }
 
-  tone(time, duration, freq, level, bus) {
+  tone(time, duration, freq, level, bus, wave = 'square') {
     const ctx = this.ctx
     const gain = ctx.createGain()
     let node
     if (freq) {
       node = ctx.createOscillator()
-      node.type = 'square'
+      node.type = wave
       node.frequency.value = freq
     } else {
       node = ctx.createBufferSource()
@@ -301,7 +322,23 @@ export class Sound {
 
   play(event) {
     if (!this.ctx || !this.enabled || this.pausedAt !== null) return
+    if (event === 'bell') {
+      const t = this.ctx.currentTime
+      for (const delay of [0, 0.21]) {
+        this.tone(t + delay, 1.15, 1030, 0.42, this.tones.interface, 'sine')
+        this.tone(t + delay, 0.65, 1553, 0.17, this.tones.interface, 'sine')
+        this.tone(t + delay, 0.38, 2438, 0.13, this.tones.interface, 'sine')
+      }
+      return
+    }
     if (event === 'shatter') return this.shatter()
+    if (event === 'wallBreak') {
+      // Reuse the mega impact at a lower pitch, with the same fallback while it loads.
+      if (!this.samples.blast) return this.play('blast')
+      const voice = this.sample('blast')
+      voice.source.playbackRate.value = 0.82
+      return voice
+    }
     if (teleParts[event] && this.samples.tele) return this.sample('tele', ...teleParts[event])
     if (this.samples[event]) return this.sample(event)
     // Keep the original cues available while loading or if decoding fails.
@@ -325,7 +362,7 @@ export class Sound {
       bass.start(t)
       bass.stop(t + duration)
     }
-    if (['hit', 'fire', 'bump', 'proline'].includes(event)) this.tone(t, 0.37, 0, 0.33, bus)
+    if (['hit', 'ramHit', 'fire', 'bump', 'proline', 'slam', 'slamHit', 'wall'].includes(event)) this.tone(t, 0.37, 0, 0.33, bus)
     const step = event === 'finish' ? 0.115 : event === 'fall' ? 0.098 : 0.055
     const volume = event === 'click' ? 0.065 : event === 'megaWarn' ? 0.22 : event === 'count' || event === 'go' ? 0.2 : 0.14
     fx[event].forEach((freq, i) => this.tone(t + i * step, step * 3.2, freq, volume, bus))

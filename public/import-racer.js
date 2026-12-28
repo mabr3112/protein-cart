@@ -1,7 +1,8 @@
 import { Euler, Quaternion } from 'three'
-import { cars, colors, jets, refillSeconds } from './race.js'
+import { cars, colors, jets, racerMass, refillSeconds } from './race.js'
 import { rivals } from './rivals.js'
 import { defaultAppearance, MAX_RACER_RESIDUES, proteinFromChains } from './protein.js'
+import { readStructure } from './structure-reader.js'
 
 const $ = id => document.getElementById(id)
 const percent = value => Math.round(100 * value) + '%'
@@ -76,8 +77,8 @@ export class RacerImporter {
 
   close() {
     this.active = this.sharing = false
-    this.worker?.terminate()
-    this.worker = this.data = this.picked = this.draft = null
+    this.cancelRead?.()
+    this.cancelRead = this.data = this.picked = this.draft = null
     $('racerChain').replaceChildren()
     $('racerPdbId').value = ''
     this.menu.spin = this.previousSpin
@@ -107,20 +108,13 @@ export class RacerImporter {
   }
 
   load(file) {
-    this.worker?.terminate()
+    this.cancelRead?.()
     this.draft = this.data = null
     this.appearance = this.defaults
     const lookup = typeof file === 'string'
     $('racerPdbId').value = lookup ? file : ''
     this.preview(lookup ? 'Loading ' + file + ' from RCSB…' : 'Reading the structure…')
-    const worker = this.worker = new Worker('./structure-worker.js', { type: 'module' })
-    worker.onerror = () => {
-      worker.terminate()
-      if (worker === this.worker) this.status('Could not read the file. Try a PDB or mmCIF file.')
-    }
-    worker.onmessage = ({ data }) => {
-      worker.terminate()
-      if (worker !== this.worker) return
+    this.cancelRead = readStructure(file, data => {
       if (data.error) return this.status(data.error)
       this.data = data
       const total = data.chains.reduce((sum, chain) => sum + chain.ca.length, 0)
@@ -136,8 +130,7 @@ export class RacerImporter {
         }
       }
       this.select()
-    }
-    worker.postMessage(file)
+    })
   }
 
   select(message) {
@@ -219,7 +212,7 @@ export class RacerImporter {
     this.updateSpeed()
     const engine = jets[this.picked.jet]
     $('racerHandling').textContent = percent(p.handling * engine.handling)
-    $('racerMass').textContent = percent(p.mass)
+    $('racerMass').textContent = racerMass({ protein: p, jet: this.picked.jet }).toFixed(2) + ' RD'
     const source = p.inferred ? 'Sections estimated from shape' : 'File annotations'
     $('racerSource').textContent = engine.name + ' jets · ' + Math.round(refillSeconds(p)) + 's refill' + (this.data ? ' · ' + source : '')
   }

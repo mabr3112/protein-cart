@@ -131,7 +131,7 @@ Use `--circuit-at` with a distance in metres to photograph the theme's own stand
 
 Use the printed draw calls and triangles to compare like-for-like frames. Then test motion. In a separate local game, use **My tracks → Theme → Use course**. Complete a roll on the first outside cylinder (310–565 m) and drive along the ceiling of the first tunnel (922–1,176 m) on Lysozyme Sprint. Jump near an edge, boost toward pickups, follow a rival and watch someone overtake in the mirror. Check a narrow phone, a 16:9 laptop and a very wide window. Look for clipped skylines, props resembling items, intermittently blocked sightlines and repeated flashes.
 
-On a Linux host with a suitable Vulkan driver, compare eight karts at 1080p on the same machine. The preview tool uses software rendering for stills. Use the benchmark for speed.
+On a Linux host with a suitable Vulkan driver, compare 12 karts at 1080p on the same machine. Use `--karts 8` to match older reviews. The preview tool uses software rendering for stills. Use the [driving benchmark](../performance.md) for speed.
 
 ```sh
 node test/performance.js --readback --theme moonlit-valley
