@@ -4,22 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a new GitHub release for the package version
-        type: boolean
-        default: false
-      pages:
-        description: Deploy the solo edition to GitHub Pages
+        description: Publish a new GitHub release and update the browser game
         type: boolean
         default: false
 permissions:
   contents: read
 
 jobs:
-  # A platform-specific build failure should not keep the solo game offline.
+  # Build once. The browser game goes live only after this release is published.
   pages:
     uses: ./.github/workflows/pages.yml
-    with:
-      deploy: ${{ inputs.pages }}
     permissions:
       contents: read
       pages: write
@@ -70,6 +64,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check the branch allowed by the github-pages environment
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo '::error::Publish from main so GitHub Pages can deploy the same release.'
+          exit 1
       - uses: actions/checkout@v7
         with:
           # Keep all tag refs for the duplicate check, but only fetch root files.
@@ -109,3 +108,13 @@ jobs:
             --jq '.assets[] | select(.state == "uploaded") | "\(.digest)  \(.name)"' > published.txt
           (cd downloads && sha256sum -- *) | sed 's/^/sha256:/' | sort > expected.txt
           sort published.txt | diff -u expected.txt -
+  deploy:
+    needs: publish
+    if: inputs.publish
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      source: ${{ github.sha }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

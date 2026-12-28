@@ -6,11 +6,17 @@ Build from the current source. Use `npm start` during development. Generated dow
 
 1. Confirm the GitHub owner, repository name and Pages URL in the README. The project is [mabr3112/protein-cart](https://github.com/mabr3112/protein-cart) and the [solo site](https://mabr3112.github.io/protein-cart/) uses that name. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
 2. In **Settings → Pages**, choose **GitHub Actions** as the source. GitHub serves only the solo site. No public game server or multiplayer account is needed.
-3. Before pushing a release commit, pick an unused version in `package.json` and `package-lock.json`. In **Actions → Protein Cart release**, select the intended branch. Leave the options off for a build check, or enable **Publish a new GitHub release** to create the matching tag and release after the checks pass. Enable **Deploy the solo edition** to update Pages too. For a separate site update use **Actions → Solo browser edition**.
-4. Choose **Run workflow** once. Start collecting the downloads as soon as the run appears. The workflow runs the solo site, multiplayer browser test and five native builds in parallel. Publication waits for all of them. A desktop failure does not block the solo deployment.
+3. Before pushing a release commit, pick an unused version in `package.json` and `package-lock.json`. In **Actions → Protein Cart release**, select `main`, the branch allowed by the GitHub Pages environment. Enable **Publish a new GitHub release and update the browser game**. Leave it off for a build check that changes neither the downloads nor the live site.
+4. Choose **Run workflow** once. Start collecting the downloads as soon as the run appears. The workflow tests the solo site, multiplayer browser and five native builds in parallel. After publishing and verifying the downloads, it deploys the tested site from the same run to the existing README link. A failed build leaves the current site in place.
 5. Check the published links. Verify a download against its adjacent SHA-256 file, start a host and join with a second device on the same Wi-Fi. On Pages check that the title says **Solo** and that a race works after an offline reload.
 
 The desktop jobs build natively for Linux x64 and arm64, Windows x64, and both Intel and Apple silicon Macs. The arm64 Linux runner requires an eligible repository. Each build starts the finished executable in an empty folder and tests a host and a guest over loopback. Windows builds are unsigned. The macOS job uses an ad hoc signature and does not notarize the app. A successful test on the build runner cannot guarantee that another computer will allow the downloaded application to run.
+
+## Recover a browser deployment
+
+If publication succeeded but Pages failed, rerun the failed deployment job while the artifact is available. If it has expired, run **Actions → Solo browser edition** from `main` with deployment enabled. This rebuilds the latest published tag even if development has moved ahead. Both paths check the latest release commit before deploying, so retrying an older run cannot roll the site back. Keep the existing release and tag.
+
+To check the live game, compare the version hash in [offline.js](https://mabr3112.github.io/protein-cart/offline.js) with `dist/pages/offline.js` built from that tag. Close old game tabs before reopening the site so the new offline cache can take over.
 
 ## Collect downloads
 

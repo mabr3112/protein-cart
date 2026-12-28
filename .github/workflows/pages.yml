@@ -5,13 +5,9 @@ on:
     inputs:
       deploy:
         type: boolean
-        description: Deploy the verified site to Pages
+        description: Redeploy the latest published release to Pages
         default: true
   workflow_call:
-    inputs:
-      deploy:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -19,9 +15,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.checkout.outputs.commit }}
     steps:
+      # Only manual recovery follows the published tag. A release tests its own commit.
+      - name: Select the latest published game
+        if: inputs.deploy
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        id: checkout
         with:
+          ref: ${{ steps.latest.outputs.ref || github.sha }}
           # Tests use reference sound effects and the playable track trials.
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -47,15 +56,10 @@ jobs:
   deploy:
     needs: build
     if: inputs.deploy
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      source: ${{ needs.build.outputs.source }}
     permissions:
       contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency: github-pages
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/deploy-pages@v5
-        id: deployment

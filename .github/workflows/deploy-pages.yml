@@ -1,0 +1,36 @@
+name: Deploy the released browser game
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: Commit used to build this run's Pages artifact
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # An older run might have waited for a newer deployment or been retried.
+      - name: Check that the artifact still matches the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
+          if [[ "$SOURCE" != "$latest" ]]; then
+            echo "::error::This build is from $SOURCE. The latest release is $tag at $latest."
+            exit 1
+          fi
+      - uses: actions/deploy-pages@v5
+        id: deployment
