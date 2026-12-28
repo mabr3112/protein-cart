@@ -266,6 +266,7 @@ test('A driver can shoot in midair and collect a box on a boosted slide jump', (
   const box = track.items.find(o => o.kind === 'box')
   for (const [ammo, kind] of [[1, 'oxygen'], [5, 'mega']]) {
     const { race, p } = startRace(track, box.d, box.x)
+    race.random = () => 0 // Draw a lipid so Heme cannot refill the ammo we just spent.
     p.v = topSpeed(p) * 1.38
     p.d -= p.v * jumpTime(p) / 2
     p.ammo = ammo
