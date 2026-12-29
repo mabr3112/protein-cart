@@ -2,13 +2,15 @@
 
 Build from the current source. Use `npm start` during development. Generated downloads, installed copies and the Pages site stay out of Git. Codex uses the [release skill](../.agents/skills/protein-cart-release/SKILL.md) when asked to trigger a release.
 
-## First publication
+## Publish a new version
 
-1. Confirm the GitHub owner, repository name and Pages URL in the README. Keep the `?play` query on the [solo link](https://mabr3112.github.io/protein-cart/?play). It lets players with v1.5.0 or earlier cached reach the new startup code. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
+1. Confirm the GitHub owner, repository name and Pages URL in the README. Keep the `?play` query on the [solo link](https://mabr3112.github.io/protein-cart/?play). It lets players with v1.5.0 or earlier cached reach the new startup code.
 2. In **Settings → Pages**, choose **GitHub Actions** as the source. GitHub serves only the solo site. No public game server or multiplayer account is needed.
-3. Before pushing a release commit, pick an unused version in `package.json` and `package-lock.json`. In **Actions → Protein Cart release**, select `main`, the branch allowed by the GitHub Pages environment. Enable **Publish a new GitHub release and update the browser game**. Leave it off for a build check that changes neither the downloads nor the live site.
-4. Choose **Run workflow** once. Start collecting the downloads as soon as the run appears. The workflow tests the solo site, multiplayer browser and five native builds in parallel. After publishing and verifying the downloads, it deploys the tested site from the same run to the existing README link. A failed build leaves the current site in place.
+3. Use `npm version patch --no-git-tag-version` for a patch release, or choose another higher version. Commit both package files with the game changes and push to `main`. Every push checks the version against the latest published release. An unchanged version skips the builds. A lower version or mismatched lockfile fails the check.
+4. Follow the push run in **Actions → Protein Cart release** and start collecting the downloads. The workflow tests the solo site, multiplayer browser and five native builds in parallel. It creates the tag, publishes and verifies the downloads, then deploys the tested site from the same commit to the README link. A failed build leaves the current site in place.
 5. Check the published links. Verify a download against its adjacent SHA-256 file, start a host and join with a second device on the same Wi-Fi. On Pages check that the title says **Solo** and that a race works after an offline reload.
+
+Use **Run workflow** with publication disabled to check a branch. If a publishing run failed before creating a tag, rerun its failed jobs or push the fix to `main` with the same unpublished version. Publishing runs are serialized to prevent duplicate releases.
 
 The desktop jobs build natively for Linux x64 and arm64, Windows x64, and both Intel and Apple silicon Macs. The arm64 Linux runner requires an eligible repository. Each build starts the finished executable in an empty folder and tests a host and a guest over loopback. Windows builds are unsigned. The macOS job uses an ad hoc signature and does not notarize the app. A successful test on the build runner cannot guarantee that another computer will allow the downloaded application to run.
 

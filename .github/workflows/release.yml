@@ -1,6 +1,8 @@
 name: Protein Cart release
-run-name: ${{ inputs.publish && 'Publish' || 'Check' }} Protein Cart from ${{ github.ref_name }}
+run-name: ${{ (github.event_name == 'push' || inputs.publish) && 'Release' || 'Check' }} Protein Cart from ${{ github.ref_name }}
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -10,9 +12,50 @@ on:
 permissions:
   contents: read
 
+# A following push checks the published version after the previous run finishes.
+concurrency:
+  group: protein-cart-${{ (github.event_name == 'push' || inputs.publish) && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .
+          persist-credentials: false
+      - name: Release new main versions and skip already published ones
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+        run: |
+          version=$(jq -er .version package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json
+          if [[ "$PUBLISH" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [[ "v$version" == "$latest" ]]; then
+              echo "$latest is already published. Skipping the build."
+              exit 0
+            fi
+            if [[ "$(printf '%s\n' "$latest" "v$version" | sort -V | tail -1)" != "v$version" ]]; then
+              echo "::error::Refusing to replace $latest with v$version."
+              exit 1
+            fi
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
   # Build once. The browser game goes live only after this release is published.
   pages:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     uses: ./.github/workflows/pages.yml
     permissions:
       contents: read
@@ -20,6 +63,8 @@ jobs:
       id-token: write
   # Chrome gets its own runner so Linux packaging can start immediately.
   browser:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - &checkout
@@ -36,6 +81,8 @@ jobs:
       - run: npm ci
       - run: npm run test:browser
   desktop:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -58,17 +105,12 @@ jobs:
           path: dist/desktop
           if-no-files-found: error
   publish:
-    needs: [pages, browser, desktop]
-    if: inputs.publish
+    needs: [version, pages, browser, desktop]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Check the branch allowed by the github-pages environment
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo '::error::Publish from main so GitHub Pages can deploy the same release.'
-          exit 1
       - uses: actions/checkout@v7
         with:
           # Keep all tag refs for the duplicate check, but only fetch root files.
@@ -110,7 +152,7 @@ jobs:
           sort published.txt | diff -u expected.txt -
   deploy:
     needs: [publish, pages]
-    if: inputs.publish
+    if: needs.publish.result == 'success'
     uses: ./.github/workflows/deploy-pages.yml
     with:
       source: ${{ github.sha }}

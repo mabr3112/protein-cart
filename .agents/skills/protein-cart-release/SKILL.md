@@ -21,12 +21,9 @@ For a local-only request, report the verified local outputs and stop here. For a
 
 Follow docs/release.md. Confirm the selected pushed ref matches HEAD and includes all intended source, lockfile, workflow and game asset changes. If the remote is unavailable or current changes have not been pushed, finish the local checks and native package. Identify the exact gap for the other platforms. Do not push unrelated changes or create a repository without authorization.
 
-Dispatch release.yml once. Choose the flags before starting.
+Pushing a new game version to main automatically publishes the downloads and updates the solo link. Verify the version, lockfile, unused tag and README links before pushing. Let release.yml create the tag. Follow the push run without a second dispatch. A version already published skips the builds. For checks only use `gh workflow run release.yml --ref <branch>`.
 
-- For checks only use `gh workflow run release.yml --ref <branch>`. This does not publish.
-- Only when publication is requested, verify that the version, package lock and target commit agree, the version tag and release are unused, and the README links match the repository and Pages URL. Run `gh workflow run release.yml --ref main -f publish=true`. Every release automatically deploys the tested solo game to the README link after the downloads are published. No public game server is involved.
-
-Take the run ID from the dispatch URL. If needed, match the exact dispatch, ref and commit on GitHub. From the checkout at that commit, immediately start `node tools/fetch-release.js --run <id>`. Add `--published` for a publishing run. This watches the run and downloads each native artifact as soon as it appears. It checks all five packages and their checksums, then compares all ten files with GitHub for a published release. Use `--overwrite` to replace an existing local output only after verification. Never mix runs. Inspect job progress while it runs and check the deployed solo page as soon as Pages finishes.
+Find the push run with `gh run list --workflow release.yml --event push --commit "$(git rev-parse HEAD)"`. From the checkout at that commit, immediately start `node tools/fetch-release.js --run <id>`. Add `--published` for a publishing run. This watches the run and downloads each native artifact as soon as it appears. It checks all five packages and their checksums, then compares all ten files with GitHub for a published release. Use `--overwrite` to replace an existing local output only after verification. Never mix runs. Inspect job progress while it runs and check the deployed solo page as soon as Pages finishes.
 
 ## Handoff
 
