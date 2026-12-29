@@ -22,7 +22,7 @@ export const raceScores = {
   'winter-observatory': winter,
   'glass-tide': glassTide,
   'vesper-station': vesper,
-  'silent-belt': silentBelt,
+  mitochondrion: silentBelt,
   'crown-of-storms': storms,
   'midnight-transit': midnight,
   'caldera-of-bells': lava,

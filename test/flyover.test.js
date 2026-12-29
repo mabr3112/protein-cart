@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { ClientRace } from '../public/client-race.js'
 import { disulfides } from '../public/assets/disulfides.js'
-import { MAX_RESIDUES, MIN_RESIDUES } from '../public/course.js'
+import { standard } from '../public/assets/circuits.js'
+import { MIN_RESIDUES } from '../public/course.js'
 import { Flyover } from '../public/flyover.js'
 import { COUNTDOWN, FLYOVER, Race, STRUCTURE_TIME } from '../public/race.js'
+import { BASE_INTRO } from '../public/polymerase.js'
 import { Track } from '../public/track.js'
 
 const start = -COUNTDOWN - FLYOVER
@@ -19,19 +21,19 @@ function assertInFrame(camera, position, name) {
   }
 }
 
-test('Disulfide cups show the full structure, isolate the circuit, then begin the normal flyover', () => {
+test('ATP synthase and disulfide routes start with the whole structure before isolating the road', () => {
   const lineup = [{ id: 1, car: 0 }]
-  for (const course of disulfides) {
+  for (const course of [standard.find(c => c.theme === 'mitochondrion'), ...disulfides]) {
     const track = new Track(0, course)
     const race = new Race(track, lineup)
-    assert.equal(race.time, start - STRUCTURE_TIME)
+    assert.equal(race.time, start - STRUCTURE_TIME - (track.theme.polymerase ? BASE_INTRO : 0))
     assert.equal(new ClientRace(track, lineup, 1).time, race.time)
     const atoms = new Set(track.structure.flatMap(chain => chain.ca.map(String)))
     assert.ok(atoms.size > course.ca.length && course.ca.every(p => atoms.has(String(p))))
     const flight = new Flyover(track, false)
     for (const aspect of [390 / 844, 16 / 9]) {
       const chase = new PerspectiveCamera(aspect < 1 ? 71 : 59, aspect, 0.23, 640)
-      flight.view(chase, race.time + 2.9)
+      flight.view(chase, start - STRUCTURE_TIME + 2.9)
       assert.equal(flight.reveal, 0)
       const { camera, scene } = flight.structure
       for (const part of scene.children) if (part.isMesh) assertInFrame(camera, part.geometry.attributes.position, course.name)
@@ -49,7 +51,7 @@ test('Disulfide cups show the full structure, isolate the circuit, then begin th
 })
 
 test('The opening pose fits on a phone and a monitor, and the camera settles exactly behind the kart', () => {
-  for (const n of [MIN_RESIDUES, 0, MAX_RESIDUES]) {
+  for (const n of [MIN_RESIDUES, 0, 2048]) {
     const track = n ? new Track(0, {
       name: 'Straight', pdb: 'CUSTOM', sheets: [], helices: [],
       ca: Array.from({ length: n }, (_, i) => [120, -3.8 * i, 0]),

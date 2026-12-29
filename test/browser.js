@@ -9,6 +9,7 @@ import { courses, customSlot } from '../public/circuits.js'
 import { pilot } from './pilot.js'
 
 const flags = new Set(process.argv.slice(2))
+const version = JSON.parse(await readFile('package.json', 'utf8')).version
 const game = await serve({ port: 0, local: !flags.has('--lan'), development: true })
 const errors = []
 
@@ -25,6 +26,8 @@ async function newPlayer(browser, url, mobile) {
   page.on('request', r => assert.ok(r.url().startsWith(url + '/'), 'All resources must be local'))
   await page.goto(url)
   await page.waitForSelector('#join:enabled')
+  assert.ok(await page.isVisible('#gameVersion'))
+  assert.equal(await page.innerText('#gameVersion'), 'v' + version)
   const ids = await page.locator('[id]').evaluateAll(els => els.map(el => el.id))
   assert.equal(new Set(ids).size, ids.length)
   return page
@@ -45,6 +48,8 @@ try {
   await host.click('#help')
   await host.click('#close')
   await joinLobby(host)
+  assert.ok(await host.isVisible('#gameVersion'))
+  assert.equal(await host.innerText('#gameVersion'), 'v' + version)
   const controls = await host.textContent('#briefing')
   for (const word of ['Space', 'Jump', 'Shift', 'Alt', 'Drift', 'O₂', 'Fire', 'Lipid', 'Drop']) assert.ok(controls.includes(word))
   const guide = await host.textContent('#guide')
@@ -87,7 +92,8 @@ try {
   assert.ok(await host.isVisible('#widthTuning') && await host.isHidden('#drivingTuning'))
   assert.equal(await host.inputValue('#trackWidth'), '100')
   assert.equal(await host.inputValue('#trackBend'), '80')
-  assert.ok(await host.isChecked('#startHelper'))
+  assert.equal(await host.isChecked('#startHelper'), false)
+  await host.check('#startHelper')
   await host.uncheck('#startHelper')
   assert.equal(await host.evaluate(() => localStorage.getItem('pc-startHelper')), 'off')
   assert.equal(await host.textContent('#key-drop-0'), '2')
@@ -118,6 +124,7 @@ try {
   const guest = await newPlayer(browser, urls[1] || urls[0], true)
   await guest.tap('#join')
   await guest.waitForSelector('#lobby:visible')
+  assert.ok(await guest.isVisible('#gameVersion'))
   await guest.fill('#name', 'Guest')
   await guest.locator('#name').blur()
   await guest.tap('#nextCar')
@@ -125,6 +132,9 @@ try {
   assert.equal(await guest.locator('#course').isDisabled(), true)
   assert.ok(await guest.locator('#raceSpeed').isDisabled())
   await guest.tap('#gear')
+  assert.equal(await guest.isChecked('#startHelper'), false)
+  await guest.check('#startHelper')
+  assert.equal(await guest.evaluate(() => localStorage.getItem('pc-startHelper')), 'on')
   for (const id of ['#trackWidth', '#trackBend']) {
     assert.ok(await guest.isHidden(id) && await guest.isDisabled(id))
   }
@@ -154,6 +164,7 @@ try {
   // Watch each flyover from the start, even if the other client is still loading.
   async function checkGrid(p) {
     await p.waitForSelector('#race.inFlight #flyover:visible')
+    assert.ok(await p.isHidden('#gameVersion'))
     assert.deepEqual(await Promise.all([
       p.textContent('#flyTitle'), p.textContent('#flyHeat'), p.textContent('#countdown'), p.isHidden('#rearView'),
     ]), [room.track.course.name, 'Single race', '', true])
@@ -186,8 +197,9 @@ try {
     // still be recovering from a fall when the test gets control back.
     await waitForRoom(() => driver.ammo && !driver.fall && !driver.stun && !driver.cooldown,
       'first usable oxygen pickup', 60000)
-    await host.keyboard.press('1')
-    await waitForRoom(() => active.shotId > 0, 'first shot')
+    await host.keyboard.down('1')
+    await waitForRoom(() => active.shotId > 0, 'shot before key release')
+    await host.keyboard.up('1')
   }
   // Drive both clients through distinct, sequence-dependent pickups.
   if (!flags.has('--full')) {
@@ -196,7 +208,7 @@ try {
     await Promise.all([host.keyboard.up('w'), guest.mouse.up()])
     await waitForRoom(() => active.racers.every(p => !p.keys), 'both throttles released')
     const coastTo = (p, o) => {
-      Object.assign(p, { d: o.d - 4, x: o.x, v: 13, vx: 0, yaw: 0, fall: 0 })
+      Object.assign(p, { d: o.d - 4, x: o.x, v: 13, vx: 0, yaw: 0, fall: 0, kick: 0, pad: 0 })
     }
     const sugar = active.track.items.find(o => o.kind === 'sugar')
     const oxygen = active.track.items.find(o => o.kind === 'oxygen' && !active.track.section(o.d).tube)
@@ -206,7 +218,14 @@ try {
     await waitForRoom(() => active.racers[1].charge >= 2 * BOOST_UNIT, 'a sugar pickup')
     await guest.waitForFunction(() => document.querySelectorAll('#chargeBar .ready').length >= 2)
     const lipids = active.track.items.filter(o => o.kind === 'lipidPickup')
-    for (const [i, p] of active.racers.entries()) coastTo(p, lipids[i])
+    // Test a single reserve drop per kart regardless of what the drivers
+    // picked up while waiting for the earlier controls to render.
+    for (const [i, p] of active.racers.entries()) {
+      p.inventory.length = 0
+      p.lipids = 0
+      coastTo(p, lipids[i])
+    }
+    await waitForRoom(() => active.racers.every(p => p.lipids === 1), 'two reserve pickups')
     await host.waitForSelector('#lipidStock.ready')
     await guest.waitForSelector('#dropLipid[aria-label="Drop lipid"]:enabled')
     assert.ok(active.racers.every(p => p.lipids === 1 && !p.inventory.length && !p.fall))
@@ -289,7 +308,8 @@ try {
   console.log('Same results', await host.locator('.result').allTextContents())
   await host.keyboard.up('w')
   await guest.keyboard.up('ArrowUp')
-  assert.match(await host.textContent('#nextRace'), /Back to lobby · \d+ s/)
+  // The standings render first. The countdown is filled on the next animation frame.
+  await host.waitForFunction(() => /Back to lobby · \d+ s/.test(document.getElementById('nextRace').textContent))
   await host.click('#again')
   await Promise.all([
     host.waitForSelector('#again:disabled:text("Voted · 1/2")'),
@@ -422,6 +442,12 @@ try {
   await Promise.all(clients.map(page => page.evaluate(async () => {
     const { Sound } = await import('./sound.js')
     const incoming = Sound.prototype.incoming
+    const play = Sound.prototype.play
+    window.pops = 0
+    Sound.prototype.play = function (kind, ...args) {
+      if (kind === 'lipidPop') window.pops++
+      return play.call(this, kind, ...args)
+    }
     window.pings = []
     window.alarms = []
     Sound.prototype.incoming = function (eta, mega) {
@@ -443,13 +469,22 @@ try {
   assert.deepEqual(ownShots, [])
   assert.deepEqual(watching, [])
   console.log('Incoming O₂ pips, seconds to impact', warnings.map(t => t.toFixed(2)))
+  Object.assign(racer, { lipids: 1, hit: 0, shield: 0 })
+  shooter.ammo = 1
+  await host.waitForSelector('#lipidStock.ready')
+  await guest.keyboard.press('1')
+  await waitForRoom(() => !racer.lipids, 'guest shooting the trailing lipid')
+  assert.equal(racer.hit, 0)
+  assert.equal(shooter.ammo, 0)
+  await Promise.all([host, guest].map(page => page.waitForFunction(() => window.pops === 1)))
+  await host.waitForSelector('#lipidStock:not(.ready)')
   // Give both drivers a different box from the same row. Keep the shot
   // on the grid so no CPU or pickup can influence the resulting shield.
   const row = room.race.track.items.filter(o => o.kind === 'box' && !o.hurdle)
   room.race.time = 12
   for (const [i, p] of [shooter, racer].entries()) {
     room.race.random = () => i ? 0.7 : 0.95
-    Object.assign(p, { d: row[i].d, x: row[i].x, hit: 0, shield: 0, ammo: 7 })
+    Object.assign(p, { d: row[i].d, x: row[i].x, hit: 0, shield: 0, ammo: 1 })
     room.race.collect(p, p.d - 0.1)
   }
   room.race.random = Math.random
@@ -466,17 +501,17 @@ try {
     }))
   }))
   assert.equal(await guest.textContent('#rollName'), 'Heme')
-  assert.equal(await guest.textContent('#rollDetail'), '+3 O₂ loaded')
+  assert.equal(await guest.textContent('#rollDetail'), 'O₂ refilled')
   assert.equal(await host.textContent('#rollName'), 'Shield')
   assert.equal(await guest.isVisible('#itemRack'), false)
   assert.equal(await host.isVisible('#itemRack'), false)
   assert.equal(racer.blocks, 3)
-  assert.equal(shooter.ammo, 10)
+  assert.equal(shooter.ammo, 3)
   await host.waitForSelector('#shieldTime:visible')
-  await guest.keyboard.press('1')
-  await guest.keyboard.press('1')
+  giveItem(shooter, 'mega')
+  await guest.tap('#dropLipid[aria-label="Use Mega shot"]')
   await waitForRoom(() => racer.blocks === 2, 'mega shot hitting shield')
-  assert.ok(shooter.ammo === 5 && !racer.stun)
+  assert.ok(shooter.ammo === 3 && !shooter.inventory.length && !racer.stun)
   await host.waitForFunction(() => window.alarms.length > 0)
   for (const page of [guest, viewer]) assert.deepEqual(await page.evaluate(() => window.alarms), [])
   giveItem(shooter, 'gravity')
@@ -503,7 +538,7 @@ try {
   await waitForRoom(() => !room.race.walls.includes(wall), 'armored kart breaking C14')
   assert.ok(!shooter.hop && !shooter.stats.walls)
   Object.assign(shooter, { d: 8, x: 0, v: 0 })
-  console.log('Instant heme and shield, double-tap mega, alarm, opponent-only gravity and Testosterone breaking C14 passed.')
+  console.log('Instant heme and shield, stored mega shot, alarm, opponent-only gravity and Testosterone breaking C14 passed.')
   await viewer.tap('#raceMenu')
   await viewer.tap('#quitRace')
   await viewer.waitForSelector('#title:visible')

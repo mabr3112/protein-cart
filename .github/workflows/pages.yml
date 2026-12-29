@@ -43,6 +43,12 @@ jobs:
             /theme_preview/variants/course.js
             /theme_preview/variants/pilot.js
             /theme_preview/variants/textures/*.webp
+            /theme_preview/mitochondrion/
+            /theme_preview/caldera/
+            /theme_preview/spectrum/
+            /theme_preview/m87/
+            /theme_preview/polysome/
+            /theme_preview/vesper/
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version

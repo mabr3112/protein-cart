@@ -180,8 +180,64 @@ test('Awards use unique rivals, falls, sugars and stolen fuel from just this hea
   assert.deepEqual(awards.map(a => a.id), [ace.id, sweet.id, falling.id])
   assert.equal(awards[1].title, 'Prediabetic')
   for (const [i, expected] of [/4 rivals/, /3 sugars/, /once/].entries()) assert.match(awards[i].detail, expected)
+  assert.equal(awards.filter(a => a.detail.includes('. ')).length, 1)
   thief.stats.stolen = 12 * BOOST_UNIT
   assert.match(raceAwards(race.racers, open.length)[0].detail, /12 bars/)
+})
+
+test('Heat highlights count powered slipstream distance, jumps, shields, smashed walls and boxes', () => {
+  const race = new Race(open, field.slice(0, 2), () => 0)
+  race.time = 15
+  const [p, q] = race.racers
+  Object.assign(p, { d: 10, x: 0, v: 40, keys: KEY.GAS })
+  Object.assign(q, { d: 34, x: 0, v: 40, keys: KEY.GAS })
+  for (let i = 0; i < 59; i++) race.step()
+  assert.equal(p.stats.draftMeters, 0)
+  const launch = p.d
+  p.jumpTap = true
+  race.step()
+  while (p.jump) race.step()
+  assertClose(p.stats.airMeters, p.d - launch)
+  assertClose(p.stats.draftMeters, p.d - launch)
+  assert.equal(q.stats.draftMeters, 0)
+
+  giveItem(p, 'shield')
+  race.impact(p, { kind: 'oxygen', owner: q.id })
+  p.testosterone = 1
+  race.impact(p, { kind: 'oxygen', owner: q.id })
+  assert.equal(p.stats.shieldSaves, 1)
+  race.walls.push({ d: p.d + 0.1, until: race.time + 5, kind: 'c14' })
+  race.step()
+  assert.equal(p.stats.wallsBroken, 1)
+  assert.equal(p.stats.walls, 0)
+  const box = open.items.find(o => o.kind === 'box')
+  Object.assign(p, { d: box.d, x: box.x })
+  race.collect(p, box.d - 0.1)
+  race.collect(p, box.d - 0.1)
+  assert.equal(p.stats.boxes, 1)
+})
+
+test('New highlights can each win a card and only the ram award uses the coroner line', () => {
+  for (const [stat, n, detail] of [
+    ['draftMeters', 830.4, '830 m with a slipstream boost.'],
+    ['airMeters', 431.6, 'Covered 432 m in the air.'],
+    ['shieldSaves', 3, 'Shields stopped 3 hits.'],
+    ['wallsBroken', 1, 'Smashed through 1 barrier.'],
+    ['boxes', 1, 'Opened 1 item box.'],
+    ['boxes', 6, 'Opened 6 item boxes.'],
+  ]) {
+    const { racers } = new Race(open, field)
+    racers[1].stats[stat] = n
+    const [card] = raceAwards(racers, open.length)
+    assert.equal(card.id, racers[1].id)
+    assert.equal(card.detail, detail)
+  }
+  const { racers } = new Race(open, field)
+  racers[0].stats.rams = 4
+  racers[1].stats.driftMeters = 600
+  const cards = raceAwards(racers, open.length)
+  assert.deepEqual(cards.filter(a => /coroner/i.test(a.detail)).map(a => a.id), [racers[0].id])
+  assert.ok(cards.some(a => a.detail.includes('600 m')))
 })
 
 test('Three distinct cards cover quiet races, with one driver per card when possible', () => {

@@ -74,6 +74,7 @@ try {
     const assets = [theme.sky, './assets/' + road + '.webp', './assets/variants/' + theme.id + '.webp']
     if (theme.id === 'polymerase-drift') assets.push('./assets/polymerase.bin')
     if (theme.id === 'polysome-passage') assets.push('./assets/ribosome.bin')
+    if (theme.id === 'mitochondrion') assets.push('./assets/synthase.bin')
     await page.waitForFunction(paths => document.querySelector('#tags .tag') &&
       !document.querySelector('#chargeBar.active') &&
       paths.every(path => performance.getEntriesByName(new URL(path, location.href).href).length), assets)

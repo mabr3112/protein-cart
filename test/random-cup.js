@@ -92,8 +92,10 @@ try {
       const request = JSON.parse(new URL(route.request().url()).searchParams.get('json'))
       assert.equal(request.return_type, 'polymer_entity')
       const length = request.query.nodes.find(n => n.parameters.attribute === 'entity_poly.rcsb_sample_sequence_length')
-      assert.deepEqual(length.parameters.value, { from: single ? 3 : 150, to: single ? 1024 : 500,
-        include_lower: true, include_upper: true })
+      if (single) {
+        assert.equal(length.parameters.operator, 'greater')
+        assert.equal(length.parameters.value, 2)
+      } else assert.deepEqual(length.parameters.value, { from: 150, to: 500, include_lower: true, include_upper: true })
       const json = request.request_options.return_counts ? { total_count: fixtures.length }
         : { result_set: fixtures.map(c => ({ identifier: idOf(c) + '_1' })) }
       return route.fulfill({ json, headers })

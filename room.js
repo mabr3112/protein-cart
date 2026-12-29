@@ -534,7 +534,8 @@ export class Room {
     for (const p of this.race.racers) {
       if (!p.bot && now - p.lastInput > 750) releaseControls(p)
     }
-    this.race.step()
+    const steps = this.race.clock && this.race.time >= 0 ? this.race.clock.advance(STEP) : 1
+    for (let i = 0; i < steps && !this.race.done; i++) this.race.step()
     if (++this.steps % 3 === 0 || this.race.done) this.tickClients()
     if (this.race.done) {
       this.phase = 'results'

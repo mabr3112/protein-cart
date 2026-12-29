@@ -3,7 +3,6 @@ import { chromium } from 'playwright-core'
 import { parseArgs } from 'node:util'
 import { serve } from '../server.js'
 import { courses } from '../public/circuits.js'
-import { MEGA_COST } from '../public/items.js'
 import { BOOST_UNIT, KEY, MAX_PLAYERS, STEP } from '../public/race.js'
 import { courseTheme, getTheme } from '../public/themes.js'
 import { collectPageErrors, joinLobby, waitForRoom } from './browser-helpers.js'
@@ -51,11 +50,7 @@ function replay(race, { gravity, sulfur, distance = 150, speed = 57 }) {
 async function useEquipment(page, p, running) {
   while (running() && !p.finish) {
     if (p.charge >= BOOST_UNIT && !p.boosting && p.v > 40) await page.keyboard.press('Shift')
-    if (p.ammo && !p.cooldown) {
-      const mega = p.ammo >= MEGA_COST
-      await page.keyboard.press('1')
-      if (mega) await page.keyboard.press('1')
-    }
+    if (p.ammo && !p.cooldown) await page.keyboard.press('1')
     if (p.inventory.length || p.lipids) await page.keyboard.press('2')
     await page.waitForTimeout(600)
   }

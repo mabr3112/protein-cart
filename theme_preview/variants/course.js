@@ -12,7 +12,7 @@ export function raceSection(index) {
   // Show as many pickups as possible, then prefer the longer run.
   const element = [...sections].sort((a, b) =>
     b.goods.length - a.goods.length || (b.end - b.start) - (a.end - a.start))[0]
-  return { track, preview: { ...element, kind: track.theme.element, grade: SLIDE_GRADE } }
+  return { track, preview: { ...element, kind: element.crest ? 'ragged' : 'slide', grade: SLIDE_GRADE } }
 }
 
 const samples = {
@@ -38,7 +38,8 @@ export function previewTrack(theme, kind, grade = SLIDE_GRADE) {
   const element = slide ? track.slides[0] : track.raggedHelices[0]
   if (!element) throw Error('Missing trial surface')
   // Leave the short approach and exit clear in the time trial.
-  track.items = (element.goods ?? []).map((item, id) => ({ ...item, id }))
+  track.items = track.items.filter(o => o.d >= element.start && o.d <= element.end)
+    .map((item, id) => ({ ...item, id }))
   track.preview = { ...element, kind, firstCa, first, last, sequence: source.traits.slice(first - 1, last) }
   return track
 }

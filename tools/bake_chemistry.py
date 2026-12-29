@@ -8,7 +8,7 @@ from Bio.PDB.MMCIF2Dict import MMCIF2Dict
 import numpy as np
 
 
-COMPONENTS = ('BGC', 'ATP', 'PO4', 'EPE', 'MPO', 'TRS', 'MES', 'CIT')
+COMPONENTS = ('BGC', 'ATP', 'ADP', 'PO4', 'EPE', 'MPO', 'TRS', 'MES', 'CIT')
 
 
 def orient(xyz):

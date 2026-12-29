@@ -49,7 +49,10 @@ try {
     await host.waitForSelector('#routeFields:visible')
     await host.waitForSelector('#useCourse:enabled')
   }
-  await upload(201, false)
+  await upload(1500, false)
+  assert.equal(await host.inputValue('#firstCa'), '1')
+  assert.equal(await host.inputValue('#lastCa'), '1500')
+  assert.match(await host.textContent('#courseStats'), /^1500 Cα/)
   await host.selectOption('#routeChoice', '1')
   await host.waitForSelector('#longCircuit:visible')
   assert.match(await host.textContent('#longCircuit'), /very, very long/)

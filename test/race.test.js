@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { courses } from '../public/assets/molecules.js'
 import { rng } from '../public/random.js'
 import { Track, EDGE_LIMIT, INNER_RADIUS, makeFrame, RADIUS, wrap } from '../public/track.js'
-import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, jumpHeight, KART_SCALE, KEY, lateral, MAX_AMMO, buffers,
+import { AIR_TIME, BOOST_UNIT, cars, HELIX_YAW, jets, JUMP_HEIGHT, jumpHeight, KART_SCALE, KEY, lateral, MAX_AMMO, buffers,
   MAX_PLAYERS, Race, STEP, drive, gridStartIndex, rank, setKeys, topSpeed, unpack } from '../public/race.js'
 import { assertClose, straightTrack, tap, tick } from './race-helpers.js'
 
@@ -146,15 +146,14 @@ for (const track of tracks) {
     })), rng(42))
     assert.ok(gridStartIndex(track) * track.step < race.racers.at(-1).d)
     for (let n = 0; n < 60 * 190 && !race.done; n++) {
-      if (n % 4 === 0) setKeys(race.racers[0], KEY.GAS | steer(track, race.racers[0]))
+      if (n % 4 === 0) setKeys(race.racers[0], KEY.GAS | steer(race, race.racers[0]))
       race.step()
     }
     assert.ok(race.done)
     for (const p of race.racers) {
       assert.ok(p.finish > 0)
       assert.equal(p.d, track.length)
-      const loads = race.events.filter(([kind, id, item]) => kind === 'box' && id === p.id && item === 'heme')
-      assert.ok(p.ammo >= 0 && p.ammo <= MAX_AMMO + 3 * loads.length)
+      assert.ok(p.ammo >= 0 && p.ammo <= MAX_AMMO)
     }
     assert.ok(race.events.some(e => e[0] === 'hit'))
     assert.ok(race.events.some(e => e[0] === 'pad'))
@@ -163,7 +162,7 @@ for (const track of tracks) {
   })
 }
 
-test('Oxygen is shared, capped at seven, respawns and can be fired once per press', () => {
+test('Oxygen is shared, capped at three, respawns and can be fired once per press', () => {
   const race = new Race(first, [entry, { ...entry, id: 2 }])
   race.time = 0
   const [a, b] = race.racers
@@ -183,20 +182,20 @@ test('Oxygen is shared, capped at seven, respawns and can be fired once per pres
     a.x = o.x
     race.collect(a, o.d - 0.2)
   }
-  assert.equal(a.ammo, 7)
+  assert.equal(a.ammo, 3)
   a.d = 6
   b.d = a.d + 25
   b.v = a.v = 50
   a.x = b.x = 0
-  a.fire = true
+  setKeys(a, KEY.FIRE)
   tick(race, 24)
-  assert.equal(a.ammo, 6)
+  assert.equal(a.ammo, 2)
   assert.ok(b.hit > 0)
   assert.ok(b.v < a.v)
   assert.equal(a.hit, 0)
   const snapshot = race.snapshot()
   assert.ok(snapshot.events.some(([kind, target, owner]) => kind === 'hit' && target === b.id && owner === a.id))
-  assert.equal(unpack(snapshot.racers[0]).ammo, 6)
+  assert.equal(unpack(snapshot.racers[0]).ammo, 2)
   assert.equal(race.snapshot().events.length, 0)
 })
 
@@ -435,7 +434,7 @@ test('Even sustained drift and full boost carry the kart down either type of hel
 
 test('A pad boosts along the chosen line without steering or cancelling the slide', () => {
   // Use the two long cylinders without a crest replacing either pad run.
-  const road = new Track(0, { ...first.course, theme: 'vesper-station' })
+  const road = new Track(0, { ...first.course, theme: 'midnight-transit' })
   for (const h of road.helices.slice(0, 2)) for (const sign of [-1, 1]) {
     const pad = h.pads[1]
     const race = new Race(road, [entry])
@@ -481,7 +480,7 @@ test('Helix pads reward steering adjustments on either surface, with a safe exit
           const turn = Math.atan2(dx, Math.max(12, next.d - p.d)) + track.turn(p.d, next.d, p.x) / 2 - p.yaw - p.turn * 0.07
           if (Math.abs(turn) > 0.035) p.keys |= turn > 0 ? KEY.RIGHT : KEY.LEFT
           if (Math.abs(turn) > 0.23) p.keys |= KEY.DRIFT
-        } else if (adjust) p.keys |= steer(track, p)
+        } else if (adjust) p.keys |= steer(race, p)
         race.step()
         if (!adjust && p.d > h.end) break
       }
@@ -568,7 +567,7 @@ test('Only ordinary oxygen has the narrower lock and gentler homing turn', () =>
     return race.shots[0].x
   }
   assert.equal(firstStep('oxygen', 5), 0)
-  assert.equal(firstStep('oxygen', 3), 6.75 * STEP)
+  assertClose(firstStep('oxygen', 3), 6.75 * 0.7 * STEP)
   assert.equal(firstStep('mega', 7), 45 * STEP)
   assert.equal(firstStep('insulin', 5), 18 * STEP)
 })
@@ -585,18 +584,20 @@ test('An oxygen shot must hit the smaller hull', () => {
   }
 })
 
-test('The 15% smaller karts pass 1.75 metres apart and still bump at 1.74', () => {
+test('Racer contact extends 50% farther on every axis without resizing the visible kart', () => {
   assert.equal(KART_SCALE, 0.578 * 0.85)
-  const race = new Race(first, [entry, { ...entry, id: 2 }])
-  const [a, b] = race.racers
-  b.d = a.d
-  a.x = 0
-  b.x = 1.75
-  race.bump()
-  assert.equal(a.shove, 0)
-  b.x = 1.74
-  race.bump()
-  assert.ok(a.shove < 0 && b.shove > 0)
+  for (const [x, d, height] of [[3.55, 0, 0], [0, 2.8, 0], [0, 0, 2.1]]) {
+    for (const size of [1.49, 1.51]) {
+      const race = new Race(first, [entry, { ...entry, id: 2 }])
+      const [a, b] = race.racers
+      const scale = KART_SCALE * size
+      const jump = AIR_TIME / 2 * (1 - Math.sqrt(1 - height * scale / JUMP_HEIGHT))
+      Object.assign(b, { x: a.x + x * scale, d: a.d + d * scale, jump })
+      assertClose(jumpHeight(b), height * scale)
+      race.bump()
+      assert.equal(a.shove * b.shove < 0, size < 1.5)
+    }
+  }
 })
 
 test('A boost bump transfers a strong sideways impulse only once, including across tunnel seams', () => {

@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TAU, Track, wrap } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
-import { AIR_TIME, BOOST_UNIT, buffers, giveItem, jumpHeight, jumpTime, KEY, lateral, MAX_AMMO, Race,
+import { AIR_TIME, BOOST_UNIT, buffers, canDropLipid, carriedLipids, giveItem, jumpHeight, jumpTime, KEY, lateral, MAX_AMMO, Race,
   moveKart, releaseControls, setKeys, STEP, topSpeed, unpack } from '../public/race.js'
-import { DOUBLE_TAP_TIME, MEGA_COST, MEGA_STUN, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER, TELE_STUN } from '../public/items.js'
+import { MEGA_STUN, rewards, rollReward, SHOT_SPEEDS, TELE_HOVER, TELE_STUN } from '../public/items.js'
 import { assertClose, straightTrack, tap, tick } from './race-helpers.js'
 
 const flat = straightTrack(130)
@@ -117,7 +117,7 @@ test('Position changes the odds, and a close last place cannot draw a comeback i
     for (let i = 0; i < 100; i++) bag.add(rollReward(race.racers, p, () => (i + 0.5) / 100))
     return bag
   }
-  assert.deepEqual(draws(leader), new Set(['single', 'triple', 'sugar', 'shield', 'testosterone', 'heme']))
+  assert.deepEqual(draws(leader), new Set(['single', 'triple', 'sugar', 'shield', 'testosterone', 'heme', 'mega']))
   assert.notEqual(rollReward(race.racers, leader, () => 0.5, true), 'sugar')
   assert.ok(!draws(last).has('tele') && !draws(third).has('super'))
   leader.d += 360
@@ -144,13 +144,45 @@ test('Item box draws favor defense up front, combat in the pack and speed at the
   assert.equal(front.shield + front.single + front.triple + front.testosterone, 840)
   assert.equal(mid.sugar + mid.tank + mid.iptg, 300)
   assert.equal(mid.shield + mid.single + mid.triple + mid.testosterone, 320)
-  assert.equal(mid.insulin + mid.heme + mid.gravity + mid.c14, 380)
+  assert.equal(mid.insulin + mid.heme + mid.mega + mid.gravity + mid.c14, 380)
+  assert.deepEqual([front.mega, mid.mega, back.mega], [30, 50, 10])
   assert.equal(back.sugar + back.tank + back.iptg + back.super + back.testosterone, 780)
   assert.ok(back.tank > draws(field[1]).tank && draws(field[1]).tank > mid.tank)
   assert.equal(draws(field[0], true).sugar, undefined)
   for (const p of field.slice(1)) p.finish = 20
   const alone = draws(field[0])
   assert.ok(!alone.tele && !alone.c14 && alone.tank >= back.tank)
+})
+
+test('Lipid count includes all stock, while the front item and racer state determine use', () => {
+  const race = start(), [p] = race.racers
+  function ready(expected, count = 1) {
+    for (const driver of [p, unpack(race.snapshot().racers[0])]) {
+      assert.equal(canDropLipid(driver), expected)
+      assert.equal(carriedLipids(driver), count)
+    }
+  }
+  ready(false, 0)
+  p.lipids = 1
+  ready(true)
+  for (const key of ['stun', 'fall', 'finish']) {
+    p[key] = 1
+    ready(false)
+    p[key] = 0
+  }
+  giveItem(p, 'insulin')
+  giveItem(p, 'triple')
+  ready(false, 4)
+  race.useItem(p)
+  ready(true, 4)
+  race.useItem(p)
+  ready(true, 3)
+  assert.equal(p.inventory[0].uses, 2)
+  p.lipids = 0
+  ready(true, 2)
+  const single = start()
+  giveItem(single.racers[0], 'single')
+  assert.ok(canDropLipid(single.racers[0]))
 })
 
 test('FIFO uses two slots, keeps triple charges together, and preserves natural lipid stock', () => {
@@ -163,16 +195,14 @@ test('FIFO uses two slots, keeps triple charges together, and preserves natural 
   assert.deepEqual(p.inventory, [{ kind: 'triple', uses: 2 }, { kind: 'single', uses: 1 }])
   tap(p, KEY.DROP)
   tick(race)
-  assert.equal(p.inventory[0].uses, 2)
-  for (let i = 0; i < 3; i++) {
-    tick(race, 50)
-    tap(p, KEY.DROP)
-    tick(race)
-  }
+  assert.equal(p.inventory[0].uses, 1)
+  // Two complete taps in one update use both remaining boxed lipids.
+  tap(p, KEY.DROP)
+  tap(p, KEY.DROP)
+  tick(race)
   assert.equal(race.slicks.length, 4)
   assert.equal(p.lipids, 1)
   assert.ok(!p.inventory.length)
-  tick(race, 50)
   tap(p, KEY.DROP)
   tick(race)
   assert.ok(race.slicks.length === 5 && !p.lipids)
@@ -210,59 +240,155 @@ test('Tank adds exactly one full capacity, IPTG allows 20 seconds of free boost,
   }
 })
 
-test('Box ammo can overfill, oxygen pickups cannot', () => {
-  const race = start(1, fold)
-  const [p] = race.racers
-  p.ammo = MAX_AMMO
-  giveItem(p, 'heme')
-  assert.equal(p.ammo, 10)
+test('Heme fills up to three, then the driver leaves oxygen on the road and draws other items', () => {
+  const race = start(1, fold), [p] = race.racers
+  assert.equal(MAX_AMMO, 3)
+  for (let ammo = 0; ammo <= MAX_AMMO; ammo++) {
+    p.ammo = ammo
+    giveItem(p, 'heme')
+    assert.equal(p.ammo, 3)
+  }
+  for (let i = 0; i < 100; i++) assert.notEqual(rollReward([p], p, () => i / 100), 'heme')
   const o = fold.items.find(item => item.kind === 'oxygen')
   Object.assign(p, { d: o.d, x: o.x })
   race.collect(p, p.d - 0.1)
-  assert.equal(p.ammo, 10)
+  assert.equal(p.ammo, 3)
   assert.ok(!race.hidden.has(o.id))
 })
 
-test('Two fire taps spend exactly five rounds on one mega shot, even between host ticks', () => {
+test('A mega box gives one stored homing shot, independent of O₂ and its firing interval', () => {
   assert.equal(SHOT_SPEEDS.mega, 124 * 0.8)
-  assert.equal(MEGA_COST, 5)
-  for (const delay of [0, 6, 15, DOUBLE_TAP_TIME / STEP - 1]) {
+  for (const ammo of [0, 1, 3]) {
     const race = start(), [p] = race.racers
-    p.ammo = 5
-    tap(p, KEY.FIRE)
-    tick(race, delay)
-    assert.equal(p.ammo, 5)
-    tap(p, KEY.FIRE)
+    const box = flat.items.find(o => o.kind === 'box')
+    race.time = 12
+    race.random = () => 0.99
+    Object.assign(p, { d: box.d, x: box.x, ammo, cooldown: 0.3 })
+    race.collect(p, p.d - 0.1)
+    assert.deepEqual(race.events, [['box', p.id, 'mega']])
+    assert.deepEqual(unpack(race.snapshot().racers[0]).inventory, [{ kind: 'mega', uses: 1 }])
+    assert.equal(race.shots.length, 0)
+    tap(p, KEY.DROP)
     tick(race)
-    assert.equal(p.ammo, 0)
+    assert.equal(p.ammo, ammo)
+    assert.deepEqual(p.inventory, [])
     assert.deepEqual(race.shots.map(s => s.kind), ['mega'])
-    assert.deepEqual(race.events, [['mega', p.id]])
+    assert.deepEqual(race.events, [['use', p.id, 'mega']])
   }
 })
 
-test('Single taps, holds, low ammo, cooldown and cancelled inputs never fire a mega shot', () => {
-  for (const rounds of [4, 5, 10]) {
+test('O₂ fires on the first tick of a press, never on a hold, release or cancelled tap', () => {
+  for (const rounds of [1, 2, 3]) {
     const race = start(), [p] = race.racers
     p.ammo = rounds
     setKeys(p, KEY.FIRE)
-    for (let i = 0; i < 70; i++) {
+    tick(race)
+    assert.deepEqual(race.shots.map(s => s.kind), ['oxygen'])
+    assert.equal(p.ammo, rounds - 1)
+    for (let i = 0; i < 30; i++) {
       setKeys(p, KEY.FIRE)
       tick(race)
     }
-    assert.equal(race.shots.length, 0)
     setKeys(p, 0)
-    if (rounds < MEGA_COST) tap(p, KEY.FIRE)
-    tick(race, rounds < MEGA_COST ? 1 : DOUBLE_TAP_TIME / STEP)
-    assert.equal(p.ammo, rounds - 1)
-    assert.deepEqual(race.shots.map(s => s.kind), ['oxygen'])
-    tap(p, KEY.FIRE)
-    tick(race, 24)
+    tick(race)
     assert.equal(p.ammo, rounds - 1)
     tap(p, KEY.FIRE)
     releaseControls(p)
-    tick(race, 18)
+    tick(race)
     assert.equal(p.ammo, rounds - 1)
+    tap(p, KEY.FIRE)
+    tap(p, KEY.FIRE)
+    tick(race)
+    assert.equal(p.ammo, Math.max(0, rounds - 2))
+    tap(p, KEY.FIRE)
+    tick(race, 24)
+    assert.equal(p.ammo, Math.max(0, rounds - 2))
+    assert.ok(race.shots.every(s => s.kind === 'oxygen'))
   }
+})
+
+test('O₂ clears just the first slick in its lane and leaves uncollected lipids alone', () => {
+  const race = start(2), [p, q] = race.racers
+  const site = (d, x) => ({ kind: 'lipid', d, x, owner: q.id, until: 11 })
+  const near = site(11, 0), far = site(12, 0), wide = site(10.5, 5)
+  race.slicks.push(far, wide, near)
+  race.launchShot(p, 'oxygen')
+  race.projectiles()
+  assert.deepEqual(race.slicks, [far, wide])
+  assert.equal(race.shots.length, 0)
+  assert.deepEqual(race.events, [['lipidPop', p.id, null, 11, 0]])
+  for (const kind of ['insulin', 'mega']) race.launchShot(p, kind)
+  race.projectiles()
+  assert.equal(race.shots.length, 2)
+  assert.deepEqual(race.slicks, [far, wide])
+
+  const track = straightTrack(14, { traits: '---I--V-------' })
+  const road = start(1, track), driver = road.racers[0]
+  for (const o of track.items.filter(o => o.kind === 'lipidPickup' || o.kind === 'lipid')) {
+    Object.assign(driver, { d: o.d - 1, x: o.x })
+    road.launchShot(driver, 'oxygen')
+    road.projectiles()
+    assert.equal(road.hidden.has(o.id), o.kind === 'lipid')
+    assert.equal(road.shots.length, o.kind === 'lipid' ? 0 : 1)
+    road.shots.length = 0
+  }
+  assert.equal(road.hidden.size, 1)
+  tick(road, 169)
+  assert.equal(road.hidden.size, 0)
+})
+
+test('Each hanging lipid absorbs one O₂, including queued and reserve drops, before the kart takes a hit', () => {
+  const race = start(2), [p, q] = race.racers
+  giveItem(q, 'gravity')
+  giveItem(q, 'triple')
+  q.lipids = 1
+  p.lipids = 3
+  for (let left = 3; left >= 0; left--) {
+    race.launchShot(p, 'oxygen')
+    tick(race, 19)
+    assert.equal(carriedLipids(q), left)
+    assert.equal(q.inventory[0].kind, 'gravity')
+    assert.equal(p.lipids, 3)
+    assert.equal(q.hit, 0)
+    assert.equal(race.shots.length, 0)
+    const snapshot = race.snapshot()
+    assert.equal(carriedLipids(unpack(snapshot.racers[1])), left)
+    assert.deepEqual(snapshot.events.find(e => e[0] === 'lipidPop').slice(0, 3), ['lipidPop', p.id, q.id])
+  }
+  assert.equal(p.stats.hits, 0)
+  race.launchShot(p, 'oxygen')
+  tick(race, 19)
+  assert.ok(q.hit && p.stats.hits === 1)
+})
+
+test('A nearer kart blocks an O₂ shot before a slick, and jumping lifts its lipids above the shot', () => {
+  for (const jump of [0, AIR_TIME / 2]) {
+    const race = start(2), [p, q] = race.racers
+    Object.assign(q, { d: 12, jump, lipids: jump ? 1 : 0 })
+    race.slicks.push({ d: 12.4, x: 0, owner: q.id })
+    race.launchShot(p, 'oxygen')
+    race.projectiles()
+    assert.equal(!!q.hit, !jump)
+    assert.equal(race.slicks.length, jump ? 0 : 1)
+    if (jump) assert.equal(q.lipids, 1)
+  }
+})
+
+test('CPU oxygen aim has a small stable error per shot without changing player or mega aim', () => {
+  const race = start(2), [p] = race.racers
+  race.random = () => 0.9
+  race.launchShot(p, 'oxygen')
+  p.bot = true
+  race.launchShot(p, 'oxygen')
+  race.launchShot(p, 'mega')
+  race.random = () => 0.1
+  race.launchShot(p, 'oxygen')
+  for (let i = 0; i < 10; i++) race.projectiles()
+  const [player, right, mega, left] = race.shots
+  assert.equal(player.x, 0)
+  assert.equal(mega.x, 0)
+  assertClose(right.x, 4.725 * 10 * STEP)
+  assertClose(left.x, -right.x)
 })
 
 test('C14 targets the nearest live rival, raises a shared, jumpable proline and expires after 30 s', () => {
@@ -633,7 +759,7 @@ test('Both kinds of slick bypass a shield and a single sulfur burst breaks the e
 })
 
 test('An outside cysteine blocks one quarter of a cylinder, including across its seam', () => {
-  const course = { ...fold.course, theme: 'vesper-station', traits: 'C'.repeat(fold.residues.length) }
+  const course = { ...fold.course, theme: 'midnight-transit', traits: 'C'.repeat(fold.residues.length) }
   for (const width of [75, 100, 125]) {
     const track = new Track(2, course, 2, width)
     const spills = track.items.filter(o => o.kind === 'sulfur' && o.arc)

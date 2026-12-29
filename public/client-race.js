@@ -1,11 +1,20 @@
-import { boostLevel, BOOST_UNIT, buffers, canSlam, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER,
-  jumpTime, lateral, launchPower, LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, raceStartTime, rank, setKeys,
+import { boostLevel, BOOST_UNIT, buffers, canDropLipid, canSlam, carriedLipids, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER,
+  flyoverStartTime, jumpTime, lateral, launchPower, LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, raceStartTime, rank, setKeys,
   SLAM_GAUGE_TIME, SLAM_WINDOW, slamProgress, SLIDE_BOOST, STEP, unpack } from './race.js'
-import { ATP_TIME, AUTO_TIME, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME, IPTG_TIME, MEGA_COST, rewards,
+import { ATP_TIME, AUTO_TIME, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME, IPTG_TIME, rewards,
   SHIELD_BOOST_TIME, SHOT_SPEEDS, SULFUR_TIME, TESTOSTERONE_TIME } from './items.js'
 import { racerModel } from './rivals.js'
+import { branchLane } from './orchid.js'
+import { lavaLane } from './caldera.js'
+import { escapeLane } from './m87.js'
+import { iceLane } from './ice.js'
+import { polysomeAhead, proteinInSight } from './polysome.js'
+import { advanceShell, bombLane, laserLane } from './vesper.js'
 import { clamp, smooth } from './track.js'
 import { describeProtein } from './protein-info.js'
+import { bases, BASE_INTRO, BASE_TIME, tickBases } from './polymerase.js'
+import { baseBadge } from './base-badge.js'
+import { moleculeIcon } from './chemistry.js'
 
 export function formatTime(t, precision = 2) {
   const scale = 10 ** precision
@@ -27,7 +36,10 @@ export class ClientRace {
     this.shots = []
     this.slicks = []
     this.walls = []
+    this.branches = []
     this.time = raceStartTime(track)
+    this.timeScale = 1
+    this.timeOffset = 0
     this.endAt = 240
     this.pausedAt = null
     this.pausedMs = 0
@@ -48,18 +60,32 @@ export class ClientRace {
 
   // Particles and scenery use a smooth clock independent of network ticks.
   displayTime(now) {
-    return (this.pausedAt ?? now) - this.pausedMs
+    return ((this.pausedAt ?? now) - this.pausedMs) * this.timeScale + this.timeOffset
   }
 
   receive(tick, now) {
     this.received = now
     this.time = tick.time
+    const rate = tick.timeScale ?? 1
+    if (this.timeScale !== rate) {
+      // Move the origin with the rate so particles don't jump in age.
+      this.timeOffset += ((this.pausedAt ?? now) - this.pausedMs) * (this.timeScale - rate)
+      this.timeScale = rate
+    }
+    if (tick.caldera) this.caldera = {
+      eruption: tick.caldera.eruption,
+      lava: tick.caldera.lava.map(([ca, hit]) => ({ ...this.track.lavaSites.get(ca), hit })),
+    }
     this.endAt = tick.endAt
     this.hidden = new Set(tick.hidden)
-    this.shots = tick.shots.map(([id, d, x, kind, target, lock, dodged]) =>
-      ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged }))
+    if (this.track.ice) this.brokenIce = new Set(tick.brokenIce)
+    this.station = tick.station
+    this.shots = tick.shots.map(([id, d, x, kind, target, lock, dodged, gun, slope]) =>
+      ({ id, d, x, kind, target, age: lock == null ? null : lock * STEP, dodged, gun, slope }))
     this.slicks = tick.slicks.map(([d, x]) => ({ kind: 'lipid', d, x }))
     this.walls = tick.walls.map(([d, until, kind]) => ({ d, until, kind }))
+    this.branches = tick.branches?.map(([d, x, born, start, ...victims]) =>
+      ({ d, x, born, swat: start === undefined ? null : { start, victims } })) ?? []
     this.racers = tick.racers.map(row => {
       const current = unpack(row, tick.speedFactor, tick.tuning)
       const last = this.racers.find(p => p.id === current.id)
@@ -67,7 +93,8 @@ export class ClientRace {
       const dx = last ? lateral(this.track, current.d, current.x, last.x) : 0
       // Start a fall where the kart actually cleared the curb. A delayed
       // packet can otherwise show the old on-road pose dropping through it.
-      const continuous = !this.paused && last && !current.finish && !current.fall && Math.abs(error) < 10 && Math.abs(dx) < 6
+      const continuous = !this.paused && last && !current.finish && !current.fall && !current.captured && !last.captured &&
+        Math.abs(error) < 10 && Math.abs(dx) < 6
       if (continuous) {
         current.d += error
         current.x += dx
@@ -102,7 +129,7 @@ export class ClientRace {
   animate(now, dt, keys) {
     if (this.paused) return this.racers.find(p => p.id === this.focus)
     // Limit extrapolation during a stall or when returning from another tab.
-    const delta = Math.min(0.1, dt, Math.max(0, 0.18 - (now - this.received) / 1000))
+    const delta = Math.min(0.1, dt, Math.max(0, 0.18 - (now - this.received) / 1000)) * this.timeScale
     if (this.time > 0) {
       const decay = 1 - Math.exp(-delta * 13)
       for (const p of this.racers) {
@@ -112,6 +139,7 @@ export class ClientRace {
         p.dx *= 1 - decay
         p.error *= 1 - decay
         if (p.fall > 0) {
+          if (p.bases) tickBases(p, delta)
           p.fall = Math.max(0.001, p.fall - delta)
           continue
         }
@@ -120,7 +148,8 @@ export class ClientRace {
         p.d = Math.min(p.d, this.track.raceLength)
       }
       for (const shot of this.shots) {
-        if (shot.age === null) shot.d += delta * SHOT_SPEEDS[shot.kind]
+        if (shot.gun !== undefined) advanceShell(shot, delta)
+        else if (shot.age === null) shot.d += delta * SHOT_SPEEDS[shot.kind]
         else {
           shot.age += delta
           const target = this.racers.find(p => p.id === shot.target)
@@ -205,35 +234,38 @@ class CourseMap {
 }
 
 const feedback = {
-  oxygen: '+1 O₂', sugar: '+1 Boost', atp: 'ATP surge', pad: 'Cα turbo',
+  oxygen: '+1 O₂', sugar: '+1 Boost', atp: 'ATP surge', pad: 'Cα turbo', portal: 'Spectrum boost!',
   lipidPickup: '+1 Lipid', drop: 'Lipid dropped', slickHit: 'Lipid hit!',
   lipid: 'Lipid slip!', hit: 'O₂ hit!', return: 'Back on track', fire: 'O₂ away', bump: 'Bumped!',
   drift: 'Drift boost!', proline: 'Proline bump!', shield: 'Shield · 1 hit', block: 'Blocked!',
   shatter: 'Shield shattered!', ramHit: 'Rammed!', armorBlock: 'Armor blocked it!', lipidBreak: 'Slick cleared!',
-  drain: 'Tank drained!', mega: 'Mega shot!', noTarget: 'No target ahead', dodge: 'Dodged!',
+  drain: 'Tank drained!', noTarget: 'No target ahead', dodge: 'Dodged!',
   mutation: 'C14 · Proline ahead', noSite: 'No room for a wall',
   burst: 'Stage II burst!', sulfur: 'Sulfur burst!',
   crest: 'Crest · −20%', spike: 'Spike hit!',
+  ribosome: 'Ribosome hit!', lysozyme: 'Lysozyme hit!',
+  iceBreak: 'Ice shattered!', laser: 'Laser hit!',
   slam: 'Slam boost!', wall: 'Slam wall!', slamHit: 'Slam hit!', wallBreak: 'Wall smashed!',
 }
+const soundCues = { base: 'select', laser: 'hit', portal: 'pad', lysozyme: 'hit', ribosome: 'wall' }
 const attackFeedback = {
   hit: 'Direct hit!', blast: 'Direct hit!', teleBlast: 'Direct hit!',
   bump: 'Boost bump!', slamHit: 'Slam hit!', ramHit: 'Ram hit!',
 }
 
 const itemHints = {
-  single: 'Drop slick', triple: 'Drop slick', insulin: 'Steal fuel + 1 bar', tele: 'Target first place',
+  single: 'Drop slick', triple: 'Drop slick', mega: 'Homing shot', insulin: 'Steal fuel + 1 bar', tele: 'Target first place',
   glycine: 'Personal rails · ' + GLYCINE_TIME + 's',
   testosterone: 'Ram rivals · ' + TESTOSTERONE_TIME + 's',
   gravity: 'Rivals · ' + GRAVITY_FACTOR + ' g · ' + GRAVITY_TIME + 's', c14: 'Place proline wall',
 }
 const itemFeedback = {
-  glycine: 'Guardrails up!', testosterone: 'Armor up! +20% speed',
+  mega: 'Mega shot!', glycine: 'Guardrails up!', testosterone: 'Armor up! +20% speed',
   insulin: 'Insulin away', tele: 'Telepathic shot!', gravity: 'Centrifuge fired!', c14: 'Proline mutation!',
 }
 const icon = kind => '#ic-' + (kind === 'single' || kind === 'triple' ? 'lipid-pickup' : kind)
 const instant = { sugar: '+1 boost added', tank: '+100% added', shield: 'Active · 3 hits',
-  heme: '+3 O₂ loaded', iptg: 'Free boost · 20s', super: 'Autopilot · ' + AUTO_TIME + 's' }
+  heme: 'O₂ refilled', iptg: 'Free boost · 20s', super: 'Autopilot · ' + AUTO_TIME + 's' }
 const kinds = Object.keys(rewards)
 
 function showEffect(id, seconds, label, duration) {
@@ -243,6 +275,27 @@ function showEffect(id, seconds, label, duration) {
   if (duration) el.style.setProperty('--remaining', Math.min(1, seconds / duration))
   const text = label + Math.ceil(seconds) + 's'
   if (el.lastElementChild.textContent !== text) el.lastElementChild.textContent = text
+}
+
+function prepareBaseGuide() {
+  if ($('baseGuide').childElementCount) return
+  for (const [letter, { name, color, effect }] of Object.entries(bases)) {
+    const row = document.createElement('div')
+    row.style.color = color
+    const title = document.createElement('b'), detail = document.createElement('span')
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    moleculeIcon(icon, letter)
+    title.textContent = letter + ' · ' + name
+    detail.textContent = effect
+    row.append(icon, title, detail)
+    $('baseGuide').append(row)
+    const timer = document.createElement('span')
+    timer.id = 'timer' + letter
+    timer.hidden = true
+    timer.style.color = color
+    timer.append(baseBadge(letter), document.createElement('b'))
+    $('baseTimers').append(timer)
+  }
 }
 
 export class Hud {
@@ -256,6 +309,8 @@ export class Hud {
     this.lastPad = -2
     this.chain = 0
     this.markers = new Map()
+    $('baseIntro').hidden = $('baseTimers').hidden = true
+    if (race.track.theme.polymerase) prepareBaseGuide()
     update('flyTitle', race.track.course.name)
     this.routeLabel = race.track.course.pdb + ' · ' + race.track.residues.length + ' Cα' +
       (race.track.closed ? ' · ' + race.track.lapLabel : '')
@@ -298,7 +353,7 @@ export class Hud {
     const winner = rewards[kind]
     const icons = []
     for (let i = 9; i >= 0; i--) {
-      const card = kinds[(kinds.indexOf(kind) + i * 5) % kinds.length]
+      const card = kinds[(kinds.indexOf(kind) + i * 4) % kinds.length]
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
       const use = document.createElementNS(svg.namespaceURI, 'use')
       use.setAttribute('href', icon(card))
@@ -319,6 +374,35 @@ export class Hud {
   events(events) {
     // The server sends an ETA every 50 ms. Trigger audio when it arrives
     // so a slow WebGL frame cannot swallow most of the warning.
+    const { caldera, time, track } = this.race
+    if (this.race.station) {
+      const after = this.lastStationTime ?? time - 0.05
+      const focus = this.race.racers.find(p => p.id === this.race.focus)
+      for (const pass of this.race.station.passes) {
+        const onset = (pass.over ?? pass.cross) - (pass.large ? 2.45 : 0.38)
+        if (focus && onset > after && onset <= time && Math.abs(track.gap(focus.d, pass.d)) < (pass.large ? 440 : 275)) {
+          this.sound.flyby(pass)
+        }
+      }
+      for (const b of this.race.station.bombs) {
+        if (focus && b.hit > after && b.hit <= time && Math.abs(track.gap(focus.d, b.d)) < 220) this.sound.play('bomb')
+      }
+      if (focus && this.race.station.volleys.some(o => o.fire > after && o.fire <= time &&
+          Math.abs(track.gap(focus.d, track.station.cannons[o.gun].d)) < 175)) this.sound.play('mega')
+      this.lastStationTime = time
+    }
+    if (caldera) {
+      // Use successive network timestamps. Repeated pause snapshots must
+      // not restart a sound, and late joiners skip past impacts.
+      const after = this.lastCalderaTime ?? time - 0.05
+      const { eruption, lava } = caldera
+      if (eruption?.level >= 3 && eruption.start > after && eruption.start <= time) this.sound.rumble(eruption.level)
+      const focus = this.race.racers.find(p => p.id === this.race.focus)
+      if (focus && lava.some(b => b.hit > after && b.hit <= time && Math.abs(track.gap(focus.d, b.d)) < 140)) {
+        this.sound.rumble(0)
+      }
+      this.lastCalderaTime = time
+    }
     const me = this.race.racers.find(p => p.id === this.race.id)
     // At point blank the alarm and impact can arrive in the same snapshot.
     const armor = me?.testosterone || 0
@@ -329,6 +413,14 @@ export class Hud {
     let heardBlast = false
     for (const [kind, id, owner, gain] of events) {
       if (kind === 'megaWarn') continue
+      if (kind === 'lipidPop') {
+        if (this.race.focus != null && (id === this.race.focus || owner === this.race.focus)) {
+          this.notice = owner === this.race.focus ? 'Lipid blocked O₂!' : 'Lipid popped!'
+          this.stamp = this.race.time + 0.64
+          this.sound.play(kind)
+        }
+        continue
+      }
       if (kind === 'teleLock' || kind === 'plunge' || kind === 'miss') {
         if (id === this.race.focus || owner === this.race.id) this.sound.play(kind)
         continue
@@ -353,6 +445,10 @@ export class Hud {
           continue
         }
         this.notice = feedback[kind] || ''
+        if (kind === 'base') this.notice = bases[gain].name + ' ×' +
+          (this.race.racers.find(p => p.id === id)?.bases?.[gain]?.length ?? 1)
+        if (kind === 'sugar' && gain === 'lysozyme') this.notice = 'Lysozyme · +1 sugar'
+        if (kind === 'burst' && owner === 'mega') this.notice = 'Mega jump boost!'
         if (kind === 'shield' && owner) this.notice = 'Shield boost +10%'
         if (kind === 'use') this.notice = itemFeedback[owner]
         if (kind === 'pad') {
@@ -365,7 +461,7 @@ export class Hud {
       // One close explosion can hit both the shooter and the target.
       if (kind === 'blast' && heardBlast) continue
       if (kind === 'blast') heardBlast = true
-      this.sound.play(kind === 'use' ? owner : kind)
+      this.sound.play(kind === 'use' ? owner : soundCues[kind] ?? kind)
     }
   }
 
@@ -399,7 +495,6 @@ export class Hud {
     }
     update('dropCount', active ? (active.kind === 'triple' ? active.uses : '') : p.lipids)
     button.disabled = !active && !p.lipids
-    $('resources').classList.toggle('extra', p.ammo > MAX_AMMO)
     showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ')
     const wind = $('wind')
     wind.hidden = !p.draft && !(p.followTime > 0.15)
@@ -409,6 +504,13 @@ export class Hud {
       wind.style.setProperty('--fill', p.draft ? p.draft / DRAFT_TAIL : p.followTime / DRAFT_DELAY)
     }
     $('timers').hidden = !!p.finish
+    if (this.race.track.theme.polymerase) {
+      $('baseTimers').hidden = !p.bases
+      if (p.bases) for (const letter in bases) {
+        const times = p.bases[letter]
+        showEffect('timer' + letter, times?.[0], '×' + times?.length + ' · ', BASE_TIME)
+      }
+    }
     showEffect('iptgTime', p.iptg, 'IPTG ', IPTG_TIME)
     showEffect('autoTime', p.auto, 'Auto ', AUTO_TIME)
     showEffect('glycineTime', p.glycine, 'Glycine ', GLYCINE_TIME)
@@ -421,14 +523,11 @@ export class Hud {
     const heavy = p.id === this.race.id && !p.finish && p.gravity > 0
     $('race').classList.toggle('heavy', heavy)
     showEffect('gravityTime', heavy ? p.gravity : 0, GRAVITY_FACTOR + ' g · ', GRAVITY_TIME)
-    const ready = p.ammo >= MEGA_COST && !p.stun && !p.fall && !p.finish
-    document.querySelector('#touch [data-key="64"]').classList.toggle('ready', ready)
-    $('resources').classList.toggle('ready', ready)
   }
 
   launchHint(p, time) {
     let text = '', state = ''
-    if (!$('startHelper').checked) {
+    if (!this.race.lesson && !$('startHelper').checked) {
       $('launchHint').hidden = true
       $('launchHint').dataset.state = this.lastLaunch = ''
       return
@@ -481,16 +580,23 @@ export class Hud {
     const { racers, id, time, track, endAt } = this.race
     const me = racers.find(r => r.id === id)
     const flying = time < -COUNTDOWN
-    if (this.flying === undefined) this.sound.mode('race', time, track.theme.id)
-    if (this.flying !== flying) {
+    if (this.flying === undefined) this.sound.mode('race', time, track.theme.id, this.race.timeScale)
+    const intro = track.theme.polymerase && time < flyoverStartTime(track)
+    if (this.flying !== flying || this.intro !== intro) {
       this.flying = flying
+      this.intro = intro
       $('race').classList.toggle('inFlight', flying)
-      $('flyover').hidden = !flying
+      $('baseIntro').hidden = !intro
+      $('flyover').hidden = !flying || !!intro
+    }
+    if (intro) {
+      $('baseIntro').style.setProperty('--remaining', (flyoverStartTime(track) - time) / BASE_INTRO)
+      return
     }
     if (flying) {
       const full = this.structureLabel && time < -COUNTDOWN - FLYOVER
       update('flyFold', full ? this.structureLabel : this.routeLabel)
-      $('flyover').style.opacity = smooth(0, 0.28, time - raceStartTime(track)) * smooth(-0.8, -1.65, time + COUNTDOWN)
+      $('flyover').style.opacity = smooth(0, 0.28, time - flyoverStartTime(track)) * smooth(-0.8, -1.65, time + COUNTDOWN)
       return
     }
     // A spectator can first see the new heat well after its countdown.
@@ -531,10 +637,10 @@ export class Hud {
     const speed = p.finish ? finishSpeed(p, time - p.finish) : p.v * Math.cos(p.yaw)
     update('speed', track.residuesPerSecond(speed, p.d).toFixed(1))
     update('ammoCount', p.ammo)
-    update('lipidCount', p.lipids)
+    update('lipidCount', carriedLipids(p))
     if (p.id !== this.rolledFor || time >= this.rollUntil) $('itemRoll').hidden = true
     this.inventory(p)
-    $('lipidStock').classList.toggle('ready', p.lipids > 0)
+    $('lipidStock').classList.toggle('ready', canDropLipid(p))
     for (let i = 0; i < MAX_AMMO; i++) $('ammo').children[i].classList.toggle('on', i < p.ammo)
     const units = p.charge / BOOST_UNIT
     const bars = buffers[p.buffer].bars
@@ -617,28 +723,42 @@ export class Hud {
           break
         }
       }
-      if (!warning && sliding) {
-        const d = track.local(p.d)
-        const next = seg.slide.cuts.find(c => c.end > d && c.start < d + range)
-        if (next?.side) warning = next.side < 0 ? 'Left edge broken' : 'Right edge broken'
-      }
     }
-    const spike = seg.ragged?.spikeAhead(track.local(p.d), p.x, Math.max(20, speed * 0.72), time, speed)
+    const spike = !track.polysome && seg.ragged?.spikeAhead(track.local(p.d), p.x, Math.max(20, speed * 0.72), time, speed)
     if (spike && !exit?.unsafe) warning = spike < 0 ? 'Spikes · Left!' : 'Spikes · Right!'
+    const obstacle = track.polysome && !warning && polysomeAhead(this.race, p, p.x, speed)
+    if (obstacle) warning = obstacle.kind + (obstacle.shift < 0 ? ' · Left!' : ' · Right!')
+    if (track.polysome && (!warning || obstacle?.kind === 'Lysozyme') && proteinInSight(this.race, p)) warning = 'Lysozyme · Fire!'
+    const dodge = warning ? undefined : branchLane(this.race, p, p.x, 2.45)
+    if (dodge !== undefined) warning = dodge < p.x ? 'Branch · Left!' : 'Branch · Right!'
+    const lane = !warning && !p.jump ? lavaLane(this.race, p, p.x) : undefined
+    if (lane !== undefined) warning = lane < p.x ? 'Lava · Left!' : 'Lava · Right!'
+    const ice = iceLane(this.race, p, p.x, 2.2)
+    if (ice !== undefined && !warning.startsWith('Gap')) warning = ice < p.x ? 'Ice · Left!' : 'Ice · Right!'
+    const laser = !warning ? laserLane(this.race, p, p.x) : undefined
+    if (laser !== undefined) warning = laser < p.x ? 'Laser · Left!' : 'Laser · Right!'
+    const bomb = bombLane(this.race, p, p.x)
+    if (bomb !== undefined) warning = bomb < p.x ? 'Bombs · Left!' : 'Bombs · Right!'
+    const escape = track.wells && !warning ? escapeLane(track, p, p.x) : undefined
+    if (escape !== undefined) warning = escape < p.x ? 'Gravity · Left!' : 'Gravity · Right!'
     const mega = p.megaIncoming > p.testosterone
     if (mega && !p.jump) warning = p.megaIncoming <= jumpLead ? 'Mega · Jump!' : 'Mega shot!'
-    $('notice').classList.toggle('danger', !!(mega || p.stun || spike))
+    $('notice').classList.toggle('danger', !!(mega || p.stun || spike || dodge !== undefined || lane !== undefined ||
+      ice !== undefined || laser !== undefined || bomb !== undefined || escape !== undefined || obstacle || p.lavaFall || p.iceFall))
     // Keep urgent warnings above hits, and optional ramps below them.
     let message = ''
-    if (p.fall) message = sliding ? 'Dropped through!' : 'Off track!'
+    if (p.iceFall) message = p.iceFall === 1 ? 'Ice wall · Boost through!' : 'Iceberg · Go around!'
+    else if (p.lavaFall) message = 'Lava!'
+    else if (p.fall) message = p.branchFall ? 'Branch swat!' : seg.deck ? 'Dropped through!' : 'Off track!'
     else if (p.finish) message = 'Finished  ' + formatTime(p.finish)
-    else if (p.stun) message = 'Tumbling!'
+    else if (p.stun) message = p.captured ? 'Event horizon!' : 'Tumbling!'
     else if (warning) message = warning
     else if (p.hit) message = feedback[p.hitKind]
     else if (p.slip) message = p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!'
     else if (this.notice && this.stamp > time) message = this.notice
     else if (rampAhead) message = 'β ramp ahead'
     else if (until < 15) message = Math.ceil(until) + 's left'
+    else if (track.wells && Math.abs(this.race.timeScale - 1) >= 0.005) message = 'M87 · Time ×' + this.race.timeScale.toFixed(2)
     else if (p.boosting) message = sliding ? 'Boost · ' + SLIDE_BOOST * 100 + '%' : 'Boost!'
     else if (seg.pinch > 0.35) message = 'Glycine'
     update('notice', message)

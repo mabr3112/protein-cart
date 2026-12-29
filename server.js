@@ -73,6 +73,12 @@ export function gameFiles(variants = false) {
   if (variants) {
     const preview = join(base, 'theme_preview')
     walk(join(preview, 'variants'), preview)
+    walk(join(preview, 'mitochondrion'), preview)
+    walk(join(preview, 'caldera'), preview)
+    walk(join(preview, 'spectrum'), preview)
+    walk(join(preview, 'm87'), preview)
+    walk(join(preview, 'polysome'), preview)
+    walk(join(preview, 'vesper'), preview)
     for (const font of ['alegreya', 'barlow']) add('/assets/' + font + '.woff2', join(preview, 'assets', font + '.woff2'))
   }
   for (const name of ['three.module.min.js', 'three.core.min.js']) {
@@ -86,13 +92,20 @@ export function gameFiles(variants = false) {
   return files
 }
 
+// Stamp the same version into the source server, offline site and native hosts.
+export function gameHtml() {
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+  return readFileSync(new URL('./public/index.html', import.meta.url), 'utf8').replace('{{version}}', version)
+}
+
 // Cache only browser assets. No directory lookup or filesystem access on request.
 function assets(variants) {
   const files = new Map()
   const sources = embedded ? sea.getAssetKeys().map(key => [key, key]) : gameFiles(variants)
   for (const [url, file] of sources) {
     const type = mime[extname(url)]
-    const raw = embedded ? Buffer.from(sea.getAsset(file)) : readFileSync(file)
+    const raw = embedded ? Buffer.from(sea.getAsset(file)) :
+      url === '/index.html' ? Buffer.from(gameHtml()) : readFileSync(file)
     const zip = raw.length > 1024 && type.startsWith('text/') ? gzipSync(raw) : null
     files.set(url, { type, raw, zip })
   }
@@ -109,7 +122,7 @@ export async function serve({ port = 8080, local = false, development = false, v
   // The internet gets lobbies with codes. LAN guests share one open room.
   const room = site ? new Lobbies(site.origin, { maxLobbies, development, invite: inviteCode })
     : new Room(undefined, { development })
-  // Large circuit uploads are limited to LAN hosts. Proxied rooms keep their normal packet limit.
+  // Large track uploads are limited to LAN hosts. Proxied rooms keep their normal packet limit.
   const maxPayload = site ? 96 * 1024 : MAX_TRACK_BYTES
   const maxBuffered = 512 * 1024 + (site ? 0 : MAX_TRACK_BYTES)
   const wss = new WebSocketServer({ noServer: true, maxPayload, perMessageDeflate: false })
@@ -140,7 +153,7 @@ export async function serve({ port = 8080, local = false, development = false, v
       if (budget < 0) return socket.close(1008)
       let msg
       try { msg = JSON.parse(raw) } catch { return socket.close(1007) }
-      if (large && !(msg?.type === 'import' && msg.course?.route) &&
+      if (large && !(msg?.type === 'import' && Array.isArray(msg.course?.ca)) &&
           !(msg?.type === 'cup' && msg.id === 'custom')) return socket.close(1009)
       room.handle(client, msg, now, raw)
     })
@@ -258,7 +271,15 @@ if (embedded || process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   console.log('Protein Cart  •  ' + game.urls[0])
-  if (variants) console.log('Track previews  •  ' + game.urls[0] + '/variants/index.html')
+  if (variants) {
+    console.log('Track previews  •  ' + game.urls[0] + '/variants/index.html')
+    console.log('Mitochondrion   •  ' + game.urls[0] + '/mitochondrion/index.html')
+    console.log('Lava Caldera    •  ' + game.urls[0] + '/caldera/index.html')
+    console.log('Last Spectrum   •  ' + game.urls[0] + '/spectrum/index.html')
+    console.log('Shadow of M87   •  ' + game.urls[0] + '/m87/index.html')
+    console.log('Polysome Passage • ' + game.urls[0] + '/polysome/index.html')
+    console.log('Vesper Station  •  ' + game.urls[0] + '/vesper/index.html')
+  }
   for (const url of game.urls.slice(1)) console.log('Invite racers on this network  •  ' + url)
   if (publicUrl) console.log('Invite racers through your proxy  •  ' + game.room.url)
   else if (game.urls.length === 1) console.log('This game is only accessible from this computer.')

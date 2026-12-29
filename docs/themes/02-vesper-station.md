@@ -13,9 +13,11 @@ The wheel is the one large circle in the sky. Show it obliquely so it cannot pas
 ## Build the layers
 
 - **Color and light.** Hulls `#17203D`, sails `#33447A`, oxidized joints `#327473`, bronze `#A46749` and windows `#FFCA80`. Use the existing rim light on the upper hulls. Batch the few lit rectangles together.
-- **Far scenery.** Opposite the painted wheel, hang two unequal docks. Make each a tapered octagonal hull with a projecting crane, a stepped roof and one folded sail. Leave a large gap between the crane arms. Paint broad panels without fine grids.
+- **Far scenery.** Use Ironwatch at all three berths, with paired guard towers, a glowing furnace and honey-colored windows. Lantern Quay and the Citadel remain in the comparison viewer.
 - **Beside the track.** Build three small mooring platforms from beveled boxes and rods. Vary them with a brass counterweight, a squat cupola or a folded pair of sail spars. Keep each structure entirely on one side of the road. Leave sightlines open across bends.
-- **Motion.** Pivot one distant sail a few degrees over a 24-second cycle. Keep the station, windows and all nearby cranes still. Use no flashing navigation lights. A fixed sail can share the hull mesh if the moving part proves costly.
+- **Motion.** Four Badgers bank between the painted wheel and the docks. A pair of these four-engine escorts occasionally skims the pack. Give Hammerhead a broad, flat gun deck without a tower or spire. Light the underside so the bays read from below.
+- **Bombing run.** Bring the carrier head-on over a clear gold β-sheet. Match the pitch drop to the overhead pass. Release from the center, one side, then the center again. The moving inner ring counts down to impact. The outer ring shows the full blast radius. Keep the flames low enough to see the next drop and the open lane. Leave β-slides clear.
+- **Course hardware.** Hang the cannons from copper arms on the shoulders of the gold road. The muzzle winds up to a white core, flashes and recoils. Fit sliding shoes to the brass hoops, with seven red beams outside and one rotating bar across every third hoop inside.
 
 ### Starting values for the theme
 
@@ -27,3 +29,4 @@ The wheel is the one large circle in the sky. Show it obliquely so it cannot pas
 
 - On a widescreen at both ends of the sky drift, the station reads as a crooked orbital town. Its rim never encloses the driving line or the countdown. On a phone, keep a stretch of rim, sail or dock visible.
 - Look at a pursuing kart in the mirror. Dock lights should read as tiny groups of rectangles, well below the brightness of a jet nozzle. No crane should resemble a turn arrow or a starting arch.
+- On Mog1 Junction, check that the shot clears the bore at threonine 98 and the player can see it coming. Pass through an outer ring and a tunnel ring. The beams should meet the driving surface and clear the chase camera.

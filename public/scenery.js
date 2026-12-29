@@ -6,7 +6,7 @@ import * as islands from './environments/islands.js'
 import * as winter from './environments/winter-observatory.js'
 import * as glassTide from './environments/glass-tide.js'
 import * as vesperStation from './environments/vesper-station.js'
-import * as silentBelt from './environments/silent-belt.js'
+import * as mitochondrion from './environments/mitochondrion.js'
 import * as crownOfStorms from './environments/crown-of-storms.js'
 import * as midnightTransit from './environments/midnight-transit.js'
 import * as lavaCaldera from './environments/caldera-of-bells.js'
@@ -18,6 +18,7 @@ import * as lastSpectrum from './environments/last-spectrum.js'
 import * as polymeraseDrift from './environments/polymerase-drift.js'
 import * as polysomePassage from './environments/polysome-passage.js'
 import * as shadowOfM87 from './environments/shadow-of-m87.js'
+import { ringGlow } from './m87-art.js'
 
 // Keep Three.js out of the server and structure worker. Only the theme ID
 // is part of a track file. The menu uses the valley's original island art.
@@ -26,7 +27,7 @@ export const environments = {
   [CUSTOM_THEME]: winter,
   'glass-tide': glassTide,
   'vesper-station': vesperStation,
-  'silent-belt': silentBelt,
+  mitochondrion,
   'crown-of-storms': crownOfStorms,
   'midnight-transit': midnightTransit,
   'caldera-of-bells': lavaCaldera,
@@ -56,27 +57,48 @@ export class Sky extends T.Mesh {
       sky = { texture, users: 0 }
       skies.set(theme.sky, sky)
     }
-    super(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    // The Caldera cone can move independently of the rest of the panorama.
+    const surface = theme.caldera ? new T.PlaneGeometry(2, 2, 72, 30) : new T.PlaneGeometry(2, 2)
+    super(surface, new T.ShaderMaterial({
       depthWrite: false, depthTest: false,
+      defines: theme.caldera ? { CALDERA: 1 } : {},
       uniforms: {
         view: { value: new T.Vector4() },
         height: { value: 1 },
         image: { value: sky.texture },
+        ...(theme.caldera && { vent: { value: new T.Vector4(0.206, 0.855, 0, 0) } }),
+        ...(theme.m87 && { plasma: { value: new T.Vector3() } }),
       },
       vertexShader: `
         uniform vec4 view;
         uniform float height;
+        #ifdef CALDERA
+          uniform vec4 vent;
+        #endif
         varying vec2 uv0;
         void main(){
-          uv0=uv*view.xy+view.zw;
-          gl_Position=vec4(position.x,.6+(position.y-.6)*height,1.,1.);
+          #ifdef CALDERA
+            // Move the summit as one piece and anchor the foothills.
+            // Crop after displacement so a phone crop cannot expose a seam.
+            uv0=uv;
+            float flank=.05+.43*max(0.,vent.y-uv.y);
+            float cone=1.-smoothstep(flank,flank+.09,abs(uv.x-vent.x));
+            cone*=smoothstep(.2,.72,uv.y)*(1.-smoothstep(.93,1.,uv.y));
+            vec2 screen=(uv+cone*vent.zw-view.zw)/view.xy*2.-1.;
+            gl_Position=vec4(screen,1.,1.);
+          #else
+            uv0=uv*view.xy+view.zw;
+            gl_Position=vec4(position.x,.6+(position.y-.6)*height,1.,1.);
+          #endif
         }`,
       fragmentShader: `
         uniform sampler2D image;
         uniform float height;
+        ${theme.m87 ? ringGlow : ''}
         varying vec2 uv0;
         void main(){
           vec3 c=texture2D(image,uv0).rgb;
+          ${theme.m87 ? 'c = accretion(c, uv0);' : ''}
           if(height<1.) c*=smoothstep(0.,.12*(1.-height),min(uv0.y,1.-uv0.y));
           gl_FragColor=vec4(c*vec3(.72,.81,.87),1.);
           #include <colorspace_fragment>
@@ -118,8 +140,8 @@ export class Landscape extends T.Group {
     this.animate = environments[theme.id].far(this, rng(731 + theme.seed), theme)
   }
 
-  update(t, aspect = 16 / 9) {
-    this.animate?.(t, aspect)
+  update(t, aspect = 16 / 9, intro = false) {
+    this.animate?.(t, aspect, intro)
   }
 }
 

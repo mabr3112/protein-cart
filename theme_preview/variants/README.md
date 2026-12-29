@@ -2,7 +2,7 @@
 
 Open [the gallery](index.html) from disk for 64 stills and 12 silent runs. Select a camera, then switch themes with the arrow keys or grades with 1, 2 and 3. Click a still to see it at full resolution. The [theme sheet](themes.jpg) pairs the two trials in three worlds. The [grade sheet](grades.jpg) shows every slope in profile.
 
-The [race lineup](index.html#lineup) shows one section from an actual race in each of the 16 themes. The [lineup sheet](lineup.jpg) puts them side by side. Eight themes have β-slides and eight have ragged helices. A protein must have the right structure for the chosen element.
+The [race lineup](index.html#lineup) shows one section from an actual race in each of the 16 themes. The [lineup sheet](lineup.jpg) puts them side by side. Glass Tide can combine β-slides and ragged helices. In its live trials, follow the sugar around icebergs and use Shift to smash a frozen ring.
 
 To play, run `npm start -- --local --variants` from the project root and open **Track previews**. Choose **Drive**, then **Drive** for manual control or **Watch a run** for a demonstration. You can take over at any point. Throttle is automatic. Use the arrow keys to steer and brake, Alt to drift, Space to jump, Shift to boost, 1 to shoot, R to restart and Esc to pause. Touch controls appear during the run.
 
@@ -15,7 +15,7 @@ The sample uses residues 92–100 of GFP Glow (1GFL, chain A). The selected grad
 The candidate selector looks for a sheet with at least 92 m of road, clear of cylinders and disulfide bridges, followed by at least 15° of steering over 72 m. It avoids entries sharper than 60° and aims for one qualifying sheet per 75 residues. The trial isolates one such stretch with a short approach and exit.
 
 - The road widens by 15%. Speed rises by 38% and steering and drift control drop by half. The nose tilts 6.5° above level on the 40% grade. The skids leave fading contact traces.
-- Boosts add 80% of their usual extra speed and acceleration. The slide trial starts with five O₂ rounds. Tap fire once for a regular shot or twice for a mega shot, even while jumping.
+- Boosts add 80% of their usual extra speed and acceleration. The slide trial starts with three O₂ rounds and one mega shot. Press **1** to shoot O₂ and **2** to use an item, even while jumping.
 - N and Q open larger gaps with a single item box. T gaps have a shield and S or C gaps have oxygen ammo. Jump through the middle for the prize or take the intact rim. In the trial, Q94 has a box and T97 a shield.
 - Charged D, E, K, R, H and aromatic F, Y, W break alternating edges. The sample has five broken edges. Falling through an opening gives you a longer run-up to try again.
 

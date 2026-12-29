@@ -5,21 +5,21 @@ Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#ra
 | Set | Cup | First | Second | Third | Fourth | km |
 | --- | --- | --- | --- | --- | --- | ---: |
 | Standard | Lantern Cup | Dot5 Dash | OBP Iceway | Tudor Ridge | Glyoxalase Gorge | 30.85 |
-| Standard | Orbit Cup | Mog1 Junction | ITPase Run | Fibrillin Arc | Inositol Cyclone | 35.83 |
+| Standard | Orbit Cup | Mog1 Junction | ATP Synthase Spin | Fibrillin Arc | Inositol Cyclone | 36.08 |
 | Standard | Helix Cup | GCN5 Spiral | Arf2 Express | Reductase Rush | PCNA Climb | 38.49 |
 | Standard | Prism Cup | Starch Cascade | Ras Relay | Adaptin Arc | Atg7 Afterglow | 43.37 |
 | Wild folds | Lantern Cup | Myoglobin Run | Ferritin Vault | Tsr Hairpin | Tropomyosin Spire | 23.50 |
-| Wild folds | Orbit Cup | Milk Run | Aquaporin Locks | Crystallin Lens | Papain Slalom | 32.77 |
+| Wild folds | Orbit Cup | Milk Run | ADP/ATP Exchange | Crystallin Lens | Papain Slalom | 33.03 |
 | Wild folds | Helix Cup | TIM Barrel | OmpA Ramparts | GFP Glow | Carbonic Curves | 43.30 |
 | Wild folds | Prism Cup | Porin Passage | Transducin Wheel | Pectate Spiral | Fibronectin Run | 68.33 |
 | Disulfides | Lantern Cup | Crambin Crescent | Albumin Arch | Lipase Crossing | Barley Braids | 18.49 |
-| Disulfides | Orbit Cup | Ovalbumin Oval | Brazzein Belt | BPTI Eclipse | RNase Triple Twist | 28.59 |
+| Disulfides | Orbit Cup | Ovalbumin Oval | Oxidase Circuit | BPTI Eclipse | RNase Triple Twist | 25.62 |
 | Disulfides | Helix Cup | Peroxidase Tide | Antibody Alley | Elastase Switchback | Copper Coil | 42.55 |
 | Disulfides | Prism Cup | Lactalbumin Links | Trypsin Turnpike | Transferrin Twin | Thaumatin Halo | 72.24 |
 
 ![The Wild Prism Cup in the second set](../theme_preview/course-sets/wild-prism.jpg)
 
-Each Disulfides cup race begins with a three-second view of all observed protein chains. The rest of the structure fades away over 0.6 seconds, leaving the circuit in place before the camera moves in.
+ATP Synthase Spin and the Disulfides races begin with a three-second view of all observed protein chains. The rest of the structure fades away over 0.6 seconds, leaving the route in place before the camera moves in.
 
 The [opening flyover](../theme_preview/course-sets/fly.jpg) shows the fold, its name and what it does. The same note appears [while you wait at the finish](../theme_preview/course-sets/wait.jpg) and stays on the [score sheet](../theme_preview/course-sets/standings.jpg). These notes describe the named proteins. The road sometimes covers only the domain or chain available in the linked structure.
 
@@ -36,7 +36,7 @@ All these courses also work as single races and in custom series. Use **My track
 
 ## Source chains and course measurements
 
-Each sprint uses all observed Cα positions from one author chain in the first model of the linked PDB entry. Some entries cover a domain, construct or variant of a larger protein. The numbers describe the playable trace. A missing terminus contributes no extra road.
+Sprints follow one author chain from the first model of the linked PDB entry. [ATP Synthase Spin](themes/03-mitochondrion.md) uses observed Cα positions 66–265 of chain D, residues 74–273 in the authors’ numbering. This section of the β subunit includes its nucleotide binding pocket. All other sprints use the full observed chain. Some entries cover a domain, construct or variant of a larger protein. The numbers describe the playable trace. A missing terminus contributes no extra road.
 
 The game reads helix and sheet spans from mmCIF annotations. It counts every remaining position as loop. The baker rejects gaps longer than 4.2 Å between successive Cα positions. Preview colors show the share of residues in each section. On circuits the two cysteines for each crossing count as bridge anchors. Sprint distances include the grid, finish straight and compressed helix axes.
 
@@ -51,7 +51,7 @@ The 16 standard courses have 150–300 observed residues. Helices account for 30
 | Tudor Ridge | [3NTK · A](https://www.rcsb.org/structure/3NTK) | Winter Observatory | 169 | 48 | 63 | 58 | 43.2% | 34.3% | 7.48 |
 | Glyoxalase Gorge | [1XM8 · A](https://www.rcsb.org/structure/1XM8) | Lava Caldera | 254 | 118 | 62 | 74 | 65.6% | 29.1% | 9.79 |
 | Mog1 Junction | [1EQ6 · A](https://www.rcsb.org/structure/1EQ6) | Vesper Station | 189 | 55 | 73 | 61 | 43.0% | 32.3% | 8.57 |
-| ITPase Run | [2CAR · A](https://www.rcsb.org/structure/2CAR) | Silent Belt | 196 | 84 | 47 | 65 | 64.1% | 33.2% | 7.89 |
+| ATP Synthase Spin | [6ZPO · D](https://www.rcsb.org/structure/6ZPO) | Mitochondrion | 200 | 85 | 39 | 76 | 68.5% | 38.0% | 8.14 |
 | Fibrillin Arc | [9JWR · A](https://www.rcsb.org/structure/9JWR) | Midnight Transit | 197 | 80 | 75 | 42 | 51.6% | 21.3% | 8.42 |
 | Inositol Cyclone | [2BJI · A](https://www.rcsb.org/structure/2BJI) | Crown of Storms | 274 | 118 | 66 | 90 | 64.1% | 32.8% | 10.95 |
 | GCN5 Spiral | [1Z4R · A](https://www.rcsb.org/structure/1Z4R) | Nuclear Tides | 163 | 67 | 47 | 49 | 58.8% | 30.1% | 6.69 |
@@ -68,7 +68,7 @@ The 16 standard courses have 150–300 observed residues. Helices account for 30
 The second set allows 150–400 observed residues and has no balance requirement. The roads get longer from the first heat of Lantern Cup to the last of Prism Cup. This order uses driving distance, since the helix compression can turn a long chain into a short race.
 
 - **Lantern** starts with four chains whose structured regions are all helical. [Tropomyosin](https://www.rcsb.org/structure/1C1G) has a single 281-residue helix.
-- **Orbit** switches between a milk protein, a water channel, a lens protein and papain. Over half of Papain Slalom is loop by residue count.
+- **Orbit** switches between a milk protein, a mitochondrial carrier, a lens protein and papain. Over half of Papain Slalom is loop by residue count.
 - **Helix** includes the barrel of [OmpA](https://www.rcsb.org/structure/1BXW), with no annotated helix, and the long winding loops of carbonic anhydrase II.
 - **Prism** ends with [pectate lyase C](https://www.rcsb.org/structure/1PLU), 62.2% loop, and [fibronectin repeats 7–10](https://www.rcsb.org/structure/1FNF), four consecutive β-sandwiches with no annotated helix.
 
@@ -79,7 +79,7 @@ The second set allows 150–400 observed residues and has no balance requirement
 | Tsr Hairpin | [1QU7 · A](https://www.rcsb.org/structure/1QU7) | Winter Observatory | 227 | 218 | 0 | 9 | 100.0% | 4.0% | 6.46 |
 | Tropomyosin Spire | [1C1G · A](https://www.rcsb.org/structure/1C1G) | Lava Caldera | 284 | 281 | 0 | 3 | 100.0% | 1.1% | 7.02 |
 | Milk Run | [1BEB · A](https://www.rcsb.org/structure/1BEB) | Vesper Station | 156 | 25 | 57 | 74 | 30.5% | 47.4% | 7.42 |
-| Aquaporin Locks | [1J4N · A](https://www.rcsb.org/structure/1J4N) | Silent Belt | 249 | 182 | 0 | 67 | 100.0% | 26.9% | 7.94 |
+| ADP/ATP Exchange | [1OKC · A](https://www.rcsb.org/structure/1OKC) | Mitochondrion | 292 | 257 | 0 | 35 | 100.0% | 12.0% | 8.21 |
 | Crystallin Lens | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | Midnight Transit | 173 | 20 | 84 | 69 | 19.2% | 39.9% | 8.36 |
 | Papain Slalom | [9PAP · A](https://www.rcsb.org/structure/9PAP) | Crown of Storms | 212 | 58 | 42 | 112 | 58.0% | 52.8% | 9.04 |
 | TIM Barrel | [8TIM · A](https://www.rcsb.org/structure/8TIM) | Nuclear Tides | 247 | 117 | 39 | 91 | 75.0% | 36.8% | 9.71 |
@@ -102,7 +102,7 @@ Each lap follows one or more stretches of backbone. Read each row from left to r
 | Lipase Crossing | [1TCA · A](https://www.rcsb.org/structure/1TCA) | Winter Observatory | 22 → 64 | 43 | 1.67 | 5.01 |
 | Barley Braids | [1LIP · A](https://www.rcsb.org/structure/1LIP) | Lava Caldera | 3 → 28 / 73 → 87 / 48 → 50 | 44 | 1.74 | 5.21 |
 | Ovalbumin Oval | [1OVA · A](https://www.rcsb.org/structure/1OVA) | Vesper Station | 73 → 120 | 48 | 2.06 | 6.17 |
-| Brazzein Belt | [1BRZ · A](https://www.rcsb.org/structure/1BRZ) | Silent Belt | 4 → 52 | 49 | 2.20 | 6.61 |
+| Oxidase Circuit | [1OCC · H](https://www.rcsb.org/structure/1OCC) | Mitochondrion | 19 → 54 | 36 | 1.22 | 3.65 |
 | BPTI Eclipse | [5PTI · A](https://www.rcsb.org/structure/5PTI) | Midnight Transit | 5 → 55 | 51 | 2.39 | 7.18 |
 | RNase Triple Twist | [5RSA · A](https://www.rcsb.org/structure/5RSA) | Crown of Storms | 26 → 40 / 95 → 110 / 58 → 84 | 58 | 2.87 | 8.62 |
 | Peroxidase Tide | [1HCH · A](https://www.rcsb.org/structure/1HCH) | Nuclear Tides | 11 → 91 | 81 | 2.78 | 8.33 |
@@ -143,7 +143,7 @@ Some deposits lack coordinates for part of the sequence. The baker and live draw
 | [Tudor](https://pmc.ncbi.nlm.nih.gov/articles/PMC4152741/) | Fruit fly | Fruit flies need this protein to form future egg and sperm cells. |
 | [Glyoxalase II](https://www.ncbi.nlm.nih.gov/gene/817693) | Thale cress | This enzyme helps plants clear a toxic by-product of sugar metabolism. |
 | [Mog1](https://www.ncbi.nlm.nih.gov/Structure/cdd/cddsrv.cgi?uid=238137) | Yeast | In yeast, it binds Ran and helps proteins enter the cell nucleus. |
-| [Inosine triphosphate pyrophosphatase](https://www.rcsb.org/structure/2CAR) | Human | This human enzyme removes faulty building blocks of DNA and RNA. |
+| [ATP synthase β](https://www.rcsb.org/structure/6ZPO) | Cow | Race through a catalytic subunit where ADP and phosphate join to form ATP. |
 | [Fibrillin 5 homolog](https://www.nature.com/articles/s41477-025-02184-6) | Rice | Rice plants use it to make an electron carrier for photosynthesis. |
 | [Inositol monophosphatase](https://www.rcsb.org/structure/2BJI) | Cow | This enzyme recycles inositol, which cells use to relay signals. |
 | [Histone acetyltransferase GCN5](https://www.rcsb.org/structure/1Z4R) | Human | It adds acetyl groups to the histones that DNA wraps around. |
@@ -159,7 +159,7 @@ Some deposits lack coordinates for part of the sequence. The baker and live draw
 | [Serine receptor Tsr](https://www.rcsb.org/structure/1QU7) | E. coli | This receptor helps bacteria sense serine and steer toward food. |
 | [Tropomyosin](https://www.rcsb.org/structure/1C1G) | Pig | It lies along actin filaments and helps control muscle contraction. |
 | [β-Lactoglobulin](https://www.rcsb.org/structure/1BEB) | Cow | This milk protein binds small fat-soluble molecules in a pocket. |
-| [Aquaporin 1](https://www.rcsb.org/structure/1J4N) | Cow | This channel lets water cross cell membranes through narrow pores. |
+| [ADP/ATP carrier](https://www.rcsb.org/structure/1OKC) | Cow | This carrier brings ADP into the mitochondrial matrix and sends ATP out. |
 | [γD-Crystallin](https://www.rcsb.org/structure/1HK0) | Human | This long-lived protein helps the lens of the eye focus light. |
 | [Papain](https://www.rcsb.org/structure/9PAP) | Papaya | This enzyme in papaya latex cuts proteins into peptides. |
 | [Triosephosphate isomerase](https://www.rcsb.org/structure/8TIM) | Chicken | It converts one three-carbon sugar phosphate into another during glycolysis. |
@@ -175,7 +175,7 @@ Some deposits lack coordinates for part of the sequence. The baker and live draw
 | [Lipase B](https://www.rcsb.org/structure/1TCA) | Candida antarctica | This yeast enzyme can split the ester bonds in fats. |
 | [Lipid transfer protein](https://www.rcsb.org/structure/1LIP) | Barley | A pocket inside this barley protein can hold a lipid. |
 | [Ovalbumin](https://www.rcsb.org/structure/1OVA) | Chicken | Ovalbumin is the most abundant protein in chicken egg white. |
-| [Brazzein](https://www.rcsb.org/structure/1BRZ) | Pentadiplandra brazzeana | This small, sweet protein comes from the fruit of an African plant. |
+| [Cytochrome c oxidase](https://www.rcsb.org/structure/1OCC) | Cow | This enzyme uses oxygen and pumps protons across the inner mitochondrial membrane. |
 | [Trypsin inhibitor](https://www.rcsb.org/structure/5PTI) | Cow | This protein fits into the active site of trypsin and blocks it. |
 | [Ribonuclease A](https://www.rcsb.org/structure/5RSA) | Cow | This enzyme from the pancreas cuts RNA into shorter pieces. |
 | [Horseradish peroxidase](https://www.rcsb.org/structure/1HCH) | Horseradish | This plant enzyme uses hydrogen peroxide to oxidize other molecules. |
@@ -218,19 +218,20 @@ Each CPU racer has a ribbon trace and a smoothed heavy-atom envelope from its ow
 
 ## Rebuild the models and courses
 
-The game ships with these assets and runs offline. To regenerate them, use the [RCSB file service](https://www.rcsb.org/docs/programmatic-access/file-download-services) to get the mmCIF files. PDB archive data are available under [CC0](https://www.rcsb.org/pages/usage-policy). The source links above include authors and original publications. The course baker needs Node.js. The model baker uses Python 3.10 or later with Biopython, NumPy, SciPy and scikit-image.
+The game ships with these assets and runs offline. To regenerate them, use the [RCSB file service](https://www.rcsb.org/docs/programmatic-access/file-download-services) to get the mmCIF files. PDB archive data are available under [CC0](https://www.rcsb.org/pages/usage-policy). The source links above include authors and original publications. The course baker needs Node.js. The model baker uses Python 3.10 or later with Biopython, NumPy, SciPy and scikit-image. The synthase surface also needs `fast-simplification`.
 
 ```sh
 src=$(mktemp -d)
-for id in 2A4V 3NTK 3FIQ 1EQ6 2CAR 2BJI 9JWR 1XM8 4PYH 1I7P 1Z4R 1MR3 3T7F 3GPN 5P21 1B9K \
-          1MBN 1IES 1QU7 1C1G 1BEB 1J4N 1HK0 9PAP 8TIM 1BXW 1GFL 2CBA 2POR 1TBG 1PLU 1FNF \
-          1CRN 1AO6 1TCA 1LIP 1OVA 1BRZ 5PTI 5RSA 1HCH 1CLY 1QNJ 2C9V 1A4V 2PTN 1A8E 3AL7 \
-          2HHB 4INS 1UBQ 1CLL 2VB1 1EZG 2POL 1AVD 1FHA 1U19 1SMD
+for id in 2A4V 3NTK 3FIQ 1EQ6 6ZPO 2BJI 9JWR 1XM8 4PYH 1I7P 1Z4R 1MR3 3T7F 3GPN 5P21 1B9K \
+          1MBN 1IES 1QU7 1C1G 1BEB 1OKC 1HK0 9PAP 8TIM 1BXW 1GFL 2CBA 2POR 1TBG 1PLU 1FNF \
+          1CRN 1AO6 1TCA 1LIP 1OVA 1OCC 5PTI 5RSA 1HCH 1CLY 1QNJ 2C9V 1A4V 2PTN 1A8E 3AL7 \
+          1J4N 2HHB 4INS 1UBQ 1CLL 2VB1 1EZG 2POL 1AVD 1FHA 1U19 1SMD
 do
   curl -fL "https://files.rcsb.org/download/$id.cif" -o "$src/$id.cif" || break
 done
 node tools/bake-circuits.js --source "$src" --output public/assets/circuits.js --overwrite
 node tools/bake-disulfides.js --source "$src" --output public/assets/disulfides.js --overwrite
+python tools/bake_synthase.py --source "$src/6ZPO.cif" --output public/assets --overwrite
 python tools/bake_rivals.py --source "$src" --output public/assets/rivals --overwrite
 npm test
 npm run test:prix

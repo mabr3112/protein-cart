@@ -7,6 +7,7 @@ import { parseStructure, circuitFromChain } from '../public/structure.js'
 import { eligibleCircuit } from '../public/disulfides.js'
 import { standard, wild } from '../public/assets/circuits.js'
 import { themes } from '../public/themes.js'
+import { cartoon } from './course-cartoon.js'
 
 // Observed Cα positions, including both cysteines in each backbone run.
 const lineup = [
@@ -15,7 +16,7 @@ const lineup = [
   ['1TCA', 'A', 'Lipase Crossing', 'winter-observatory', [[22, 64]]],
   ['1LIP', 'A', 'Barley Braids', 'caldera-of-bells', [[3, 28], [73, 87], [48, 50]]],
   ['1OVA', 'A', 'Ovalbumin Oval', 'vesper-station', [[73, 120]]],
-  ['1BRZ', 'A', 'Brazzein Belt', 'silent-belt', [[4, 52]]],
+  ['1OCC', 'H', 'Oxidase Circuit', 'mitochondrion', [[19, 54]]],
   ['5PTI', 'A', 'BPTI Eclipse', 'midnight-transit', [[5, 55]]],
   ['5RSA', 'A', 'RNase Triple Twist', 'crown-of-storms', [[26, 40], [95, 110], [58, 84]]],
   ['1HCH', 'A', 'Peroxidase Tide', 'nuclear-tides', [[11, 91]]],
@@ -27,20 +28,6 @@ const lineup = [
   ['1A8E', 'A', 'Transferrin Twin', 'shadow-of-m87', [[116, 135], [329, 192]]],
   ['3AL7', 'A', 'Thaumatin Halo', 'last-spectrum', [[9, 204]]],
 ]
-
-// Keep the full cartoon separate from the playable path. Break ribbons
-// at missing residues and between chains, in the original coordinate frame.
-function cartoon(chains) {
-  const paths = []
-  for (const { ca, sections } of chains) {
-    for (const [i, point] of ca.entries()) {
-      if (!i || Math.hypot(...point.map((v, j) => v - ca[i - 1][j])) > 7) paths.push({ ca: [], ss: '' })
-      paths.at(-1).ca.push(point)
-      paths.at(-1).ss += sections[i] || '-'
-    }
-  }
-  return paths
-}
 
 const { values: { source, output, overwrite } } = parseArgs({
   options: { source: { type: 'string' }, output: { type: 'string' }, overwrite: { type: 'boolean' } },

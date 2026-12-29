@@ -2,7 +2,7 @@
 
 **`polymerase-drift` · Cell nucleus · Replication** · [Shared art direction and integration](README.md)
 
-A shaft of turquoise light reaches down from the nuclear envelope. On one side an enormous duplex turns in the gloom. On the other a DNA polymerase grips the strand emerging through a three-part sliding clamp.
+Parental DNA slides under a gold helicase beneath the nuclear pore. The two strands separate. A copper polymerase stays near the fork on the left. A violet polymerase works down the right arm, releases its product and returns to a new primer.
 
 ## Distant painting
 
@@ -13,9 +13,10 @@ Keep the DNA, polymerase, clamp and free bases in the 3D layer. A painted coil c
 ## Build the layers
 
 - **Color and light.** Distinguish this view from Nuclear Tides with deep marine blue, copper, oxidized bronze and light filtering through the pore above.
-- **Far scenery.** Use the deposited coordinates of [human polymerase δ bound to PCNA and DNA, PDB 6TNY](https://www.rcsb.org/structure/6TNY). Keep the polymerase subunits, trimeric ring, primer, template and incoming dTTP in a common frame. Preserve the 23 resolved primer-template pairs. Continue from the exposed end with [idealized B-DNA](https://pmc.ncbi.nlm.nih.gov/articles/PMC8465297/) at 10.5 base pairs per turn and 3.4 Å rise. Make two unequal grooves, right-handed twist, antiparallel strands, and [two contacts for A–T and three for G–C](https://pmc.ncbi.nlm.nih.gov/articles/PMC3692354/) legible at large scale.
-- **Beside the track.** Show free A, T, C and G as separate ball-and-stick models with implicit hydrogen. They are scenery. Polymerase uses nucleoside triphosphates, and the incoming nucleotide in the deposited complex is separate from the primer.
-- **Motion and road.** Turn the large duplex as a single rigid body. Keep the sealed brass and blue paving steady. Give the checkered arch two right-handed helical inlays.
+- **Far scenery.** Use the seven subunit surfaces of [human polymerase δ with PCNA, PDB 6TNY](https://www.rcsb.org/structure/6TNY) for both polymerases. The leading enzyme uses the same shape as a stand-in. The bound primer locates each active site. Point the trimeric clamp toward the newly made duplex. The six-part helicase is a cartoon.
+- **Replication.** Follow the [continuous leading strand and discontinuous lagging strand](https://pmc.ncbi.nlm.nih.gov/articles/PMC2919282/). Mark the short primer pink. Incoming nucleotides carry three phosphates and match the exposed template. The loop compresses a fragment to 21 base pairs, two turns of [right-handed B-DNA](https://pmc.ncbi.nlm.nih.gov/articles/PMC8465297/). Show unequal grooves, antiparallel strands and [two contacts for A–T and three for G–C](https://pmc.ncbi.nlm.nih.gov/articles/PMC3692354/).
+- **Free bases.** Draw the same heavy atoms and bonds in the scenery, briefing and pickups. Omit sugar and phosphate. Keep the lettered hexagons for the small timers. Color the pickup carbons, bonds and glow with the [IGV base colors](https://igv.org/doc/desktop/UserGuide/tracks/alignments/viewing_alignments_basics/) with a bright gold for G.
+- **Motion and road.** Feed one repeat through the fork every eight seconds. Keep the sealed brass and blue paving steady. Give the checkered arch two right-handed helical inlays.
 
 ### Starting values for the theme
 
@@ -25,5 +26,5 @@ Keep the DNA, polymerase, clamp and free bases in the 3D layer. A painted coil c
 
 ## Check in a race
 
-- Verify that the clamp surrounds the exiting DNA and that both grooves remain distinct. Check both sides in portrait. Keep the central view clear of free bases.
-- The exposed extensions, giant second helix and arch inlays illustrate geometry at different scales. These are stylized molecular cartoons. The added sequence is decorative and does not describe the player's loaded protein.
+- Check the split, both clamps and the recycling motion in the five-second briefing and behind the road. The illustrated DNA sequence is decorative. The road follows the selected protein.
+- At each eligible residue, check for three matching pickups side by side, including on the safe rim of a slide. A racer can take one and leave two for rivals. Check independent five-second timers and the count and next expiry on each badge.

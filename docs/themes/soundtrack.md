@@ -19,7 +19,7 @@ The two title columns give quarter notes per minute. Style, length, integrated l
 | Winter Observatory | Sidereal · 156 | [Perihelion](../../public/scores/winter-observatory.js) · 165 | Clockwork waltz | 87.3 | -16.9 | -4.5 |
 | Glass Tide | Iceblink · 172 | [Pressure Crack](../../public/scores/glass-tide.js) · 178 | Neurofunk | 86.3 | -17.0 | -3.5 |
 | Vesper Station | Night Shift · 130 | [Grid Failure](../../public/scores/vesper-station.js) · 142 | Italo Eurobeat | 94.6 | -16.9 | -2.4 |
-| Silent Belt | Dust Signal · 108 | [Iron Spurs](../../public/scores/silent-belt.js) · 119 | Outlaw breaks | 96.8 | -16.9 | -3.2 |
+| Mitochondrion | Dust Signal · 108 | [Iron Spurs](../../public/scores/silent-belt.js) · 119 | Outlaw breaks | 96.8 | -16.9 | -3.2 |
 | Crown of Storms | Isobar · 152 | [Storm Surge](../../public/scores/crown-of-storms.js) · 161 | Triplet hard dance | 83.5 | -17.0 | -2.9 |
 | Midnight Transit | Penumbra · 130 | [Noon at Zero](../../public/scores/midnight-transit.js) · 141 | Darkwave Eurobeat | 95.3 | -17.2 | -1.5 |
 | Lava Caldera | Cinder Pulse · 166 | [Core Breach](../../public/scores/caldera-of-bells.js) · 180 | Dark drum and bass | 85.3 | -16.6 | -2.9 |

@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { previewTrack, raceSection } from './course.js'
 import { World } from '../../public/world.js'
-import { Race, topSpeed } from '../../public/race.js'
-import { MEGA_COST } from '../../public/items.js'
+import { giveItem, MAX_AMMO, Race, topSpeed } from '../../public/race.js'
 import { rng } from '../../public/random.js'
 
 const lineup = [{ id: 1, car: 0, name: 'Pilot', jet: 0, buffer: 0 }]
@@ -24,11 +23,15 @@ export async function makeStage(renderer, theme, kind, grade, index) {
   T.DefaultLoadingManager.onLoad = undefined
   let race, driver
   function reset() {
+    world.ice?.clearBursts()
     race = new Race(track, lineup, rng(42))
     driver = race.racers[0]
     Object.assign(driver, { d: preview.start - 20, v: topSpeed(driver), x: 0 })
     // The short descent may start beyond the last regular oxygen row.
-    if (kind === 'slide') driver.ammo = MEGA_COST
+    if (kind === 'slide') {
+      driver.ammo = MAX_AMMO
+      giveItem(driver, 'mega')
+    }
     race.time = 12
   }
   reset()
@@ -37,6 +40,8 @@ export async function makeStage(renderer, theme, kind, grade, index) {
     race.step()
     const events = race.events.splice(0)
     world.sparks.emit(events, race.time)
+    world.ice?.emit(events, race.time)
+    world.polysome?.emit(events, race.time)
     return events
   }
   function view(time, dt, mode = 'chase', angle = 0) {

@@ -1,13 +1,15 @@
-// Browser-side import. Keep only the cartoon and residues that affect racing.
+// Browser-side import. Keep the cartoon and its full one-letter sequence.
 // The raw structure and numbering used to match annotations stay local.
 import { checkedCourse, MIN_RESIDUES } from './course.js'
 import { bridgeSpan, MIN_BRIDGE_GAP } from './disulfides.js'
 
-const traitsByResidue = new Map(Object.entries({
-  PRO: 'P', GLY: 'G', VAL: 'V', LEU: 'L', ILE: 'I', GLU: 'E', GLN: 'Q',
-  ASP: 'D', ASN: 'N', SER: 'S', THR: 'T', TYR: 'Y', CYS: 'C', PHE: 'F', TRP: 'W',
-  ARG: 'R', LYS: 'K', HIS: 'H',
+const aminoAcids = new Map(Object.entries({
+  ALA: 'A', CYS: 'C', ASP: 'D', GLU: 'E', PHE: 'F', GLY: 'G', HIS: 'H', ILE: 'I', LYS: 'K', LEU: 'L',
+  MET: 'M', ASN: 'N', PRO: 'P', GLN: 'Q', ARG: 'R', SER: 'S', THR: 'T', VAL: 'V', TRP: 'W', TYR: 'Y',
 }))
+
+// Apply a deposited parent only to the matching modified residue at that site.
+const site = (chain, key, residue) => chain + ':' + key + ':' + residue
 
 function readPdb(text, record) {
   for (const [line] of text.matchAll(/[^\r\n]+/g)) {
@@ -22,6 +24,9 @@ function readPdb(text, record) {
       record.atom(line.slice(21, 22).trim(), line.slice(22, 27).trim(),
         [30, 38, 46].map(i => line.slice(i, i + 8).trim()), line[16]?.trim(), line.slice(54, 60).trim(),
         line.slice(17, 20).trim(), atom)
+    } else if (type === 'MODRES' && line.length >= 27) {
+      record.parents.set(site(line[16].trim(), line.slice(18, 23).trim(), line.slice(12, 15).trim()),
+        line.slice(24, 27).trim())
     } else if (type === 'SSBOND' && line.length >= 35 && line[15] === line[29] &&
         (line.slice(59, 65).trim() || '1555') === (line.slice(66, 72).trim() || '1555')) {
       record.bond(line[15].trim(), line.slice(17, 22).trim(), line.slice(31, 36).trim())
@@ -53,11 +58,13 @@ function* tokens(text) {
 
 function readCif(text, record) {
   let model
-  const keep = new Set(['_atom_site', '_struct_conf', '_struct_sheet_range', '_struct_conn', '_entry', '_entity'])
+  const keep = new Set(['_atom_site', '_struct_conf', '_struct_sheet_range', '_struct_conn', '_entry', '_entity',
+    '_pdbx_struct_mod_residue'])
   const nonPolymers = new Set(), candidates = []
-  const connections = [], labels = new Map()
+  const connections = [], modifications = [], labels = new Map()
   function consume(group, r) {
     if (group === '_entry') record.id = r.id
+    if (group === '_pdbx_struct_mod_residue' && r.parent_comp_id) modifications.push(r)
     if (group === '_entity') {
       if (r.id && r.type && r.type.toLowerCase() !== 'polymer') nonPolymers.add(r.id)
       if (record.entity && r.id === record.entity) record.description = r.pdbx_description
@@ -72,7 +79,7 @@ function readCif(text, record) {
       const seq = r.auth_seq_id || r.label_seq_id
       const chain = r.auth_asym_id || r.label_asym_id || '', key = seq && seq + (r.pdbx_pdb_ins_code || '')
       const residue = r.label_comp_id || r.auth_comp_id
-      if (atom === 'CA' && residue === 'CYS' && r.label_seq_id) {
+      if (atom === 'CA' && (residue === 'CYS' || !aminoAcids.has(residue)) && r.label_seq_id) {
         labels.set(r.label_asym_id + ':' + r.label_seq_id, { chain, key })
       }
       candidates.push([r.label_entity_id, chain, key, [r.cartn_x, r.cartn_y, r.cartn_z],
@@ -141,7 +148,14 @@ function readCif(text, record) {
   for (const [id, ...atom] of candidates) {
     if (!nonPolymers.has(id)) record.atom(...atom)
   }
-  // Connection tables may precede the atoms and may supply only label IDs.
+  // Both tables may precede the atoms and may supply only label IDs.
+  for (const row of modifications) {
+    const { chain, key } = labels.get(row.label_asym_id + ':' + row.label_seq_id) ?? {
+      chain: row.auth_asym_id || row.label_asym_id || '',
+      key: (row.auth_seq_id || row.label_seq_id) + (row.pdb_ins_code || ''),
+    }
+    record.parents.set(site(chain, key, row.label_comp_id || row.auth_comp_id), row.parent_comp_id)
+  }
   for (const row of connections) {
     const [a, b] = ['ptnr1', 'ptnr2'].map(p =>
       labels.get(row[p + '_label_asym_id'] + ':' + row[p + '_label_seq_id']) ?? {
@@ -176,7 +190,7 @@ function inferSections(ca) {
 export function parseStructure(text, entity) {
   const atoms = new Map(), ranges = new Map(), sulfurs = new Map(), bonds = new Map()
   const record = {
-    id: '', entity,
+    id: '', entity, parents: new Map(),
     bond(chain, a, b) {
       if (!bonds.has(chain)) bonds.set(chain, [])
       bonds.get(chain).push([a, b])
@@ -194,8 +208,7 @@ export function parseStructure(text, entity) {
       const score = Number(occupancy || 1) || 0
       const prev = residues.get(key)
       if (!prev || score > prev.score || (score === prev.score && (!alt || (alt === 'A' && prev.alt)))) {
-        const trait = traitsByResidue.get(residue?.toUpperCase()) ?? '-'
-        residues.set(key, { point: xyz.map(Number), alt, score, trait })
+        residues.set(key, { point: xyz.map(Number), alt, score, residue })
       }
     },
     range(type, chain, a, b) {
@@ -210,7 +223,8 @@ export function parseStructure(text, entity) {
     if (residues.size < MIN_RESIDUES) continue
     const indices = new Map([...residues.keys()].map((key, i) => [key, i]))
     const ca = Array.from(residues.values(), item => item.point)
-    const traits = Array.from(residues.values(), item => item.trait).join('')
+    const traits = Array.from(residues, ([key, { residue }]) =>
+      aminoAcids.get(residue?.toUpperCase()) ?? aminoAcids.get(record.parents.get(site(id, key, residue))) ?? '-').join('')
     const sections = Array(ca.length).fill('')
     for (const { type, a, b } of ranges.get(id) || []) {
       const start = indices.get(a), end = indices.get(b)

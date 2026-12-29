@@ -15,8 +15,14 @@ Make the missing section a crooked, tapering void. A viewer should almost see a 
 - **Color and light.** Use night `#090C20` and crystal shadow `#1C1A37`. Start the seven bands at `#BD394E`, `#D46B3A`, `#DCAC48`, `#36A37A`, `#3988C3`, `#514C98` and `#9959AD`. Limit saturated paint to roughly one fifth of the frame. Keep the racing lamps warm and steady.
 - **Far scenery.** Build two offset groups of black, uneven, tapered shards at different depths on one flank. Give each a single narrow colored bevel. During the normal camera drift the tips briefly line up like closing jaws, then slip apart. Leave a permanent gap around the central view. Batch both groups into one static mesh and let the existing camera movement do the work.
 - **Beside the track.** Repeat a split prism, a broken fan and a leaning shard with a dark chipped socket. Use broad matte faces. Keep the near bevels dim, one hue per cluster. Avoid repeating bright-dark stripes at speed.
-- **Motion.** Rely on parallax alone. Keep every hue fixed. Omit flashes, flicker, pulsing exposure, color cycling, screen distortion, camera shake and sudden lunges.
-- **Road and music.** Carry seven fixed colors across the full width of loops and β-sheets. Let the bands expand with each arrowhead, brighten over the sheet and fade to red on the helix. Cyan edges mark loops and gold edges mark sheets. Keep the boost and HUD cues intact. Count the uneven pulse of *Afterimage* in groups of three, two and two.
+- **Motion.** Keep the distant shards still. Let both purple curtains drift behind them. Draw seven of every twenty folds over the road and fade nearby rays as the camera passes. Keep the aurora monochromatic and confine the rotating spectrum to the portal face. Omit flashes, flicker, pulsing exposure, color cycling, screen distortion, camera shake and sudden lunges.
+- **Road and music.** Carry seven fixed colors across the full width of loops and β-sheets. Let the bands expand with each arrowhead, brighten over the sheet with less stone grain and fade to red on the helix. Cyan edges mark loops and gold edges mark sheets. Keep the boost and HUD cues intact. Count the uneven pulse of *Afterimage* in groups of three, two and two.
+
+### Jump portals
+
+Pair the purple **Braid** aurora with **Iris** portals (B + 3). Use the smooth rainbow floor from the Ser 129 slide on every β-sheet. Keep the opening round and centre it on a normal jump at each β-sheet Ser and Thr. Reduce the saturation of both the Iris rim and its vortex by 20%. The vortex stays 50% transparent so the racer can see a rival or a suspended slide prize through it.
+
+Cut the same jagged β-slide gap below every ring. Leave a drivable strip on both sides. Ordinary sheets keep their usual speed and steering, with Thr sugar suspended in the ring. Slides keep their original prizes.
 
 ### Starting values for the theme
 

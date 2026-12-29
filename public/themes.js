@@ -16,18 +16,21 @@ export const themes = [
   },
   {
     id: 'glass-tide', name: 'Glass Tide', element: 'ragged', sky: './assets/glass-tide.webp',
+    ice: true,
     focus: 0.70, portraitFocus: 0.67, seed: 101, fog: 0x355b7c, farFog: 0x285173,
     spill: [3.2, 0.72, 0.22], wick: '#ffe5b6', halo: '#ffb578', enamel: '#97e7ed',
   },
   {
     id: 'vesper-station', name: 'Vesper Station', element: 'slide', sky: './assets/vesper-station.webp',
+    station: true,
     focus: 0.27, portraitFocus: 0.22, seed: 102, fog: 0x40537c, farFog: 0x353e69,
     spill: [3.6, 0.86, 0.14], wick: '#ffecb6', halo: '#ffbb6c', enamel: '#eab772',
   },
   {
-    id: 'silent-belt', name: 'Silent Belt', element: 'ragged', sky: './assets/silent-belt.webp',
-    focus: 0.79, portraitFocus: 0.81, seed: 103, fog: 0x524252, farFog: 0x45323e,
-    spill: [2.7, 0.66, 0.26], wick: '#ffe7be', halo: '#eab17b', enamel: '#d4ac85',
+    id: 'mitochondrion', name: 'Mitochondrion', element: 'ragged', sky: './assets/mitochondrion.webp',
+    focus: 0.61, portraitFocus: 0.69, seed: 103, fog: 0x542e65, farFog: 0x482457,
+    spill: [2.1, 0.43, 0.59], wick: '#ffe6ad', halo: '#ff9399', enamel: '#ffb28e',
+    atpRain: true,
   },
   {
     id: 'crown-of-storms', name: 'Crown of Storms', element: 'ragged', sky: './assets/crown-of-storms.webp',
@@ -42,12 +45,14 @@ export const themes = [
   {
     id: 'caldera-of-bells', name: 'Lava Caldera', element: 'ragged', sky: './assets/caldera-of-bells.webp',
     focus: 0.25, portraitFocus: 0.18, seed: 106, fog: 0x504765, farFog: 0x56384a,
+    caldera: true,
     spill: [0.38, 1.22, 1.32], wick: '#bcf6ff', halo: '#76d9ed', enamel: '#84e2ed',
   },
   {
     id: 'orchid-flood', name: 'Orchid Flood', element: 'slide', sky: './assets/orchid-flood.webp',
     focus: 0.69, portraitFocus: 0.76, seed: 107, fog: 0x31586b, farFog: 0x235761,
     spill: [3.8, 0.68, 0.12], wick: '#ffe7a9', halo: '#ffb969', enamel: '#ecbd78',
+    branches: true,
   },
   {
     id: 'crista-cathedral', name: 'Crista Cathedral', element: 'slide', sky: './assets/crista-cathedral.webp',
@@ -66,23 +71,26 @@ export const themes = [
   },
   {
     id: 'last-spectrum', name: 'Last Spectrum', element: 'slide', sky: './assets/last-spectrum.webp',
+    spectrum: { speed: 1.07, width: 1.1, drift: 1.5, boxes: 1.3 },
     focus: 0.74, portraitFocus: 0.76, seed: 111, fog: 0x3c4269, farFog: 0x1d1b3d,
     spill: [3.3, 0.72, 0.16], wick: '#ffeab4', halo: '#ffb363', enamel: '#efbc72',
   },
   {
     id: 'polymerase-drift', name: 'Polymerase Drift', element: 'slide', sky: './assets/polymerase-drift.webp',
+    polymerase: true,
     focus: 0.69, portraitFocus: 0.73, seed: 112, fog: 0x304f70, farFog: 0x174762,
     spill: [3.4, 0.82, 0.23], wick: '#ffe6b5', halo: '#ffb672', enamel: '#70dfc6',
   },
   {
-    id: 'polysome-passage', name: 'Polysome Passage', element: 'ragged', sky: './assets/polysome-passage.webp',
+    id: 'polysome-passage', name: 'Polysome Passage', element: 'ragged', polysome: true, sky: './assets/polysome-passage.webp',
     focus: 0.63, portraitFocus: 0.71, seed: 113, fog: 0x25565b, farFog: 0x174c46,
     spill: [2.2, 1.52, 0.49], wick: '#fff6b8', halo: '#c3ffc0', enamel: '#77e1b5',
   },
   {
     id: 'shadow-of-m87', name: 'Shadow of M87', element: 'slide', sky: './assets/shadow-of-m87.webp',
-    focus: 0.42, portraitFocus: 0.73, portraitHeight: 0.37, seed: 114, fog: 0x321c28, farFog: 0x230f18,
-    spill: [4.2, 0.57, 0.09], wick: '#ffe4a0', halo: '#ff752e', enamel: '#ffa34d',
+    focus: 0.42, portraitFocus: 0.73, portraitHeight: 0.37, seed: 114, fog: 0x000000, farFog: 0x000000,
+    m87: true, tidalClock: false,
+    spill: [8.6, 1.42, 0.26], wick: '#fff2bf', halo: '#ff903b', enamel: '#ffa34d',
   },
 ]
 

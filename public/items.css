@@ -19,12 +19,12 @@
 #itemRack [data-count="3"]:after{box-shadow:-.43em 0 var(--item),.43em 0 var(--item)}
 #itemRack [data-count="2"]:after{transform:translateX(-.22em);box-shadow:.44em 0 var(--item)}
 /* Keep the spin and the reveal together, clear of the driving line. */
-#race{--reel-scale:1.5}
+#race{--reel-scale:1.5;--item-inset:28vw}
 #race[data-reel-size="200"]{--reel-scale:2}
 #itemRoll{
   --reel-unit:clamp(12px,min(1.32vw,2.18vh),24px);
   --reel-edge:2vw;
-  --reel-left:min(72vw,100vw - var(--reel-edge) - 10.6em);
+  --reel-left:min(100vw - var(--item-inset),100vw - var(--reel-edge) - 10.6em);
   position:absolute;top:50%;left:var(--reel-left);transform:translateY(-50%);
   display:flex;align-items:center;gap:.5em;z-index:2;
   padding:.26em .48em .26em .3em;width:min(12.3em,100vw - var(--reel-edge) - var(--reel-left));
@@ -72,7 +72,9 @@
 #effectStrip svg{width:1.47em;height:1.47em}
 #effectStrip #shieldTime,#shieldBoostTime{color:#8ffff0}
 #timers{
-  position:absolute;left:var(--edge);top:48%;transform:translateY(-50%);
+  /* Mirror the inner edge of the reel, leaving room for extra timer columns. */
+  position:absolute;left:var(--edge);top:48%;
+  transform:translate(max(0px,var(--item-inset) - var(--edge) - 100%),-50%);
   display:grid;gap:.32em;pointer-events:none;
   font:700 clamp(12px,min(1.6vw,2.7vh),30px)/1 Barlow,sans-serif;
   font-variant-numeric:tabular-nums;
@@ -114,9 +116,6 @@
 #drift:before{content:'';position:absolute;bottom:0;left:25%;width:2px;height:7px;z-index:1;background:var(--paper)}
 #drift.burst{color:#ff749d;box-shadow:inset 0 0 0 1px #ff719d,0 0 1.2em #ff335870}
 #drift.burst:after{background:linear-gradient(90deg,#ffb51c 25%,#ff407a 25%,#ffbcda)}
-#resources.ready>kbd{color:#ffe2ae;border-color:#ffb25d;box-shadow:0 0 .48em #ff872c99}
-#resources.extra #ammoCount{color:#ffdc81}
-#resources.extra #ammo .on{background:linear-gradient(#fffad0,#ffc155 43%,#c82611)}
 .charge.over #boostCount{color:#a7fff5}
 .charge.over #chargeBar i:after{
   content:'';position:absolute;inset:0 auto 0 0;width:var(--extra);background:linear-gradient(180deg,#298492,#adfff0 38%,#46d8fe);
@@ -124,12 +123,12 @@
 }
 #touch #dropLipid.boxed{border-color:var(--item);background:radial-gradient(#294965,#07152d);box-shadow:0 0 .6em var(--item)}
 #touch #dropLipid.boxed svg{margin:auto;width:66%;height:66%}
-#touch [data-key="64"].ready{border-color:#ffbf65;background:#852412;box-shadow:0 0 .68em #ff864f}
 #notice.danger{color:#ff8c56}
 @media (min-aspect-ratio: 2/1),(max-height:550px) and (orientation:landscape) {
   #effectStrip>span{font-size:1em}
 }
 @media (max-aspect-ratio:1/1){
+  #race{--item-inset:37vw}
   #time{font-size:clamp(11px,3.55vw,18px);padding-inline:.16em}
   #itemRoll{
     --reel-unit:clamp(9px,2.65vw,12px);
@@ -164,7 +163,7 @@
 @media (max-height:600px) and (orientation:landscape) {
   body.touch #race:not(.watching) #itemRoll{
     --reel-edge:calc(var(--edge) + min(14vh,70px) + 6px);
-    --reel-left:max(55vw,min(72vw,100vw - var(--reel-edge) - 9.8em));
+    --reel-left:max(55vw,min(100vw - var(--item-inset),100vw - var(--reel-edge) - 9.8em));
     padding-inline:.24em;gap:.32em;
   }
   body.touch .rollResult{font-size:min(.86em,2.56vw)}

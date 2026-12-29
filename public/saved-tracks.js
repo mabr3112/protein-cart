@@ -4,11 +4,14 @@ const FORMAT = 'protein-cart-track'
 // Older games would silently drive a lap as a sprint. Keep v1 for sprints.
 const version = course => course?.route ? 2 : 1
 
+// Keep the original IndexedDB key for opening and deleting pre-swap tracks.
+export const savedTheme = id => id === 'silent-belt' ? 'mitochondrion' : id
+
 // Persist just the recipe for rebuilding the road, including the resolved sky
 // even on a built-in course. Never save a raw structure, room or race state.
 function savedCourse(course) {
   if (course?.theme === undefined) throw new Error('This track is missing its theme.')
-  return checkedCourse(course)
+  return checkedCourse({ ...course, theme: savedTheme(course.theme) })
 }
 
 export function trackJSON(course) {

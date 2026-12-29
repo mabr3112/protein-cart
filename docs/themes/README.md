@@ -1,6 +1,6 @@
 # Protein Cart · Race environments
 
-The fourteen briefs join **Moonlit Valley** and **Winter Observatory** for 16 race environments. Each has one [Standard and one Wild folds circuit](../circuits.md) and [two race arrangements](soundtrack.md). The [comparison gallery](../../theme_preview/index.html) and [review notes](review.md) cover the first 14 environments.
+The fourteen briefs join **Moonlit Valley** and **Winter Observatory** for 16 race environments. Each has one [Standard and one Wild folds circuit](../circuits.md) and [two race arrangements](soundtrack.md). The [Mitochondrion gallery](../../theme_preview/mitochondrion/index.html) compares all 16 current environments. The original [comparison gallery](../../theme_preview/index.html) and [review notes](review.md) cover the first 14 environments.
 
 Each theme works with any protein. Pick **My tracks → Theme → Use course** to try one. For a new environment, work through one brief at a time. Compare it with the original valley, the observatory and a fresh structure import before moving on.
 
@@ -8,7 +8,7 @@ Each theme works with any protein. Pick **My tracks → Theme → Use course** t
 | --- | --- | --- |
 | [01 · Glass Tide](01-glass-tide.md) | Icy moon | Two frozen plumes beneath a planet that fills the sky |
 | [02 · Vesper Station](02-vesper-station.md) | Space station | An incomplete wheel with one neighborhood still awake |
-| [03 · Silent Belt](03-silent-belt.md) | Desolate asteroids | Two matching halves of a dead moon and a sliver of empty space |
+| [03 · Mitochondrion](03-mitochondrion.md) | Mitochondrial matrix | Two rotating ATP synthases above the folds of the inner membrane |
 | [04 · Crown of Storms](04-crown-of-storms.md) | Gas giant | Three hooked clouds turning around a copper eye |
 | [05 · Midnight Transit](05-midnight-transit.md) | Total eclipse | A dark disk above the long shadows of broken sundials |
 | [06 · Lava Caldera](06-caldera-of-bells.md) | Volcano | A broken cone feeding a lava lake over steps of basalt |
@@ -17,7 +17,7 @@ Each theme works with any protein. Pick **My tracks → Theme → Use course** t
 | [09 · Nuclear Tides](09-nuclear-tides.md) | Nucleus | A lumpy nucleolus behind loose loops of chromatin |
 | [10 · Golgi Narrows](10-golgi-narrows.md) | Cytosol beside the Golgi apparatus | Flattened sacs with a vesicle hanging by a narrow neck |
 | [11 · Last Spectrum](11-last-spectrum.md) | A frightening rainbow | Seven bands bitten through by crooked crystal teeth |
-| [12 · Polymerase Drift](12-polymerase-drift.md) | DNA replication | A giant duplex and the three-part clamp under human polymerase δ |
+| [12 · Polymerase Drift](12-polymerase-drift.md) | DNA replication | A replication fork with moving DNA and two working polymerases |
 | [13 · Polysome Passage](13-polysome-passage.md) | Translation | Several ribosomes reading a golden thread, new proteins trailing behind |
 | [14 · Shadow of M87](14-shadow-of-m87.md) | Black hole | A thick, asymmetric orange ring across from a fractured radio dish |
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -27,7 +27,10 @@ export async function checkHost(binary, args = []) {
     for (const path of ['/', '/lib/body.woff2', '/lib/three.module.min.js', '/assets/RAD29.bin', '/invite.svg']) {
       const file = await fetch(url + path)
       assert.equal(file.status, 200, path)
-      assert.ok((await file.arrayBuffer()).byteLength)
+      if (path === '/') {
+        const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+        assert.ok((await file.text()).includes('>v' + version + '</span>'))
+      } else assert.ok((await file.arrayBuffer()).byteLength)
     }
     for (const name of ['Host', 'Guest']) {
       const socket = new WebSocket(url.replace('http:', 'ws:') + '/race', { origin: url })

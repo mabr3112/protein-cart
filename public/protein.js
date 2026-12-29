@@ -1,15 +1,16 @@
-// The six calibrated karts have 200 residues and no sheets. Their original
-// speed and launch are the reference. All uploads share the same base stats.
+// Keep the calibrated all-helix speeds and raise the old sheet endpoint 5%.
 export function proteinStats({ residues, helix, sheet }, top = 53, launch = 25) {
   const size = Math.tanh(1.35 * Math.log(residues / 200))
   const share = helix + sheet ? sheet / (helix + sheet) : 0.5
+  const sheetTop = top / 1.15 * 1.05
   return {
     residues, helix, sheet,
     scale: 1 + 0.16 * size,
     mass: 1 + 0.25 * size,
     protection: 0.025 * size,
     launch: launch * (1 - 0.05 * size),
-    top: top * (1 - 0.05 * share),
+    top: top + (sheetTop - top) * share,
+    boostStrength: 1 + 0.225 * share,
     handling: 1 + 0.12 * share,
     regen: 1 + 0.6 * share,
   }

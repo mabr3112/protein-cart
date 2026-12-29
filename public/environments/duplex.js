@@ -10,7 +10,7 @@ const edges = {
 }
 const partner = { A: 'T', T: 'A', G: 'C', C: 'G' }
 
-// Continue from the clamp exit with idealized B-DNA in angstroms. A
+// Build the arch inlays with idealized B-DNA in angstroms. A
 // half-turn about Y reverses strand direction without mirroring the sugar.
 // Off-center C1' positions and staggered phosphates give unequal grooves.
 export function doubleHelix(sequence, start) {
@@ -32,4 +32,26 @@ export function doubleHelix(sequence, start) {
 export function readComplex(buffer) {
   const { chains, traces: dna } = readSurfaces(buffer, 7)
   return { chains, dna }
+}
+
+// Two B-DNA turns per cycle put both the sequence and the twist back in
+// register. Stations increase in the direction DNA feeds through the fork.
+export const template = 'GATCTAGCCTAGTTGACCGTG'
+export const FORK_PERIOD = 8
+export const LEADING_SITE = 23
+export const PRIMER_SITE = 16
+export function replication(time) {
+  const phase = (time / FORK_PERIOD) % 1
+  const feed = phase * template.length
+  // The earlier fragment moves with the template. The new one grows
+  // away from the fork until the two meet, then the polymerase recycles.
+  const primer = PRIMER_SITE + feed, previous = primer + template.length
+  const tip = primer + Math.min(template.length, feed / 0.8)
+  const recycle = Math.max(0, (phase - 0.8) * 5)
+  return { phase, feed, primer, previous, tip, recycle }
+}
+
+const pairs = Array.from(template, base => [base, partner[base]])
+export function forkPair(index) {
+  return pairs[(index % pairs.length + pairs.length) % pairs.length]
 }

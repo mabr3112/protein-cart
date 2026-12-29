@@ -66,7 +66,7 @@ export class Mirror {
     lights.quaternion.copy(camera.quaternion)
     lines.visible = sparks.mesh.visible = false
     const density = scene.fog.density
-    scene.fog.density = 0.014
+    scene.fog.density = Math.max(0.014, density)
     renderer.setRenderTarget(this.target)
     renderer.clear()
     renderer.render(distant, horizon)

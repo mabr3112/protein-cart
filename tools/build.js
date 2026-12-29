@@ -6,7 +6,7 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtem
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { gameFiles } from '../server.js'
+import { gameFiles, gameHtml } from '../server.js'
 import { generate } from './output.js'
 import { checkHost } from '../test/standalone.js'
 
@@ -30,10 +30,10 @@ async function pages(out) {
   for (const [url, file] of files) {
     const to = join(out, url)
     mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(file, to)
+    if (url !== '/index.html') copyFileSync(file, to)
   }
   const index = join(out, 'index.html')
-  const html = read(index).replace('data-mode="lan"', 'data-mode="solo"')
+  const html = gameHtml().replace('data-mode="lan"', 'data-mode="solo"')
   if (!html.includes('data-mode="solo"')) throw Error('Missing solo entry point')
   writeFileSync(index, html)
   writeFileSync(join(out, 'notices.txt'), notices(false))
@@ -69,6 +69,8 @@ async function desktop(out) {
     const licenses = join(work, 'notices.txt')
     writeFileSync(licenses, notices(true))
     const assets = Object.fromEntries(gameFiles())
+    assets['/index.html'] = join(work, 'index.html')
+    writeFileSync(assets['/index.html'], gameHtml())
     assets['/notices.txt'] = licenses
     const config = join(work, 'sea.json')
     writeFileSync(config, JSON.stringify({

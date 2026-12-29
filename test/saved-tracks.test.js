@@ -2,12 +2,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { courses } from '../public/assets/molecules.js'
-import { checkedCourse, MAX_RESIDUES } from '../public/course.js'
+import { checkedCourse, MAX_TRACK_BYTES } from '../public/course.js'
 import { readTrackFile, trackJSON } from '../public/saved-tracks.js'
 import { getTheme, themes } from '../public/themes.js'
 import { Track } from '../public/track.js'
 
 const sample = { ...courses[0], theme: 'winter-observatory' }
+
+test('Previous Silent Belt files keep the same protein in Mitochondrion', async () => {
+  const file = { format: 'protein-cart-track', version: 1, course: { ...sample, theme: 'silent-belt' } }
+  const course = await readTrackFile(new Blob([JSON.stringify(file)]))
+  assert.deepEqual(course, { ...sample, theme: 'mitochondrion' })
+})
 
 test('Themes are stable local IDs with a valid panorama crop', () => {
   assert.equal(new Set(themes.map(t => t.id)).size, themes.length)
@@ -64,17 +70,20 @@ test('Version 1 tracks without residue markers derive the variant from the saved
   }
 })
 
-test('A maximum size route fits the track file and WebSocket limits', async () => {
+test('A long sprint keeps its entire sequence through the track file and LAN envelope', async () => {
+  const n = 3000
   const course = { ...sample,
-    traits: 'GP'.repeat(MAX_RESIDUES / 2),
-    ca: Array.from({ length: MAX_RESIDUES }, (_, i) => [-99999.999 + 3.8 * i, -99999.555, -99999.555]),
-    sheets: Array.from({ length: MAX_RESIDUES / 2 }, (_, i) => [2 * i + 1, 2 * i + 2]),
+    traits: 'ACDEFGHIKLMNPQRSTVWY'.repeat(n / 20),
+    ca: Array.from({ length: n }, (_, i) => [-99999.999 + 3.8 * i, -99999.555, -99999.555]),
+    sheets: Array.from({ length: n / 2 }, (_, i) => [2 * i + 1, 2 * i + 2]),
     helices: [],
   }
   const file = new Blob([trackJSON(course)])
-  assert.ok(file.size < 64 * 1024)
+  assert.ok(file.size < MAX_TRACK_BYTES)
   const opened = await readTrackFile(file)
-  assert.ok(Buffer.byteLength(JSON.stringify({ type: 'import', course: opened })) < 64 * 1024)
+  const bytes = Buffer.byteLength(JSON.stringify({ type: 'import', course: opened }))
+  assert.ok(bytes > 96 * 1024 && bytes < MAX_TRACK_BYTES)
+  assert.equal(opened.traits, course.traits)
   assert.deepEqual(opened, checkedCourse(course))
 })
 

@@ -1,5 +1,5 @@
 import { parseStructure, courseFromChain, circuitFromChain } from './structure.js'
-import { MIN_RESIDUES, MAX_RESIDUES } from './course.js'
+import { MIN_RESIDUES } from './course.js'
 import { eligibleCircuit, MIN_BRIDGE_GAP, MAX_CIRCUIT } from './disulfides.js'
 import { CUP_SIZE, MIN_AA, MAX_AA, eligible, entryId, pdbId, shuffled } from './random-cup.js'
 import { themes } from './themes.js'
@@ -45,8 +45,7 @@ const criterion = (attribute, operator, value) =>
 // an unrelated protein. Bound the file size for a draw of several structures.
 function query(format) {
   const requirements = format === 'single' ? [
-    criterion('entity_poly.rcsb_sample_sequence_length', 'range',
-      { from: MIN_RESIDUES, to: MAX_RESIDUES, include_lower: true, include_upper: true }),
+    criterion('entity_poly.rcsb_sample_sequence_length', 'greater', MIN_RESIDUES - 1),
   ] : format === 'circuit' ? [
     criterion('entity_poly.rcsb_sample_sequence_length', 'greater', MIN_BRIDGE_GAP),
     criterion('rcsb_polymer_struct_conn.connect_type', 'exact_match', 'disulfide bridge'),

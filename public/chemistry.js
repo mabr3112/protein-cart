@@ -1,15 +1,18 @@
-import { molecules } from './assets/chemistry.js'
+import { molecules as structures } from './assets/chemistry.js'
+import { bases as freeBases } from './assets/bases.js'
+import { bases } from './polymerase.js'
 
 // Pickups, their legend icons and the garage flask all use the same models.
-// Hydrogens are implicit. Body colors distinguish the two rewards at speed.
+// Hydrogens are implicit. Body colors distinguish rewards at speed.
 export const compounds = { sugar: 'BGC', atp: 'ATP' }
+export const molecules = { ...structures, ...freeBases }
 export function atomColor(code, name) {
   switch (name[0]) {
     case 'O': return '#ff553f'
     case 'P': return '#ffab2d'
     case 'S': return '#ffda36'
     case 'N': return '#42aaff'
-    default: return code === 'BGC' ? '#ffdb28' : code === 'ATP' ? '#47ff8a' : '#c8ddf5'
+    default: return bases[code]?.color ?? (code === 'BGC' ? '#ffdb28' : code === 'ATP' ? '#47ff8a' : '#c8ddf5')
   }
 }
 
@@ -38,7 +41,7 @@ export function moleculeIcon(svg, code) {
     for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v)
     parts.push({ z, node })
   }
-  const tint = code === 'BGC' ? '#ffd233' : code === 'ATP' ? '#4bff83' : '#e3effe'
+  const tint = bases[code]?.color ?? (code === 'BGC' ? '#ffd233' : code === 'ATP' ? '#4bff83' : '#e3effe')
   sticks(code, ([x1, y1, z1], [x2, y2, z2], order) => {
     add('line', Math.min(z1, z2) - 0.1, { x1, y1: -y1, x2, y2: -y2, stroke: tint, 'stroke-width': order === 1 ? 0.33 : 0.17 })
   })

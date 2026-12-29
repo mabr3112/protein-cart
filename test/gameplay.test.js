@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { molecules } from '../public/assets/chemistry.js'
+import { rng } from '../public/random.js'
 import { Track } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
 import { AIR_TIME, boostLevel, BOOST_UNIT, buffers, cars, COUNTDOWN, defaultTuning, difficulties, DRIFT_LENGTH, drive, FINISH_FLIGHT, finishSpeed, FLYOVER, jets, jumpHeight,
@@ -23,7 +24,7 @@ test('The flyover precedes the three counts and ignores early input without losi
   for (let i = 0; i < FLYOVER / STEP; i++) {
     tap(p, KEY.BOOST | KEY.JUMP | KEY.DROP, KEY.GAS)
     race.step()
-    assert.ok(!p.v && !p.jumpTap && !p.dropTap && p.startPower === null)
+    assert.ok(!p.v && !p.jumpTap && !p.dropTaps && p.startPower === null)
   }
   assert.equal(race.snapshot().time, -3)
   tick(race, COUNTDOWN / STEP)
@@ -464,18 +465,20 @@ test('A shifting glycine edge can pass under the kart without an instant reset',
   }
 })
 
-test('Faster jets have less steering authority and a choice of buffer never changes base speed', () => {
+test('Plasma Twin has the sharpest steering. Other jets trade steering for speed', () => {
   const rows = jets.map((jet, i) => {
     const p = newDriver({ ...player, jet: i }, 0, 0)
     p.v = 50
     setKeys(p, KEY.GAS | KEY.RIGHT)
     advance(p, 12)
-    return [topSpeed(p), p.yaw, jet.handling]
-  }).sort((a, b) => a[0] - b[0])
+    return { jet, speed: topSpeed(p), yaw: p.yaw }
+  }).sort((a, b) => b.jet.handling - a.jet.handling)
+  assert.equal(rows[0].jet.name, 'Plasma Twin')
+  assert.equal(rows[0].jet.handling, 1.17)
+  assert.equal(rows[0].jet.acceleration, 1)
   for (let i = 1; i < rows.length; i++) {
-    assert.ok(rows[i][0] > rows[i - 1][0])
-    assert.ok(rows[i][1] < rows[i - 1][1])
-    assert.ok(rows[i][2] < rows[i - 1][2])
+    assert.ok(rows[i].yaw < rows[i - 1].yaw)
+    if (i > 1) assert.ok(rows[i].speed > rows[i - 1].speed)
   }
 })
 
@@ -719,6 +722,28 @@ test('Every fifth second, distance scales normal and boosted speed by up to ten 
   race.time = 10
   race.step()
   assert.equal(last.pace, 1)
+})
+
+test('CPUs hold drifts through corrections and earn both stages on bends, never on a straight', () => {
+  for (const difficulty of difficulties.keys()) {
+    const bot = { ...player, id: -1, rival: 0, bot: true, difficulty }
+    const race = new Race(lyz, [bot], rng(42))
+    const [p] = race.racers
+    const sides = new Set()
+    let countersteered = false
+    while (!race.done) {
+      race.step()
+      if (!p.drift) continue
+      assert.ok(p.keys & KEY.DRIFT)
+      if (p.drift >= DRIFT_LENGTH) sides.add(p.driftSide)
+      if (p.keys & (p.driftSide > 0 ? KEY.LEFT : KEY.RIGHT)) countersteered = true
+    }
+    assert.ok(countersteered && sides.size === 2)
+    for (const event of ['drift', 'burst']) assert.ok(race.events.some(([kind]) => kind === event))
+    const flat = new Race(straight, [bot], rng(42))
+    while (!flat.done) flat.step()
+    assert.equal(flat.racers[0].stats.driftMeters, 0)
+  }
 })
 
 test('All three bot levels complete a course, in speed order', () => {

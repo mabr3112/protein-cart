@@ -27,4 +27,5 @@ Put the breach on the left. Let the right cascade descend in steps. Leave cool a
 ## Check in a race
 
 - From the grid, check the crater at both edges of the camera drift in portrait and watch the two falls separate on a turn in widescreen.
-- Follow a red kart out of a garnet tunnel. The O₂ pairs, incoming shots and red helix must separate from the cooler ash behind them. Lava has no effect on a kart.
+- Follow a red kart out of a garnet tunnel. The O₂ pairs, incoming shots and red helix must separate from the cooler ash behind them.
+- Check two O₂ per row at Asp, Glu, Ser and Thr. Drive through each Lys shield without jumping, including on ragged helices.

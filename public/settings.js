@@ -12,7 +12,7 @@ const actions = {
   jump: ['Jump', KEY.JUMP, 'Space', ''],
   drift: ['Drift', KEY.DRIFT, 'AltLeft', 'AltRight'],
   boost: ['Boost', KEY.BOOST, 'ShiftLeft', 'ShiftRight'],
-  fire: ['Fire O₂ / double-tap mega', KEY.FIRE, 'Digit1', 'Numpad1'],
+  fire: ['Fire O₂', KEY.FIRE, 'Digit1', 'Numpad1'],
   mute: ['Toggle sound', 'mute', 'KeyM', ''],
   fullscreen: ['Fullscreen', 'fullscreen', 'KeyF', ''],
   drop: ['Use item / drop lipid', KEY.DROP, 'Digit2', 'Numpad2'],
@@ -88,7 +88,7 @@ export class Settings {
     bell.checked = storage.read('muteBell') === 'on'
     bell.onchange = () => storage.write('muteBell', bell.checked ? 'on' : 'off')
     const helper = $('startHelper')
-    helper.checked = storage.read('startHelper') !== 'off'
+    helper.checked = storage.read('startHelper') === 'on'
     helper.onchange = () => storage.write('startHelper', helper.checked ? 'on' : 'off')
     const reel = $('reelSize')
     reel.value = storage.read('reelSize') === '200' ? '200' : '150'
@@ -210,6 +210,10 @@ export class Settings {
   describeMix(mix, theme) {
     const song = theme && raceScore(theme, mix)
     $('mixInfo').textContent = song ? song.title + ' · ' + song.bpm + ' BPM' : 'Each theme has its own Overdrive and Original tracks.'
+  }
+
+  keyLabel(action) {
+    return label(this.keys[action][0])
   }
 
   refresh(message = prompt) {

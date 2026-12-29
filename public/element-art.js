@@ -24,7 +24,7 @@ const ink = '#0c111f', alarm = '#df594d', sun = '#e8b966'
 const ridges = {
   'moonlit-valley': ['#465d65', '#b69e68', '#ffdfa3', '#a8d6d1'],
   'winter-observatory': ['#375079', '#6b9fbb', '#c4f6e5', '#a7c7f7'],
-  'silent-belt': ['#644042', '#b4764e', '#eecb98', '#ec9c68'],
+  mitochondrion: ['#843765', '#e27887', '#fff4bd', '#ffbc68'],
   'crown-of-storms': ['#614763', '#c78b83', '#f3d9b1', '#caadff'],
   'nuclear-tides': ['#474076', '#8e88ce', '#dccee6', '#90ced6'],
   'polysome-passage': ['#2b5b54', '#75a690', '#d2e7a9', '#ecbc8c'],
@@ -83,13 +83,15 @@ function beacon(b, p, style, road, theme) {
   road.lamp(b, (x, y, z = 0) => p(1.7 + x, y, z), theme.wick)
 }
 
+export const DECK_REPEAT = 42
+export const deckTint = (d, u) => new T.Color().setScalar((0.93 - 0.33 * u * u) * (1 + 0.04 * Math.cos(d * 0.33)))
+
 export function deck(track, road, b, paving, from, to, slide) {
   const { step } = track
   const style = road.elementStyle
   const at = (d, x, h = 0) => track.frame(d, track.sample(d, 'offset') + x, h, frame).pos.clone()
   const top = (d, u, h) => at(d, track.sample(d, 'span') * u, h)
-  const uv = (d, u) => [(u + 1) * 0.5, (d - slide.start) / 42]
-  const tint = (d, u) => new T.Color().setScalar((0.93 - 0.33 * u * u) * (1 + 0.04 * Math.cos(d * 0.33)))
+  const uv = (d, u) => [(u + 1) * 0.5, (d - slide.start) / DECK_REPEAT]
   for (let i = from; i < to; i++) {
     const d = i * step, e = (i + 1) * step
     const cut = slide.cutAt((d + e) / 2)
@@ -106,7 +108,7 @@ export function deck(track, road, b, paving, from, to, slide) {
         const g = point(l2, r2, k / 5), f = point(l2, r2, (k + 1) / 5)
         // Keep UVs fixed in road space as the rim recedes.
         paving.quad(top(d, a), top(d, c), top(e, f), top(e, g),
-          tint(d, a), tint(d, c), tint(e, f), tint(e, g))
+          deckTint(d, a), deckTint(d, c), deckTint(e, f), deckTint(e, g))
         paving.uv.push(...uv(d, a), ...uv(d, c), ...uv(e, f), ...uv(e, g))
       }
       b.quad(top(d, s * l, -1.7), top(d, s * r, -1.7), top(e, s * r2, -1.7), top(e, s * l2, -1.7), style.base)
@@ -147,7 +149,7 @@ export function crestSpikes(track, style) {
   const p = (x, y, z) => new T.Vector3(x, y, z)
   // Two smaller fangs bracket one tall blade. The silhouettes follow the
   // theme, while the red warning collar is the same on every course.
-  const thorn = ['orchid-flood', 'polysome-passage', 'nuclear-tides'].includes(track.theme.id)
+  const thorn = ['orchid-flood', 'nuclear-tides'].includes(track.theme.id)
   const ice = ['glass-tide', 'winter-observatory', 'crown-of-storms'].includes(track.theme.id)
   b.rod(ink, p(0, -0.65, 0), p(0, 0.26, 0), 2.75, 2.65, 8)
   b.rod(alarm, p(0, 0.26, 0), p(0, 0.41, 0), 2.65, 2.08, 8)

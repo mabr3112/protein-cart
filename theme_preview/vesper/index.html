@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vesper Station · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="vesper/preview.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view" aria-hidden="true"></canvas>
+  <div id="tags" hidden></div><div id="rearView" hidden></div>
+  <main>
+    <header>
+      <div>
+        <span class="eyebrow"><i></i>Protein Cart &nbsp; / &nbsp; Orbital fleet</span>
+        <h1>Vesper Station</h1>
+      </div>
+      <nav aria-label="Fleet">
+        <button>Escorts</button><button>Carriers</button><button>Docks</button>
+      </nav>
+    </header>
+    <section aria-label="Drag to rotate. Select a model for the run.">
+      <button><small>01</small><span></span></button>
+      <button><small>02</small><span></span></button>
+      <button><small>03</small><span></span></button>
+    </section>
+    <footer>
+      <div>
+        <p>Drag to rotate · Select a model for the run</p>
+        <button class="cue" id="carrier">Engine roar</button>
+        <button class="cue" id="bomb">Impact</button>
+      </div>
+      <button class="gold" id="run" disabled>Loading…</button>
+    </footer>
+  </main>
+  <aside hidden>
+    <div><button id="back">‹ Fleet</button><button id="replay">Replay</button></div>
+    <p id="status" role="status"></p>
+    <div id="steer"><button id="left">← Left</button><button id="right">Right →</button></div>
+  </aside>
+  <script type="module" src="vesper/preview.js"></script>
+</body>
+</html>

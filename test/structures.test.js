@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseStructure, courseFromChain } from '../public/structure.js'
-import { checkedCourse, MAX_RESIDUES } from '../public/course.js'
+import { checkedCourse } from '../public/course.js'
 import { Track } from '../public/track.js'
 import { customSlot } from '../public/circuits.js'
 import { themes } from '../public/themes.js'
@@ -9,7 +9,7 @@ import { courses } from '../public/assets/molecules.js'
 
 const lyz = courses[0]
 const importedTrack = (course, element) => new Track(customSlot, {
-  ...course, theme: themes.find(theme => theme.element === element).id,
+  ...course, theme: themes.find(theme => theme.element === element && !theme.station).id,
 })
 const atom = (n, xyz, chain = 'A', alt = ' ', occupancy = 1, code = ' ') =>
   'ATOM  ' + String(n + 50).padStart(5) + '  CA ' + alt + 'LYS ' + chain + String(n).padStart(4) + code +
@@ -101,13 +101,52 @@ _atom_site.label_comp_id
 test('Malformed and oversized paths are rejected, and only the course fields are retained', () => {
   assert.throws(() => parseStructure('REMARK   Nothing here'), /No protein chain/)
   assert.throws(() => parseStructure('ATOM      1  CA  LYS A   1      12.002  broken'), /Invalid/)
-  assert.throws(() => checkedCourse({ ...lyz, ca: Array(MAX_RESIDUES + 1).fill([0, 0, 0]) }), /Cα/)
+  const ca = Array.from({ length: 70000 }, (_, i) => [i + .123, 12345.678, 12345.678])
+  assert.throws(() => checkedCourse({ ca, helices: [], sheets: [], traits: 'A'.repeat(ca.length),
+    name: 'Too large', pdb: 'TEST' }), /2 MiB/)
   for (const bad of [null, {}, { ca: [[0, 0, 0], [1, 0, 1], [1, 0, 1]] }, { ca: [[0, 0, 0], [NaN, 1, 1], [2, 1, 2]] },
     { ca: [[0, 0, 0], [8000, 0, 1], [0, 2, 1]] }, { sheets: [[10, 11]] }, { helices: [[1, 200]] },
     { helices: [[4, 9], [6, 11]] }, { helices: [['1', 4]] }]) {
     assert.throws(() => checkedCourse(bad === null || !Object.keys(bad).length ? bad : { ...lyz, ...bad }))
   }
   assert.deepEqual(checkedCourse({ ...lyz, secret: 'private' }), lyz)
+})
+
+test('Both file formats default to the full resolved sequence and retain explicit trims', () => {
+  const n = 1600
+  const rows = Array.from({ length: n }, (_, i) => [i + 1, i % 2 ? 'MET' : 'TYR', [i * 3.8, 0, 0]])
+  const pdb = rows.map(([i, name, xyz]) => atom(i, xyz).replace('LYS', name)).join('\n')
+  const cif = ['data_test', 'loop_', '_atom_site.label_atom_id', '_atom_site.label_comp_id',
+    '_atom_site.label_seq_id', '_atom_site.Cartn_x', '_atom_site.Cartn_y', '_atom_site.Cartn_z',
+    ...rows.map(([i, name, xyz]) => ['CA', name, i, ...xyz].join(' '))].join('\n')
+  for (const text of [pdb, cif]) {
+    const { chains: [chain] } = parseStructure(text)
+    const course = courseFromChain('Test', chain)
+    assert.equal(course.ca.length, n)
+    assert.equal(course.traits, 'YM'.repeat(n / 2))
+    const trim = courseFromChain('Test', chain, 1024, 1028)
+    assert.equal(trim.traits, 'MYMYM')
+    assert.deepEqual(trim.ca, course.ca.slice(1023, 1028))
+    const track = new Track(customSlot, { ...course, theme: 'polymerase-drift' })
+    assert.equal(track.items.filter(o => o.ca === n && o.base === 'G').length, 3)
+  }
+})
+
+test('Modified residues use only the deposited parent at the exact chain, position and insertion code', () => {
+  const pdb = ['MODRES TEST MSE A    1B MET',
+    atom(1, lyz.ca[0]).replace('LYS', 'MSE'),
+    atom(1, lyz.ca[1], 'A', ' ', 1, 'B').replace('LYS', 'MSE'),
+    atom(2, lyz.ca[2])].join('\n')
+  const cif = fields => ['data_test', 'loop_', '_atom_site.label_atom_id', '_atom_site.label_comp_id',
+    '_atom_site.label_asym_id', '_atom_site.label_seq_id', '_atom_site.auth_asym_id',
+    '_atom_site.auth_seq_id', '_atom_site.pdbx_PDB_ins_code',
+    '_atom_site.Cartn_x', '_atom_site.Cartn_y', '_atom_site.Cartn_z',
+    'CA MSE L 9 A 1 ? 0 0 0', 'CA MSE L 10 A 1 B 3.8 0 0', 'CA LYS L 11 A 2 ? 7.6 0 0',
+    '_pdbx_struct_mod_residue.label_comp_id MSE', ...fields.map(field => '_pdbx_struct_mod_residue.' + field),
+    '_pdbx_struct_mod_residue.parent_comp_id MET'].join('\n')
+  const author = cif(['auth_asym_id A', 'auth_seq_id 1', 'PDB_ins_code B'])
+  const labels = cif(['label_asym_id L', 'label_seq_id 10'])
+  for (const text of [pdb, author, labels]) assert.equal(parseStructure(text).chains[0].traits, '-MK')
 })
 
 test('The winning Cα preserves road and pickup traits through both importers, slicing and validation', () => {
@@ -126,7 +165,7 @@ test('The winning Cα preserves road and pickup traits through both importers, s
     '_atom_site.label_seq_id', '_atom_site.Cartn_x', '_atom_site.Cartn_y', '_atom_site.Cartn_z',
     'CA GLY 1 0 0 0', 'CA VAL 2 3.8 0 0', 'CA PRO 3 7.6 0 0'].join('\n')
   assert.equal(parseStructure(cif).chains[0].traits, slice.traits)
-  for (const traits of ['GG', 'GGPK', 'AWG', 'GP\n', null, ['G', 'P', '-']]) {
+  for (const traits of ['GG', 'GGPK', 'XWG', 'GP\n', null, ['G', 'P', '-']]) {
     assert.throws(() => checkedCourse({ ...slice, traits }), /residue markers/)
   }
   const { traits, ...old } = slice
@@ -142,7 +181,7 @@ test('PDB and mmCIF agree on side-chain pickups in both track variants', () => {
   const recipes = [pdb, cif].map(text => {
     const { chains } = parseStructure(text)
     const course = courseFromChain('Test', chains[0])
-    assert.equal(course.traits, 'PGVLIEQDNSTY-RCHK-FW-')
+    assert.equal(course.traits, 'PGVLIEQDNSTYARCHKMFW-')
     return course
   })
   const [a, b] = recipes.map(course => importedTrack(course, 'slide'))

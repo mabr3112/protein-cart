@@ -3,6 +3,7 @@ import { Batch, glow, rot, unlit } from './art.js'
 import { clamp, makeFrame } from './track.js'
 import { jumpHeight, SLAM_RADIUS } from './race.js'
 import { MEGA_SCALE, TELE_DIVE, TELE_HOVER } from './items.js'
+import { CANNON_SCALE, shellHeight } from './vesper.js'
 
 // Draw the rim most brightly so the ship and the track stay visible
 // through the bubble. A full shield has a second layer of moving cells.
@@ -182,8 +183,11 @@ export class CombatFX {
     const target = locked && !s.dodged && racers.find(p => p.id === s.target)
     const lift = target ? jumpHeight(target) * 0.64 : 0
     const height = locked ? 1.25 + (3.77 + lift + 0.1 * Math.sin(t * 9)) * (1 - dive ** 0.78) : tele ? 6.4 : 1.54
-    this.anchor(s.d, s.x, height)
-    const size = locked ? 0.61 + dive * 0.46 : tele ? 1 : MEGA_SCALE
+    const cannon = s.gun !== undefined
+    this.anchor(s.d, s.x, cannon ? shellHeight(this.track, s) : height)
+    if (cannon) origin.rotateY(Math.PI + Math.atan(s.slope))
+    const scale = cannon ? CANNON_SCALE : 1
+    const size = locked ? 0.61 + dive * 0.46 : tele ? 1 : MEGA_SCALE * scale
     const spin = t * 7
     part(this.light, tones[0], 0, 0, 0, 9 * size)
     if (locked) {
@@ -200,10 +204,10 @@ export class CombatFX {
       // still reads when the driver looks straight down the shot's axis.
       for (let j = 0; j < 17; j++) {
         const f = (t * 2.7 + j * 0.618) % 1
-        const w = 0.42 * (1 - f)
+        const w = 0.42 * (1 - f) * scale
         const x = Math.sin(j * 7.4 + f) * (1.22 - 0.38 * f)
         const y = 0.52 + f * (1.75 - 0.47 * Math.abs(x))
-        part(this.tips, tones[f > 0.62 ? 0 : 1], x, y, 0.63 + 1.4 * f, w, w, w * 3.8, -0.84, -0.3 * x)
+        part(this.tips, tones[f > 0.62 ? 0 : 1], x * scale, y * scale, (0.63 + 1.4 * f) * scale, w, w, w * 3.8, -0.84, -0.3 * x)
       }
     }
     origin.rotateZ(spin)
@@ -220,7 +224,7 @@ export class CombatFX {
       const angle = j * 2.4 + f * 0.9
       const r = (0.73 + 0.38 * Math.sin(j * 7) + f * (spark ? 1.3 : -0.56)) * size
       const x = Math.cos(angle) * r, y = Math.sin(angle) * r
-      const depth = locked ? 0.28 + f * 1.1 : f * (spark ? 6.1 : 4.1)
+      const depth = locked ? 0.28 + f * 1.1 : scale * f * (spark ? 6.1 : 4.1)
       const w = size * (spark ? 0.08 : locked ? 0.29 : 0.48) * (1.1 - f)
       const shade = dive ? 3 : spark ? 2 : Math.max(0, Math.floor(3.55 - 3.9 * f))
       part(spark ? this.flame : this.tips, tones[shade], x, y, depth, w, w, w * (locked ? 2.7 : 3.6), 0.24 * y, -0.24 * x)
@@ -310,7 +314,7 @@ export class CombatFX {
         part(this.light, 0x41ffe9, Math.sin(angle) * 1.66, -0.5, Math.cos(angle) * 1.66, strength)
       }
     }
-    if (p.stun) {
+    if (p.stun && !p.captured) {
       for (let n = 0; n < 6; n++) {
         const f = (t * 1.25 + n * 0.71) % 1
         const w = (1 - f) * 0.31

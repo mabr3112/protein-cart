@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shadow of M87 · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="m87/preview.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view" aria-label="Adaptin Arc under the shadow of M87"></canvas>
+  <div id="tags" hidden></div><div id="rearView" hidden></div>
+  <header>
+    <div>
+      <span class="brand"><svg viewBox="0 0 42 23" fill="none" stroke="currentColor">
+        <circle cx="21" cy="11.5" r="9" stroke-width="3"/><ellipse cx="21" cy="11.5" rx="20" ry="3.6" transform="rotate(-18 21 11.5)" stroke-width="1.7"/>
+      </svg>Protein Cart</span>
+      <h1>Shadow of <em>M87</em></h1>
+      <button id="inspect" hidden title="Drag to orbit the singularity">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/>
+        </svg><span>3D view</span>
+      </button>
+    </div>
+    <div id="clock" hidden>
+      <div class="group" id="rate" role="group" aria-label="Race clock">
+        <h2>Race time</h2>
+        <button data-rate="0.85">85%</button><button data-rate="1" aria-pressed="true">100%</button><button data-rate="1.15">115%</button>
+      </div>
+      <button id="audio" aria-label="Sound" title="Toggle sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+          <path id="on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+          <path id="off" d="m16 10 5 5m0-5-5 5"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <p id="status" role="status">Loading Adaptin Arc…</p>
+  <main hidden>
+    <div class="group" id="ring" role="group" aria-label="M87 ring"><h2>Distant ring</h2></div>
+    <div class="group" id="core" role="group" aria-label="Singularity"><h2>Singularity</h2></div>
+    <div id="actions">
+      <label for="scene">Adaptin Arc</label>
+      <select id="scene">
+        <option value="capture">Capture</option>
+        <option value="fall">Edge fall</option>
+        <option value="escape">Escape</option>
+      </select>
+      <button id="play"><svg viewBox="0 0 12 14" fill="currentColor"><path d="M1 1L11 7 1 13Z"/></svg>Play</button>
+    </div>
+  </main>
+  <script type="module" src="m87/preview.js"></script>
+</body>
+</html>

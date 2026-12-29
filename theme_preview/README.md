@@ -1,8 +1,18 @@
 # Protein Cart · Race themes
 
-Open [index.html](index.html) in a browser to explore all 14 environments. The whole folder works offline.
+Run `npm start -- --local --variants` and open **Shadow of M87**. Press **A–C** for Ember, Lens or Jets and **1–3** for Orbit, Flare or Rift. Select **3D view** and drag to orbit the singularity. Play a capture, edge fall or escape on Adaptin Arc with **Space**. **Esc** returns to the parked race view. Select **85%**, **100%** or **115%** to compare the clock and soundtrack.
+
+Open the [Mitochondrion gallery](mitochondrion/index.html) in a browser for the full ATP synthase flyover, the catalytic cycle, a race through ATP rain and a comparison of all 16 current environments. You can also run `npm start -- --local --variants` and follow the **Mitochondrion** link.
+
+The [original gallery](index.html) records the first 14 environments, including Silent Belt before its replacement. The whole folder works offline.
 
 Open [Track trials](variants/index.html) to compare the **β-slide** and **ragged helix** in Glass Tide, Lava Caldera and Orchid Flood. The [grade comparison](variants/grades.jpg) and [theme comparison](variants/themes.jpg) use matched camera angles. The [race lineup](variants/index.html#lineup) shows the eight slide themes and eight helix themes on real courses. Stills and silent guided runs work offline. To drive the sections, run `npm start -- --local --variants` and open the printed **Track previews** link. See the [controls and course notes](variants/README.md).
+
+Run `npm start -- --local --variants` and follow **Polysome Passage**. Compare Coral Reef, Blue Opal and Pearl Bloom on the same 9R9O model. Press **A–C** to inspect a design, drag in **Translation** to rotate, or switch designs in the sheet, crest and tunnel views on Ras Relay. Use **1** to fire at a crossing lysozyme, **Space** to pause and **Run section** to play a pass. The URL keeps the view and selection.
+
+Run `npm start -- --local --variants` and follow **Vesper Station**. Drag to turn all three models together. Click a model or use **1–3** to select it. **Engine roar** and **Impact** play the game effects. Try **Escort flyby** or pick a carrier and a dock for **Bombing run**. Use **← / →**, **A / D** or the touch buttons to choose a lane on Mog1 Junction. Stay in the middle to see a direct hit. **Esc** returns to the fleet.
+
+Run `npm start -- --local --variants` and follow **Last Spectrum** for the live Atg7 Afterglow comparison. Mix Veil, Braid or Crown (**A–C**) with Prism, Orbit or Iris (**1–3**). **Jump pass** plays a guided jump. **Try it** lets you time it yourself with Space or the Jump button. Use the location menu for the two sheet views and the slide gap.
 
 Open [Boost & HUD](overdrive/selected/index.html) to compare the 150% and 200% reels on the same overtake. **No reel** shows the compact dashboard. **Portrait** and **Landscape** show touch controls. Click any jet to audition its sound, then **Play overtake** to hear it with the race. These previews work offline and leave your game settings alone.
 

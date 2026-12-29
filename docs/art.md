@@ -2,11 +2,13 @@
 
 Each of the 16 environments has an original opaque panorama, a square paving texture, a disulfide bridge deck and a special surface. All 64 are local WebP files. The first 14 pairs were generated from scratch with the built-in `image_gen` tool. The two newest briefs came with their own paintings and tiles. The game renders the lettering, scenery models, roadway geometry, karts, engine effects and interface separately.
 
+The [Mitochondrion art notes](themes/03-mitochondrion.md) cover the four new paintings, rotating synthases and ATP rain that replaced Silent Belt. [Compare the current themes](../theme_preview/mitochondrion/index.html) on the same stretch of road. The original prompt lists below retain Silent Belt for the archived gallery.
+
 See the [race environment guide](themes/README.md) for the fourteen numbered briefs, road integration, score format and comparison shots. The [gallery review](themes/review.md) and [soundtrack notes](themes/soundtrack.md) give the theme IDs and measurements.
 
 ## β-slides and ragged helices
 
-The [race lineup](../theme_preview/variants/lineup.jpg) pairs each sky with its own 512 × 512 WebP in [public/assets/variants](../public/assets/variants). The textures use a darker, quieter palette so the open edges, prizes and rising spikes stand out. The [prompt set](../theme_preview/variants/PROMPTS.md) includes the three comparison themes, their night treatments and the remaining thirteen tiles.
+The [race lineup](../theme_preview/variants/index.html#lineup) pairs each sky with its own 512 × 512 WebP in [public/assets/variants](../public/assets/variants). The textures use a darker, quieter palette so the open edges, prizes and rising spikes stand out. The [prompt set](../theme_preview/variants/PROMPTS.md) includes the three comparison themes, their night treatments and the remaining thirteen tiles.
 
 The `element` field in [themes.js](../public/themes.js) selects one family. [track-elements.js](../public/track-elements.js) calculates cut profiles, crest stations, pickups and collision surfaces. [element-art.js](../public/element-art.js) uses those stations to build the actual paving, underside, fractured rims, warning collars and moving spikes. [slide-traces.js](../public/slide-traces.js) anchors twin strips to the road behind each grounded kart. The local [track trials](../theme_preview/variants/README.md) render the same meshes.
 
@@ -63,7 +65,7 @@ The generation prompt for each numbered panorama is the block quote in its [brie
 
 - [01 · Glass Tide](themes/01-glass-tide.md)
 - [02 · Vesper Station](themes/02-vesper-station.md)
-- [03 · Silent Belt](themes/03-silent-belt.md)
+- [03 · Mitochondrion](themes/03-mitochondrion.md) · [Archived Silent Belt](themes/03-silent-belt.md)
   - **Edit.** Keep the exact composition, format, soft opaque gouache brushwork, amount of empty space, both interlocking broken asteroid silhouettes and every rock in place. Change only the palette of the atmosphere. Replace the blue sky with a very dark warm charcoal sky grading into a broad band of burnt sienna, dim rusty red ochre dust across the low horizon and a deep smoky aubergine shadow below it. A quiet slanted wisp of muted copper high on the far left. Preserve the cold slate-blue shadow faces of the asteroids, their pale sand edge light and the sharp negative space between them. Match the darkness of the original painting. No fire, clouds of sparks or bright stars. Full bleed 2.4:1 panorama, no border or text.
 - [04 · Crown of Storms](themes/04-crown-of-storms.md). Make the main sky color a dark rich mulberry purple with dusky copper and dusty rose, distinctly redder than a blue night sky. Keep light muted and directional, and the storm eye and three hooks clear at thumbnail size.
 - [05 · Midnight Transit](themes/05-midnight-transit.md). Give the sky a deep velvety purple-plum color, with a thin glow of old rose. The disk is medium-small, just one third of the picture HEIGHT across, and placed above the horizon high on the right, well clear of the picture edges.
@@ -110,9 +112,9 @@ The two later tiles use [dark green blocks](../public/assets/polysome-passage-ro
 
 ## Polysome Passage models
 
-The [9R9O structure](https://www.rcsb.org/structure/9R9O) supplies both ribosome subunits and the bound traces. The [baker](../tools/bake_polysome.py) orients the two shells, 7 messenger RNA phosphates, 76 transfer RNA phosphates and 17 nascent peptide Cα positions together. It omits the separate Ssb1 chaperone. The two shells total 5,200 triangles. The [scene](../public/environments/polysome-passage.js) connects three copies along one curved messenger. The connecting spans, spacing and progressively longer free N termini are illustrative.
+The [9R9O structure](https://www.rcsb.org/structure/9R9O) supplies both ribosome subunits and the bound traces. The [baker](../tools/bake_polysome.py) orients the two shells, 7 messenger RNA phosphates, 76 transfer RNA phosphates and 17 nascent peptide Cα positions together. It omits the separate Ssb1 chaperone. The two shells total 5,200 triangles. Each vertex stores the fraction of local density contributed by ribosomal RNA. Coral Reef colors facets dominated by rRNA teal and those dominated by protein peach, even on the simplified riders. The [scene](../public/environments/polysome-passage.js) connects three copies along one curved messenger. The connecting spans, spacing and progressively longer free N termini are illustrative.
 
-Set `PDB_DIR` to the directory containing the downloaded coordinate file. The game loads the 48,861-byte `ribosome.bin` only for this environment. To rebuild it from [9R9O.cif.gz](https://files.rcsb.org/download/9R9O.cif.gz), use the same Python packages listed for Polymerase Drift below. An uncompressed mmCIF also works.
+Set `PDB_DIR` to the directory containing the downloaded coordinate file. The game loads the 57,246-byte `ribosome.bin` only for this environment. To rebuild it from [9R9O.cif.gz](https://files.rcsb.org/download/9R9O.cif.gz), use the same Python packages listed for Polymerase Drift below. An uncompressed mmCIF also works.
 
 ```sh
 python tools/bake_polysome.py --source "$PDB_DIR/9R9O.cif.gz" --output public/assets --overwrite
@@ -124,7 +126,7 @@ The [radio dishes](../public/environments/shadow-of-m87.js) use segmented parabo
 
 ## Polymerase Drift models
 
-[Human polymerase δ with PCNA, DNA and an incoming nucleotide](https://www.rcsb.org/structure/6TNY) supplies the seven subunit surfaces and bound DNA. The [wwPDB Chemical Component Dictionary](https://www.wwpdb.org/data/ccd) supplies heavy-atom coordinates and bonds for A, C, G and T. [PDB coordinate data terms](https://www.rcsb.org/pages/usage-policy) apply. The model uses a common exit frame for the clamp and duplex. The primer ends at the blocked cytidine. An incoming dTTP sits opposite the last exposed template base with a gap to the primer. See the [brief](themes/12-polymerase-drift.md) for the idealized extensions and scale choices.
+[Human polymerase δ with PCNA, DNA and an incoming nucleotide](https://www.rcsb.org/structure/6TNY) supplies the seven subunit surfaces and bound DNA. The [wwPDB Chemical Component Dictionary](https://www.wwpdb.org/data/ccd) supplies heavy-atom coordinates and bonds for A, C, G and T. [PDB coordinate data terms](https://www.rcsb.org/pages/usage-policy) apply. The [animated fork](../public/environments/replication-fork.js) uses the bound primer to position both copies of the polymerase and clamp around moving DNA. The leading enzyme borrows the shape of polymerase δ. See the [brief](themes/12-polymerase-drift.md) for the eight-second loop and scale choices.
 
 The models ship with the game. To rebuild just these two files, put [6TNY](https://files.rcsb.org/download/6TNY.pdb) in the directory named by `PDB_DIR` as `6tny.pdb` with [DA.cif](https://files.rcsb.org/ligands/download/DA.cif), [DC.cif](https://files.rcsb.org/ligands/download/DC.cif), [DG.cif](https://files.rcsb.org/ligands/download/DG.cif) and [DT.cif](https://files.rcsb.org/ligands/download/DT.cif). The build used NumPy 2.2.6, SciPy 1.15.2, Biopython 1.84, scikit-image 0.25.2 and fast-simplification 0.1.12.
 

@@ -3,10 +3,16 @@ import { CatmullRomCurve3, Matrix4, Quaternion, Vector3 } from 'three'
 import { courses, courseStructure } from './circuits.js'
 import { courseTheme } from './themes.js'
 import { rng } from './random.js'
+import { lavaSites } from './caldera.js'
+import { singularities } from './m87.js'
+import { addIceWalls, icebergs, iceRamp, ORBIT_SECTOR } from './ice.js'
+import { stationLayout, stationPads } from './vesper.js'
+import { polysomeLayout } from './polysome.js'
+import { baseRow } from './polymerase.js'
 import { placeBoxes } from './items.js'
 import { DEFAULT_LAPS } from './disulfides.js'
 import { addElements } from './track-elements.js'
-import { RADIUS, ROAD_SCALE, TAU, TRACK_WIDTH, clamp, smooth, wrap } from './track-math.js'
+import { RADIUS, ROAD_SCALE, TAU, TRACK_WIDTH, clamp, skipSite, smooth, wrap } from './track-math.js'
 
 export { RADIUS, TAU, TRACK_WIDTH, clamp, smooth, wrap }
 export const TRACK_BEND = { min: 0, max: 150 }
@@ -16,9 +22,8 @@ export const RAMP_RISE = 1.2
 // Maximum grounded overshoot. Keep lamp posts and signs outside this strip.
 export const EDGE_LIMIT = 3
 export const LIPID_RADIUS = 2.8
+export const PORTAL_RADIUS = 3.5
 export const ORBIT_HEIGHT = 9.8
-// Each brass orbit has four eleven-panel segments with a gap between them.
-const ORBIT_SECTOR = TAU * 5.5 / 48
 export const EXIT_LANE = 3
 export const EXIT_APPROACH = 120
 export const EXIT_GUARD_RESIDUES = 3
@@ -44,6 +49,8 @@ const TRANSITION = 32
 const CELL = 64
 const LOOP_SCALE = 1.3
 const SHEET_SCALE = 1.5
+const SHEET_BODY = 9.9
+export const MEDIUM_SHEET_WIDTH = 2 * SHEET_SCALE * SHEET_BODY * trackLevels[1].width * TRACK_WIDTH.scale
 
 // Compress backbone zigzags into a cartoon trace. A one-turn moving average
 // removes the helical displacement while retaining the direction of the axis.
@@ -228,9 +235,9 @@ export class Track {
     this.trackDifficulty = trackDifficulty
     this.level = trackLevels[trackDifficulty]
     this.trackWidth = trackWidth
-    this.widthScale = TRACK_WIDTH.scale * (trackWidth / TRACK_WIDTH.normal)
-    this.trackBend = trackBend
     this.theme = courseTheme(course, index)
+    this.widthScale = TRACK_WIDTH.scale * (trackWidth / TRACK_WIDTH.normal) * (this.theme.spectrum?.width ?? 1)
+    this.trackBend = trackBend
     const line = centerLine(this.course)
     this.residues = line.residues
     this.length = line.length
@@ -266,7 +273,7 @@ export class Track {
         const [start, end] = this.sheets[j]
         arrow = smooth(start - 9, start, d) * smooth(end + 4, end - 6, d)
         const flare = smooth(end - 36, end - 33, d) * smooth(end, end - 33, d)
-        width += arrow * (SHEET_SCALE * (9.9 + 3.2 * flare) - width)
+        width += arrow * (SHEET_SCALE * (SHEET_BODY + 3.2 * flare) - width)
       }
       f.tube = tube
       const signed = f.inside ? -tube : tube
@@ -288,6 +295,8 @@ export class Track {
     // Review scenes can audition the other surface. Race recipes only
     // carry a theme, so all peers derive the same layout.
     addElements(this, trial?.kind, trial?.grade)
+    if (this.theme.station) stationPads(this.helices)
+    if (this.theme.polysome) this.polysome = polysomeLayout(this)
     this.pads = this.helices.flatMap(h => h.pads)
     if (this.slides.length) {
       measureBends(this)
@@ -308,10 +317,32 @@ export class Track {
       Object.assign(this.frames[count], this.frames[0], { heading, pitch })
     }
     this.items = placeItems(this)
+    if (this.theme.m87) this.wells = singularities(this)
+    if (this.theme.station) this.station = stationLayout(this)
     // Crest ammo is collected on crossing the ridge, even when moving sideways.
     // Give each socket its own shared respawn timer after the ordinary pickup IDs.
     let id = this.items.length
     for (const { crest } of this.raggedHelices) for (const panel of crest.panels) panel.id = id++
+    if (this.polysome) for (const site of this.polysome.sheets) site.id = id++
+  }
+
+  // The renderer, ice walls and laser gates share these brass rings.
+  *orbits(items = this.items) {
+    const spills = new Map(items.filter(o => o.arc).map(o => [o.ca, o]))
+    for (const h of this.helices) {
+      if (h.inside) continue
+      const pads = h.ringPads ?? h.pads
+      for (const [i, { d, ca, unwrapped }] of pads.entries()) {
+        const spill = spills.get(ca)
+        if (!spill && (i % 5 !== 1 || i === pads.length - 1 || spills.has(ca - 1) || spills.has(ca + 1))) continue
+        const frame = this.frame(d)
+        frame.pos.addScaledVector(frame.up, -h.radius)
+        if (!spill && !this.hasSpace(frame.pos, 33, d, 42)) continue
+        // On ice the middle of the first segment follows the racing line.
+        const angle = this.theme.ice ? -ORBIT_SECTOR : unwrapped / h.radius
+        yield { d, ca, frame, angle, radius: h.radius, spill }
+      }
+    }
   }
 
   indexFrames() {
@@ -741,17 +772,40 @@ export function sulfurGap(item, x, seconds) {
   return wrap(x - sulfurX(item, seconds), item.spinRadius / 2)
 }
 
-// Only the two acidic side chains carry oxygen. Tighten the pickup
-// radius where a glycine leaves too little room for separate lanes.
-function oxygenRow(items, track, d, ca, count, roll) {
+// Tighten the pickup radius where a glycine leaves too little room for
+// separate lanes. Keep Caldera pairs clear of sugars and crest spikes.
+function oxygenRow(items, track, d, ca, count, roll, sugarX) {
   const f = track.section(d)
   const room = track.sample(d, 'span') - 1.28
-  const spacing = Math.min(f.inside && f.tube ? 5.2 : 4.85, 2 * room / (count - 1))
-  const radius = Math.min(2.35, spacing * 0.495)
+  let spacing = Math.min(f.inside && f.tube ? 5.2 : 4.85, 2 * room / (count - 1))
   const mid = (count - 1) / 2
-  const center = track.sample(d, 'offset') + roll * Math.min(room - mid * spacing, f.tube ? 5 : 2.6)
+  const offset = track.sample(d, 'offset')
+  let center = offset + roll * Math.min(room - mid * spacing, f.tube ? 5 : 2.6)
+  if (track.theme.caldera) {
+    const cut = f.slide?.cutAt(d)
+    if (f.ragged) {
+      // Bisect the longer arc between the moving spike lane and the sugar.
+      const ridge = f.ragged.x(f.ragged.phase(d))
+      const gap = sugarX === undefined ? 0 : wrap(sugarX - ridge, f.radius)
+      center = wrap(ridge + gap / 2 + Math.PI * f.radius, f.radius)
+    } else if (cut?.hole) {
+      // In the slide trial the middle is reserved for the jump reward.
+      center = offset
+      spacing = 1.8 * room
+    } else if (cut) {
+      // Fit the row between the broken edge and the opposite rail.
+      const edge = (1 - cut.width(d, cut.side)) * (room + 1.28) - 1.28
+      center = offset + cut.side * (edge - room) / 2
+      spacing = Math.min(spacing, (edge + room) / (count - 1))
+    } else if (sugarX !== undefined) {
+      center = sugarX
+      spacing = Math.min(9.7, 2 * (room - Math.abs(center - offset)))
+    }
+  }
+  const radius = Math.min(2.35, spacing * 0.495)
   for (let lane = 0; lane < count; lane++) {
-    items.push({ d, ca, kind: 'oxygen', x: center + (lane - mid) * spacing, halfWidth: radius })
+    const x = center + (lane - mid) * spacing
+    items.push({ d, ca, kind: 'oxygen', x: f.ragged ? wrap(x, f.radius) : x, halfWidth: radius })
   }
 }
 
@@ -766,13 +820,33 @@ function rampLane(track, d, halfWidth, roll) {
     left = Math.max(left, center - room)
     right = Math.min(right, center + room)
   }
+  if (track.ice) return iceRamp(track, d, left, right, halfWidth, roll)
   return left + roll * (right - left)
+}
+
+// Add showers only in free stretches. Keep the ordinary ATP locations,
+// residue lanes and box rolls identical to the other ragged-helix themes.
+function atpShowers(track, items, gaps) {
+  const regular = items.filter(o => o.kind === 'atp')
+  const boxes = items.filter(o => o.kind === 'box')
+  let next = 120, sites = 0
+  for (const d of gaps) {
+    if (d < next || regular.some(o => Math.abs(o.d - d) < 140) ||
+        boxes.some(o => Math.abs(o.d - d) < 11)) continue
+    // Skip whole showers evenly. Reserve their space so later rows stay put.
+    next = d + 360
+    if (skipSite(sites++, 0.3)) continue
+    const center = track.sample(d, 'offset'), span = track.sample(d, 'span')
+    const lanes = span >= 11 ? [-7, 0, 7] : span >= 7 ? [-3.6, 3.6] : [0]
+    for (const x of lanes) items.push({ d, x: center + x, kind: 'atp', halfWidth: 3.25, rain: true })
+  }
 }
 
 function placeItems(track) {
   const { course, residues } = track
   const items = [...track.pads, ...track.raggedHelices.flatMap(h => h.goods), ...track.slides.flatMap(s => s.goods)]
   const pads = new Map(track.pads.map(p => [p.ca, p]))
+  const rings = (track.theme.station || track.polysome) && new Map(track.helices.flatMap(h => h.ringPads ?? []).map(o => [o.ca, o]))
   const crossings = new Set(track.bridges.map(b => b.ca))
   const bonded = new Set(track.bridges.flatMap(b => [b.ca, b.ca % residues.length + 1]))
   // Each stream is seeded by the protein. Theme-specific substitutions
@@ -780,27 +854,46 @@ function placeItems(track) {
   const traits = course.traits ?? ''
   let seed = residues.length
   // Keep the original pickup lanes when revealing previously unmarked residues.
-  for (const trait of traits) seed = (Math.imul(31, seed) + ('CFWRKH'.includes(trait) ? '-' : trait).charCodeAt(0)) | 0
+  for (const trait of traits) seed = (Math.imul(31, seed) + ('CFWRKHAM'.includes(trait) ? '-' : trait).charCodeAt(0)) | 0
   const rampRoll = rng(seed ^ 0x52414d50)
+  if (track.theme.ice) track.ice = icebergs(track, items, seed)
   for (const [first, last] of course.sheets) {
     const index = traits.slice(first - 1, last).search(/[FYW]/)
     if (index < 0) continue
     const ca = first + index, d = residues[ca - 1]
-    const halfWidth = 5 * track.widthScale
     const roll = rampRoll()
-    if (!track.section(d).slide) items.push({ kind: 'ramp', ca, d, x: rampLane(track, d, halfWidth, roll), halfWidth })
+    if (track.section(d).slide) continue
+    // At a narrow sheet entrance the run-up can still be on a loop.
+    // Fit a smaller wedge on the open bank if the full one won't fit.
+    for (let size = 5; size >= 2.5; size -= 0.5) {
+      const halfWidth = size * track.widthScale
+      const x = rampLane(track, d, halfWidth, roll)
+      if (x === undefined) continue
+      items.push({ kind: 'ramp', ca, d, x, halfWidth })
+      break
+    }
+  }
+  let sugars
+  if (track.theme.caldera) {
+    track.lavaSites = lavaSites(track, items)
+    sugars = new Map(items.filter(o => o.kind === 'sugar').map(o => [o.ca, o.x]))
   }
   const random = rng(seed)
+  const showers = track.theme.atpRain ? [] : null
   let nextATP = 180 + random() * 240
   for (let i = 0; i < residues.length; i++) {
     const ca = i + 1, d = residues[i]
     // Preserve the lane and ATP rolls of later residues. Only the
     // special stretch substitutes its own awards for native pickups.
-    const { slide, ragged } = track.section(d)
+    const { slide, ragged, helix, deck } = track.section(d)
+    const portal = track.theme.spectrum && (traits[i] === 'S' || traits[i] === 'T') && deck?.cutAt(d)?.ca === ca
     const trait = slide || ragged ? '-' : traits[i] ?? '-'
-    const pad = pads.get(ca)
+    const anchor = rings && rings.get(ca)
+    // Keep cysteine spills attached to their Cα even without a turbo.
+    const pad = trait === 'C' && anchor ? anchor : pads.get(ca)
     const offset = track.sample(d, 'offset'), span = track.sample(d, 'span')
     const roll = random() * 2 - 1
+    let sugarX = sugars?.get(ca)
     if (trait === 'P') {
       if (pad) pad.hurdle = true
       items.push({ d, ca, kind: 'proline', x: offset, halfWidth: span })
@@ -831,11 +924,36 @@ function placeItems(track) {
       }
       items.push({ d, ca, kind: 'lipid', x, halfWidth: LIPID_RADIUS })
       items.push({ d, ca, kind: 'shield', x, halfWidth: 3.9 })
-    } else if (trait === 'D' || trait === 'E') {
-      oxygenRow(items, track, d, ca, trait === 'E' ? 3 : 2, roll)
+    } else if (anchor && (track.polysome ? 'ST'.includes(trait) : !helix.inside && 'STYNQ'.includes(trait))) {
+      for (const x of [-6.5, 0, 6.5]) items.push({ d, ca, kind: 'sugar', x, halfWidth: 3 })
+    } else if (trait === 'T' && portal) {
+      items.push({ d, ca, kind: 'sugar', x: offset, halfWidth: 3, overGap: true })
     } else if (trait === 'T' || trait === 'I') {
       const x = offset + roll * Math.min(span - 1.28, pad ? 5 : 2.6)
       items.push({ d, ca, kind: trait === 'T' ? 'sugar' : 'lipidPickup', x, halfWidth: trait === 'T' ? 3 : 2.3 })
+      if (trait === 'T') sugarX = x
+    }
+
+    if (track.theme.polymerase) baseRow(items, track, ca, d, traits[i], roll, sugarX)
+
+    // Keep the original suspended prizes and the reusable gate independent.
+    if (portal) {
+      items.push({ kind: 'portal', ca, d, x: offset, halfWidth: PORTAL_RADIUS, overGap: true })
+    }
+
+    // O₂ is additional to the usual rewards, including threonine sugar.
+    // Lava Caldera also keeps these rows through its ragged helices.
+    const oxygen = track.theme.caldera ? traits[i] : trait
+    if (oxygen === 'D' || oxygen === 'E' || (track.theme.caldera && (oxygen === 'S' || oxygen === 'T'))) {
+      oxygenRow(items, track, d, ca, oxygen === 'E' && !track.theme.caldera ? 3 : 2, roll, sugarX)
+    }
+    if (track.theme.caldera && traits[i] === 'K') {
+      // Keep lysine badges on solid paving even in a ragged helix or slide trial.
+      const cut = slide?.cutAt(d)
+      let x = offset + roll * Math.min(span - 1.28, 2.6)
+      if (ragged) x = wrap(ragged.x(ragged.phase(d)) + Math.PI * ragged.radius, ragged.radius)
+      else if (cut) x = offset - cut.side * span * 0.5
+      items.push({ d, ca, kind: 'shield', ground: true, x, halfWidth: 3.9 })
     }
 
     // ATP has no residue trigger. Place it in irregular gaps between
@@ -843,12 +961,17 @@ function placeItems(track) {
     if (i + 1 === residues.length) break
     if (crossings.has(ca)) continue
     const mid = (d + residues[i + 1]) / 2
-    if (mid >= nextATP && mid - d >= 11 && !track.section(mid).tube) {
+    if (mid - d < 11 || (!showers && mid < nextATP)) continue
+    const road = track.section(mid)
+    if (road.tube) continue
+    if (mid >= nextATP) {
       const x = track.sample(mid, 'offset') + (random() * 2 - 1) * Math.min(3, track.sample(mid, 'span') - 1.5)
-      if (!track.section(mid).slide) items.push({ d: mid, x, kind: 'atp', halfWidth: 3.25 })
+      if (!road.slide) items.push({ d: mid, x, kind: 'atp', halfWidth: 3.25 })
       nextATP = mid + 420 + random() * 260
-    }
+    } else if (showers && !road.slide && !road.bridge) showers.push(mid)
   }
   placeBoxes(track, items, seed)
+  if (track.ice) addIceWalls(track, items, seed)
+  if (showers) atpShowers(track, items, showers)
   return items.sort((a, b) => a.d - b.d).map((obj, id) => ({ ...obj, id }))
 }

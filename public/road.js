@@ -1,8 +1,9 @@
 import * as T from 'three'
+import { tunnelRings } from './track-math.js'
 import { Batch, Paving, glow, unlit, pavingMaterial } from './art.js'
 import { EDGE_LIMIT, EXIT_APPROACH, EXIT_LANE, ORBIT_HEIGHT, RAMP_LENGTH, RAMP_RISE, TAU, clamp, exitLane, exitLimit, makeFrame, smooth, trackLevels } from './track.js'
 import { gridStartIndex, wallHeight } from './race.js'
-import { crestPanels, deck as slideDeck, elementStyle } from './element-art.js'
+import { crestPanels, deck as slideDeck, DECK_REPEAT, deckTint, elementStyle } from './element-art.js'
 
 const V = T.Vector3
 const white = '#fff3d4', dark = '#151932', bronze = '#985639', gold = '#e6ae5b'
@@ -48,6 +49,24 @@ function valleyPier(b, trim, p) {
 const valley = {
   curb: ['#554458', '#715469'], trim: gold, joint: bronze, base: '#23203d', wall: ['#35314e', '#2b2843'],
   lamp: valleyLamp, pier: valleyPier,
+}
+
+// Sheets and slides share the satin rainbow deck. The UV spans the full
+// width even where a fracture cuts into one of the bands.
+function spectrumPaving(material) {
+  const hues = ['#fa315b', '#ff782d', '#ffd13f', '#23d998', '#26aaff', '#6555ee', '#ce49ed']
+  material.onBeforeCompile = shader => {
+    shader.uniforms.hues = { value: hues.map(c => new T.Color(c)) }
+    shader.fragmentShader = 'uniform vec3 hues[7];\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float band = clamp(vMapUv.x * 8.0 - 1.0, 0.0, 6.0);
+        int i = min(5, int(band));
+        vec3 hue = mix(hues[i], hues[i + 1], band - float(i));
+        hue *= 1.0 - 1.5 * pow(abs(vMapUv.x - 0.5), 2.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, hue, 0.55);
+      `)
+  }
 }
 
 // The source tiles have different average colors. Compensate in linear RGB
@@ -279,7 +298,7 @@ function guideCrest(sign, track, d, camera) {
   sign.visible = false
   // A floating cue for a nearby blind corner can otherwise cover a
   // fracture or its reward, even when the sign is beyond the slide.
-  if (track.slides.length) {
+  if (track.slides.length || track.theme.spectrum) {
     for (const o of track.itemsBetween(d - 12, d + 100)) if (o.overGap) return
   }
   const { step, frames } = track
@@ -400,8 +419,9 @@ function* roadChunk(track, from, to, road, lamp) {
     const d = i * track.step, e = (i + 1) * track.step
     const a = track.section(d), c = track.section(e)
     // Nothing may span a gap or hang in midair over a missing edge.
-    if (a.slide) {
-      const cut = a.slide.cutAt((d + e) / 2)
+    const cut = a.deck?.cutAt((d + e) / 2)
+    if (a.slide || cut) {
+      if (!a.slide) slideDeck(track, road, b, special, i, i + 1, a.deck)
       for (const s of [-1, 1]) {
         if (s !== cut?.side && (a.guard || c.guard)) guardrail(b, at, i, d, e, a, c, s, road)
       }
@@ -436,6 +456,10 @@ function* roadChunk(track, from, to, road, lamp) {
         const l = j === 0 ? deckShade : deckLight, r = j + 1 === subdivisions ? deckShade : deckLight
         deck.tile(left, right, end, far, j / subdivisions, along / 30,
           (j + 1) / subdivisions, (along + track.step) / 30, l, r, r, l)
+      } else if (track.theme.spectrum && sheet && !tube) {
+        const l = j * 2 / subdivisions - 1
+        special.tile(left, right, end, far, j / subdivisions, d / DECK_REPEAT,
+          (j + 1) / subdivisions, e / DECK_REPEAT, deckTint(d, l), deckTint(d, r), deckTint(e, r), deckTint(e, l))
       } else {
         paving.tile(left, right, end, far, j / subdivisions * repeats, i / 5,
           (j + 1) / subdivisions * repeats, (i + 1) / 5, lc, rc, ec, fc)
@@ -499,7 +523,7 @@ function* roadChunk(track, from, to, road, lamp) {
       }
     }
     if (!tube) b.quad(at(d, -w, -1.32), at(d, w, -1.32), at(e, w2, -1.32), at(e, -w2, -1.32), road.base)
-    if (!bridge && !tube && i % 24 === 6) {
+    if (!bridge && !tube && !c.deck && i % 24 === 6) {
       for (const s of [-1, 1]) {
         const x = (sheet ? 5.5 : 1.6) * s
         b.quad(at(d, x, 0.11), at(d + 2.3, 0, 0.11), at(d + 3.3, 0, 0.11), at(d + 1, x, 0.11),
@@ -548,7 +572,8 @@ function* roadChunk(track, from, to, road, lamp) {
 // From the far side of the barrel, the lane can be completely out of sight.
 // Inward arrows run around both halves, in the gaps between the Cα pads.
 function exitArrows(b, at, h, from, to, strict) {
-  const { end, radius, pads } = h
+  const { end, radius } = h
+  const pads = h.crest ? h.pads : h.ringPads ?? h.pads
   if (end - EXIT_APPROACH >= to) return
   const arc = Math.PI * radius - EXIT_LANE
   const count = Math.ceil(arc / 7.5)
@@ -590,7 +615,7 @@ function spirals(track, from, to, road) {
     exitArrows(b, at, h, from, to, track.level.strictExit)
     // Inlaid brass hoops and turquoise running lights on the tunnel wall.
     if (inside) {
-      for (let d = start + 10; d < end - 4; d += 32) {
+      for (const d of tunnelRings(h)) {
         if (d < from || d >= to) continue
         for (let j = 0; j < 48; j++) {
           const x = j * TAU * radius / 48, y = (j + 1) * TAU * radius / 48
@@ -661,26 +686,15 @@ function orbits(track, road) {
     }
   }
   const gates = []
-  const spills = new Set(track.items.filter(o => o.arc).map(o => o.ca))
-  for (const { pads, inside, radius } of track.helices) {
-    if (inside) continue
-    // Give each outward cysteine its own ring, including terminal
-    // residues. Omit the decorative orbit if a spill is next to it.
-    for (const [i, { d, ca, unwrapped }] of pads.entries()) {
-      const spill = spills.has(ca)
-      if (!spill && (i % 5 !== 1 || i === pads.length - 1 || spills.has(ca - 1) || spills.has(ca + 1))) continue
-      const frame = track.frame(d)
-      const center = frame.pos.addScaledVector(frame.up, -radius)
-      if (!spill && !track.hasSpace(center, 33, d, 42)) continue
-      const gate = new T.Object3D()
-      gate.position.copy(center)
-      gate.quaternion.copy(frame.rotation)
-      gate.rotateZ(-unwrapped / radius)
-      // Preserve room for the chase camera above a jumping kart.
-      gate.scale.setScalar((radius + ORBIT_HEIGHT) / 15)
-      gate.updateMatrix()
-      gates.push(gate.matrix)
-    }
+  for (const { frame, angle, radius } of track.orbits()) {
+    const gate = new T.Object3D()
+    gate.position.copy(frame.pos)
+    gate.quaternion.copy(frame.rotation)
+    gate.rotateZ(-angle)
+    // Preserve room for the chase camera above a jumping kart.
+    gate.scale.setScalar((radius + ORBIT_HEIGHT) / 15)
+    gate.updateMatrix()
+    gates.push(gate.matrix)
   }
   const rings = new T.InstancedMesh(b.build(), unlit, gates.length)
   gates.forEach((m, i) => rings.setMatrixAt(i, m))
@@ -761,10 +775,11 @@ export class Road extends T.Group {
     super()
     this.track = track
     this.surface = surface(track.theme, style)
-    if (track.slides.length || track.raggedHelices.length) {
+    if (track.slides.length || track.raggedHelices.length || (track.theme.spectrum && track.sheets.length)) {
       const path = track.preview ? './variants/textures/' + track.theme.id + '-' + track.preview.kind
         : './assets/variants/' + track.theme.id
       this.surface.element = pavingMaterial(path + '.webp')
+      if (track.theme.spectrum) spectrumPaving(this.surface.element)
       this.surface.element.map.wrapT = T.MirroredRepeatWrapping
       this.surface.elementStyle = elementStyle(track.theme, this.surface)
     }
@@ -772,12 +787,17 @@ export class Road extends T.Group {
       this.surface.bridge = pavingMaterial('./assets/bridges/' + track.theme.id + '.webp')
       this.surface.bridge.map.wrapT = T.MirroredRepeatWrapping
     }
+    if (track.theme.m87) {
+      for (const material of [this.surface.material, this.surface.element, this.surface.bridge]) {
+        material?.color.setRGB(0.8, 0.8, 0.8, T.SRGBColorSpace)
+      }
+    }
     this.sign = crestSign()
     this.add(this.sign)
     this.chunks = []
     this.walls = new Map()
     this.lamp = new T.PointsMaterial({
-      size: 6.6, map: glow, color: track.theme.halo, opacity: 0.81,
+      size: track.theme.m87 ? 9.2 : 6.6, map: glow, color: track.theme.halo, opacity: 0.81,
       transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     })
     const n = track.frames.length - 1 + (track.closed ? 0 : 11)

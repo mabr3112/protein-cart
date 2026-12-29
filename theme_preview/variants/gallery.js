@@ -88,7 +88,7 @@ function show() {
   $('source').textContent = slide ? '1GFL · A · 92–100' : '1Z4R · A · 18–36'
   $('landmark').textContent = slide ? drops[grades.indexOf(grade)] + ' m drop' : '5 turns · 70 panels'
   $('how').textContent = slide
-    ? 'Jump for a box over the large gap and a shield over the small one. Watch for five broken edges.'
+    ? 'Jump for a box over the large gap and a shield over the small one.'
     : 'Jump through the O₂ to avoid losing 20% speed. The two spikes on each turn move one panel per second.'
   $('rules').textContent = slide
     ? 'The sheet is 15% wider. You gain 38% speed with half the steering and drift control. Boosts run at 80% power. Fire normally.'

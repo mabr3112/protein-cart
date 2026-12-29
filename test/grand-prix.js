@@ -74,6 +74,7 @@ try {
       new URL('./assets/rivals/' + id + '.bin', location.href).href).length, rival.id)
     assert.equal(await a.textContent('#rivalName'), rival.name)
     assert.ok((await a.textContent('#rivalPdb')).includes(rival.id))
+    assert.ok(rival.note.length > 30 && (await a.textContent('#rivalNote')).includes(rival.note))
   }
   await a.click('#close')
   assert.equal(await a.textContent('#model'), 'RAD29')
@@ -161,7 +162,26 @@ try {
     assert.deepEqual(await a.locator('.result-name span').allTextContents(), room.standings.map(r => r.name))
     assert.ok((await a.locator('.result-name small').allTextContents()).includes(rivals[pick].name))
     assert.deepEqual(await a.locator('.result .total').allTextContents(), room.standings.map(r => String(room.points[r.id])))
-    if (!leg) assert.ok((await a.textContent('#standings')).includes('DNF'))
+    if (!leg) {
+      assert.ok((await a.textContent('#standings')).includes('DNF'))
+      const bots = room.standings.filter(r => r.bot)
+      const names = a.locator('.result-name button')
+      assert.deepEqual(await names.allTextContents(), bots.map(p => p.name))
+      for (const [i, p] of bots.entries()) {
+        await names.nth(i).hover()
+        await a.waitForSelector('#rivalFact:visible')
+        assert.ok((await a.textContent('#rivalFact')).includes(rivals[p.rival].note))
+      }
+      await a.hover('#finishTitle')
+      assert.ok(await a.isHidden('#rivalFact'))
+      await names.first().focus()
+      assert.ok(await a.isVisible('#rivalFact'))
+      await a.keyboard.press('Escape')
+      assert.ok(await a.isHidden('#rivalFact'))
+      await b.locator('.result-name button').last().tap()
+      await b.waitForSelector('#rivalFact:visible')
+      assert.ok((await b.textContent('#rivalFact')).includes(rivals[bots.at(-1).rival].note))
+    }
     if (leg < 3) {
       assert.equal(await a.isVisible('#podium'), false)
       await b.waitForFunction(name => document.getElementById('nextRace').textContent.includes(name), cup.tracks[leg + 1].name)

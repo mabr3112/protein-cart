@@ -1,4 +1,4 @@
-import { buffers, cars, difficulties, hitRetention, jets, racerMass, raceSpeeds, refillSeconds, wallRetention } from './race.js'
+import { buffers, bufferStrength, cars, difficulties, hitRetention, jets, racerMass, raceSpeeds, refillSeconds, wallRetention } from './race.js'
 import { cupInfo, randomCup } from './circuits.js'
 import { trackLevels } from './track.js'
 import { getTheme } from './themes.js'
@@ -15,6 +15,7 @@ const fastest = Math.max(...lineup.map(c => c.top)) * Math.max(...jets.map(j => 
 const minLaunch = Math.min(...lineup.map(c => c.launch)) * Math.min(...jets.map(j => j.acceleration))
 const maxLaunch = Math.max(...lineup.map(c => c.launch)) * Math.max(...jets.map(j => j.acceleration))
 const maxMass = 1.25 + Math.max(...jets.map(j => j.mass))
+const maxStrength = Math.max(...buffers.map(b => b.strength)) * Math.max(...lineup.map(c => c.boostStrength))
 const percent = fraction => Math.round(1000 * fraction) / 10 + '%'
 
 function meter(name, text, amount) {
@@ -52,7 +53,7 @@ export function showEquipment(picked, track, speedFactor) {
   const audio = rockets[picked.jet]
   const launch = Math.round(100 * (jet.acceleration - 1))
   $('chooseJet').title = jet.name + (launch ? ' · ' + (launch > 0 ? '+' : '') + launch + '% acceleration' : '') +
-    (jet.mass ? ' · +' + jet.mass.toFixed(2) + ' Race-Dalton' : '') +
+    (jet.mass ? ' · ' + (jet.mass > 0 ? '+' : '') + jet.mass.toFixed(2) + ' Race-Dalton' : '') +
     ' · Engine: ' + audio.motor.name + ' · Boost sound: ' + audio.name
   $('chooseJet').setAttribute('aria-label', 'Change jets · ' + $('chooseJet').title)
   $('jetIcon').querySelector('use').setAttribute('href', '#jet-' + picked.jet)
@@ -62,8 +63,9 @@ export function showEquipment(picked, track, speedFactor) {
   meter('handling', Math.round(100 * handling) + '%', handling / (1.12 * Math.max(...jets.map(j => j.handling))))
   for (const id of ['chooseBuffer', 'flask']) $(id).setAttribute('aria-label', 'Change buffer · ' + buffer.name)
   $('bufferStats').style.setProperty('--tint', buffer.color)
-  const thrust = '+' + Number((buffer.strength * speedFactor).toFixed(1)) + ' m/s'
-  meter('strength', thrust, buffer.strength / Math.max(...buffers.map(b => b.strength)))
+  const strength = bufferStrength(picked)
+  const thrust = '+' + Number((strength * speedFactor).toFixed(1)) + ' m/s'
+  meter('strength', thrust, strength / maxStrength)
   $('bufferEffect').textContent = thrust + ' for ' + buffer.duration + ' s · ' + buffer.bars + ' bars'
   meter('duration', buffer.duration + ' s', buffer.duration / Math.max(...buffers.map(b => b.duration)))
   $('refillStat').textContent = 'Refill ' + Math.round(refillSeconds(car)) + 's'

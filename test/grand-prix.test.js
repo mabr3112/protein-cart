@@ -217,10 +217,10 @@ test('All 16 CPU racers finish standard courses at 60 Hz in full grids', () => {
   for (const course of standard) {
     host.press('setup', { bots: MAX_PLAYERS - 1, course: courses.indexOf(course) })
     host.press('start')
-    const { track, race } = room
+    const { race } = room
     const pilot = race.racers[0]
     for (let frame = 0; frame < 60 * 520 && !race.done; frame++) {
-      if (frame % 4 === 0) setKeys(pilot, KEY.GAS | steer(track, pilot))
+      if (frame % 4 === 0) setKeys(pilot, KEY.GAS | steer(race, pilot))
       race.step()
     }
     assert.equal(race.racers.length, MAX_PLAYERS)

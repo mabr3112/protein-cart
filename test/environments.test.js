@@ -10,6 +10,9 @@ import { readTrackFile, trackJSON } from '../public/saved-tracks.js'
 import { raceScore, raceScores } from '../public/scores/index.js'
 import { fanfare } from '../public/scores/podium.js'
 import { Sound } from '../public/sound.js'
+import { Race } from '../public/race.js'
+import { ATP_TIME } from '../public/items.js'
+import { molecules } from '../public/assets/chemistry.js'
 import { parseStructure, courseFromChain } from '../public/structure.js'
 import { courseTheme, MENU_THEME, themes } from '../public/themes.js'
 import { Track } from '../public/track.js'
@@ -118,8 +121,8 @@ test('Every theme round-trips the route and rebuilds its own track variant', asy
   assert.equal(imported.traits[0], 'G')
   assert.equal(imported.traits[2], 'P')
   for (const [i, course] of [...courses, imported].entries()) {
-    // Scenery can change within a family without moving its pads or rewards.
-    const [ragged, slide] = families.map(([theme]) => new Track(i, { ...course, theme: theme.id }))
+    // Theme changes leave the course geometry intact.
+    const [ragged, slide] = families.map(group => new Track(i, { ...course, theme: group.find(t => !t.station).id }))
     assert.equal(ragged.length, slide.length)
     assert.deepEqual(ragged.residues, slide.residues)
     assert.deepEqual(ragged.sheets, slide.sheets)
@@ -133,8 +136,11 @@ test('Every theme round-trips the route and rebuilds its own track variant', asy
       assert.equal(courseTheme(restored, customSlot), theme)
 
       // Rebuild one alternate per family and the short import in every theme.
-      if (course !== imported && !families.some(group => theme === group[1])) continue
-      const baseline = theme.element === 'ragged' ? ragged : slide
+      if (course !== imported && !theme.station && !families.some(group => theme === group[1])) continue
+      // Bonus drops have their own pickup IDs, shifting all later IDs
+      // including crest sockets. Compare the save with the original recipe.
+      const baseline = theme.atpRain || theme.ice || theme.station || theme.spectrum || theme.polysome || theme.polymerase || theme.caldera
+        ? new Track(i, recipe) : theme.element === 'ragged' ? ragged : slide
       const track = new Track(customSlot, restored)
       assert.equal(track.theme, theme)
       assert.equal(track.length, baseline.length)
@@ -180,10 +186,62 @@ function assertSurfaces(chains) {
   }
 }
 
+test('Mitochondrion uses the 6ZPO motor and three separate ADP sites above the c-ring', () => {
+  const { chains, traces: sites } = readSurfaces(Uint8Array.from(asset('synthase.bin')).buffer, 8)
+  assertSurfaces(chains)
+  assert.equal(sites.length, 3)
+  for (const [i, [x, y, z]] of sites.entries()) {
+    const [u, , w] = sites[(i + 1) % 3]
+    assert.ok(y > 95 && y < 120 && Math.hypot(x, z) > 25)
+    assert.ok(z * u - x * w > 0)
+  }
+  for (const [name, count] of [['ADP', 2], ['PO4', 1], ['ATP', 3]]) {
+    assert.equal(molecules[name].atoms.filter(([atom]) => atom.startsWith('P')).length, count)
+  }
+})
+
+test('Mitochondrion skips 30% of whole ATP showers without moving regular rewards', async () => {
+  const heats = courses.filter(c => c.theme === 'mitochondrion')
+  assert.deepEqual(heats.map(c => c.pdb), ['6ZPO · D', '1OKC · A', '1OCC · H'])
+  const ordinary = t => t.items.filter(o => !o.rain).map(({ id, ...o }) => o)
+  const originalRows = [13, 5, 1]
+  for (const [i, c] of heats.entries()) {
+    const t = new Track(courses.indexOf(c))
+    const regular = new Track(customSlot, { ...c, theme: MENU_THEME })
+    assert.deepEqual(ordinary(t), ordinary(regular))
+    const restored = new Track(customSlot, await readTrackFile(new Blob([trackJSON(c)])))
+    assert.deepEqual(restored.items, t.items)
+    assert.equal(restored.structure, t.structure)
+    const rain = t.items.filter(o => o.rain)
+    const rows = new Set(rain.map(o => o.d))
+    assert.equal(rows.size, originalRows[i] - Math.round(originalRows[i] * 0.3))
+    assert.equal(rain.length, 3 * rows.size)
+    for (const o of rain) {
+      const surface = t.section(o.d)
+      assert.equal(o.kind, 'atp')
+      assert.ok(!surface.tube && !surface.bridge && !surface.slide)
+      assert.ok(Math.abs(o.x - surface.offset) + o.halfWidth < surface.span)
+      assert.ok(t.residues.every(d => Math.abs(o.d - d) >= 11))
+    }
+    const race = new Race(t, [{ id: 1, car: 0 }])
+    const [p] = race.racers, [drop] = rain
+    Object.assign(p, { d: drop.d, x: drop.x })
+    race.collect(p, p.d - 0.1)
+    assert.equal(p.kick, ATP_TIME)
+    assert.ok(race.hidden.has(drop.id))
+    assert.equal(race.hidden.size, 1)
+  }
+})
+
 test('The 9R9O model keeps the message, transfer RNA and nascent peptide in register', () => {
   const { chains, traces } = readSurfaces(Uint8Array.from(asset('ribosome.bin')).buffer, 2)
   assertSurfaces(chains)
-  const { message, transfer, peptide } = traces
+  const { message, transfer, peptide, rrna } = traces
+  for (const [i, chain] of chains.entries()) {
+    assert.equal(rrna[i].length, chain.points.length / 3)
+    assert.ok(rrna[i].every(n => Number.isInteger(n) && n >= 0 && n <= 255))
+    assert.ok(rrna[i].includes(0) && rrna[i].includes(255))
+  }
   assert.deepEqual([message.length, transfer.length, peptide.length], [7, 76, 17])
   assert.ok(message[0][0] < message.at(-1)[0])
   const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))

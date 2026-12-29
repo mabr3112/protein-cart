@@ -20,11 +20,25 @@ Use the [Event Horizon Telescope image of M87*](https://www.eso.org/public/image
 - **Motion.** Let one broken reflector section tumble very slowly. Leave the painting still. Preserve the black centre during rolls and avoid a bright pulse near a bend.
 - **Road and sound.** Use dark brushed basalt with copper seams, apricot lamps and orange edge lights that stay visible on black. A heavy half-time kick and a low descending bass figure should leave room for the engine. Let the drums double briefly before a drop back into shadow.
 
-### Starting values for the theme
+### Race lighting and gravity
 
 | `focus` | `farFog` | `fog` | `spill` | `wick` | `halo` | `enamel` |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.42 | `0x230f18` | `0x321c28` | `[4.2, 0.57, 0.09]` | `#ffe4a0` | `#ff752e` | `#ffa34d` |
+| 0.42 | `0x000000` | `0x000000` | `[8.6, 1.42, 0.26]` | `#fff2bf` | `#ff903b` | `#ffa34d` |
+
+Use 80% paving brightness and 80% viewing depth. The lamps spill amber across the edges. Keep the center of the distant shadow black as the two hot knots glow. The [live comparison](../../theme_preview/m87/index.html) runs through `npm start -- --local --variants`. Combine Ember, Lens or Jets with any of the three [singularities](../../public/m87-art.js).
+
+1. **Orbit** shows a thin orange disk edge-on. Its far side bends above the black center and reappears as a smaller arc below. The left side glows brightest.
+2. **Flare** is the race default. The disk tilts down to the right, revealing gold filaments in the hot gas. Its plasma, sparks and reflection use 80% of the original light intensity.
+3. **Rift** tilts a thinner, redder disk the other way. A fine ring outlines the larger shadow.
+
+Only the spherical core is solid black. Beveled ribbons of plasma orbit it at different speeds, with the innermost ribbons moving fastest. Leave gaps between the outer strands and spill amber light onto the road below. The disk tips extend beyond the capture radius. A ship can pass through that light and escape the pull.
+
+Select **3D view** in the comparison and drag around a parked singularity. Check that the near edge crosses the core, the far edge disappears behind it and the lower arc clears the road. Press **Esc** to return to the chase camera.
+
+Adaptin Arc has 51 black holes, Pectate Spiral has 42 and Transferrin Twin has 13 per lap. The game places extra holes in open stretches of β-sheet, keeping at least 68 m between centers and leaving slide jumps clear.
+
+Each [field](../../public/m87.js) reaches 72 m. The outer pull stays weak and adds to neighboring fields. Most of the force builds in the last few meters. A hull that passes within 2.73 m of the center spirals inward. The [suction sound](../../public/assets/effects/m87-infall.mp3) drops in pitch and cuts off as the ship disappears. The ship reappears in a safe lane after the same 1.82 seconds as a mega hit. Races run at normal speed while [`tidalClock`](../../public/themes.js) is off. The comparison still lets you change speed by hand.
 
 Use seed 114. The portrait crop starts at `portraitFocus: 0.73` and `portraitHeight: 0.37` to fit the lower arc between the mirror and the road. Compare the [panorama](../../public/assets/shadow-of-m87.webp), [bare paving](../../public/assets/shadow-of-m87-road.webp) and [radio telescope geometry](../../public/environments/shadow-of-m87.js) with the in-game frame above. [Redshift](../../public/scores/shadow-of-m87.js) puts a half-time bass line against a 148 BPM pulse.
 

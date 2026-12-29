@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lava Caldera · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="caldera/preview.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view" aria-label="Live view of Glyoxalase Gorge"></canvas>
+  <div id="tags" hidden></div><div id="rearView" hidden></div>
+  <header><span>GLYOXALASE GORGE</span><h1>Lava Caldera</h1></header>
+  <main>
+    <p id="status">Loading the course…</p>
+    <div id="controls" hidden>
+      <div id="switches">
+        <nav aria-label="Scene">
+          <button data-scene="eruption">Eruption</button>
+          <button data-scene="ash">Compare ash</button>
+          <button data-scene="strike">Lava strike</button>
+        </nav>
+        <div id="levels" role="group" aria-label="Eruption strength">
+          <span>Strength</span>
+          <button data-level="1">1</button><button data-level="2">2</button><button data-level="3">3</button>
+          <button data-level="4">4</button><button data-level="5">5</button>
+        </div>
+        <div id="depths" role="group" aria-label="Visibility in ash">
+          <button data-depth="0">Clear</button><button data-depth="50">50% visibility</button>
+        </div>
+        <div id="paths" role="group" aria-label="How to pass the lava">
+          <button data-path="hit">Drive through</button><button data-path="jump">Jump over</button>
+        </div>
+      </div>
+      <div id="playback">
+        <button id="pause">Pause</button>
+        <input id="seek" type="range" min="0" max="12" value="0" step="0.016667" aria-label="Preview time">
+        <button id="replay">Replay</button>
+      </div>
+    </div>
+    <a href="/">Play Protein Cart ↗</a>
+  </main>
+  <script type="module" src="caldera/preview.js"></script>
+</body>
+</html>

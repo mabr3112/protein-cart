@@ -1,5 +1,5 @@
 import { courses as classics } from './assets/molecules.js'
-import { standard, wild } from './assets/circuits.js'
+import { standard, wild, structures as sprintStructures } from './assets/circuits.js'
 import { disulfides, structures } from './assets/disulfides.js'
 
 // Keep the two original indices stable for the title screen and the LAN host.
@@ -11,8 +11,8 @@ export const RESULTS_SECONDS = 30
 // A new theme, a save or a Random Cup can copy the route. Match the trace
 // so an unrelated upload with the same PDB label cannot get the wrong intro.
 export function courseStructure(course) {
-  if (!course.route) return
-  for (const [source, chains] of structures) {
+  const models = course.route ? structures : sprintStructures
+  for (const [source, chains] of models) {
     if (source === course) return chains
     if (source.pdb !== course.pdb || source.ca.length !== course.ca.length) continue
     if (source.ca.every((point, i) => point.every((x, j) => x === course.ca[i][j]))) return chains
@@ -27,7 +27,7 @@ export function pointsForPlace(field, place) {
 // The badge and four environments stay in the same order in all sets.
 const routes = [
   ['lantern', 'Lantern Cup', ['moonlit-valley', 'glass-tide', 'winter-observatory', 'caldera-of-bells']],
-  ['orbit', 'Orbit Cup', ['vesper-station', 'silent-belt', 'midnight-transit', 'crown-of-storms']],
+  ['orbit', 'Orbit Cup', ['vesper-station', 'mitochondrion', 'midnight-transit', 'crown-of-storms']],
   ['helix', 'Helix Cup', ['nuclear-tides', 'golgi-narrows', 'crista-cathedral', 'polymerase-drift']],
   ['prism', 'Prism Cup', ['orchid-flood', 'polysome-passage', 'shadow-of-m87', 'last-spectrum']],
 ]

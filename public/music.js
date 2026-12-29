@@ -134,18 +134,32 @@ export class Music {
     this.song = song
     this.mix.gain.value = song.gain ?? 0.71
     const { bpm, steps, beats = 4, echo = [3, racing ? 0.18 : 0.29] } = song
+    this.rate = 1
     this.tick = 60 * beats / (bpm * steps)
     this.step = Math.ceil(elapsed / this.tick)
     if (song.file) return this.playRecording(song, this.mix)
     this.lead = ctx.createGain()
     this.lead.connect(this.mix)
     const delay = ctx.createDelay()
+    this.echo = delay.delayTime
     delay.delayTime.value = echo[0] * this.tick
     const back = ctx.createGain()
     back.gain.value = echo[1]
     const pan = ctx.createStereoPanner()
     pan.pan.value = 0.52
     this.lead.connect(delay).connect(back).connect(pan).connect(this.mix)
+  }
+
+  // Both M87 arrangements are sequenced live. Pivot the tempo at the
+  // current fractional beat, keeping the already scheduled notes intact.
+  setRate(rate) {
+    if (this.rate === rate || !this.song || this.song.file) return
+    const now = this.ctx.currentTime
+    const beat = (now - this.origin) / this.tick
+    this.tick *= this.rate / rate
+    this.origin = now - beat * this.tick
+    this.rate = rate
+    this.echo.setTargetAtTime((this.song.echo?.[0] ?? 3) * this.tick, now, 0.045)
   }
 
   async playRecording(song, mix) {
@@ -181,14 +195,14 @@ export class Music {
         Float32Array.of(0, ...timbre.slice(2)))
       osc.setPeriodicWave(this.waves[voice])
     } else osc.type = voice
-    osc.frequency.value = pitch(midi)
+    osc.frequency.value = pitch(midi) * this.rate
     osc.detune.value = cents
     // A slightly inharmonic metallic attack that closes down to a growl.
     // Open the sidebands again on the tail of longer bass notes.
     if (voice === 'fm') {
       const mod = this.ctx.createOscillator()
       const depth = this.ctx.createGain()
-      const hz = pitch(midi)
+      const hz = pitch(midi) * this.rate
       mod.frequency.value = hz * 3.023
       depth.gain.setValueAtTime(hz * 13, t)
       depth.gain.exponentialRampToValueAtTime(hz * 0.65, t + length * 0.48)
@@ -256,7 +270,7 @@ export class Music {
     gain.gain.value = level * (this.song === lobby ? 1 : raceDrums[name] ?? 1)
     if (typeof name === 'number') this.kit[name] ??= this.kit.knock(name)
     source.buffer = this.kit[name]
-    source.playbackRate.value = rate
+    source.playbackRate.value = rate * this.rate
     source.connect(gain).connect(this.mix)
     source.start(t)
   }

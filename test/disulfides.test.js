@@ -98,7 +98,9 @@ test('The gap starts at 25 and stops before 200 in draws. Long uploads still bui
     const track = new Track(customSlot, course)
     assert.equal(track.residues.length, n)
     assert.ok(track.section(track.raceLength).bridge)
-    if (n > 1024) assert.throws(() => courseFromChain(pdb, chain), /1024/)
+    const sprint = courseFromChain(pdb, chain)
+    assert.equal(sprint.ca.length, n)
+    assert.equal(sprint.traits, chain.traits)
   }
 })
 

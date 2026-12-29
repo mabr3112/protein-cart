@@ -34,6 +34,10 @@ test('The stock and CPU stats count the actual ribbon residues, excluding chain 
     assertClose(car.launch, 16 + 13 * car.accel)
     assert.equal(car.mass, 1)
   }
+  for (const rival of rivals) {
+    const base = cars[rival.car].top / 1.15
+    assertClose(rival.top, base * (1.05 + 0.10 * rival.helix / (rival.helix + rival.sheet)))
+  }
   assert.ok(racerModel({ car: 0, rival: 0 }).handling > 1)
 })
 
@@ -74,8 +78,10 @@ test('Contact splits push and overlap by mass once, regardless of join order or 
   }
 })
 
-test('Vortex Ring and Ironclad change top speed and add mass in collisions', () => {
-  for (const [name, speed, mass] of [['Vortex Ring', 0.99, 0.1], ['Ironclad', 1.10, 0.30]]) {
+test('Jets change top speed and can raise or lower collision mass', () => {
+  for (const [name, speed, mass] of [
+    ['Plasma Twin', 1.01, -0.40], ['Vortex Ring', 0.99, 0.1], ['Ironclad', 1.10, 0.30],
+  ]) {
     const jet = jets.findIndex(j => j.name === name)
     const race = new Race(track, [{ id: 1, car: 0 }, { id: 2, car: 0, jet }])
     const [base, fitted] = race.racers
@@ -90,9 +96,9 @@ test('Vortex Ring and Ironclad change top speed and add mass in collisions', () 
   }
 })
 
-test('Oxygen hits, the temporary speed cap and proline all respect racer and engine mass', () => {
+test('Oxygen takes speed according to mass and leaves normal acceleration available immediately', () => {
   const hurdle = track.items.find(item => item.kind === 'proline')
-  for (const protein of [light, profile(200), heavy]) for (const jet of [0, 3, 5]) {
+  for (const protein of [light, profile(200), heavy]) for (const jet of [0, 2, 3, 5]) {
     const race = new Race(track, [{ id: 1, car: 0 }, { id: 2, car: 1, protein, jet }])
     const [shooter, target] = race.racers
     const protection = protein.protection + jets[jet].mass / 10
@@ -101,12 +107,40 @@ test('Oxygen hits, the temporary speed cap and proline all respect racer and eng
     race.shoot(shooter)
     race.projectiles()
     assertClose(target.v, 40 * (0.52 + protection))
-    setKeys(target, KEY.GAS)
-    for (let i = 0; i < 40; i++) moveKart(target, track, STEP)
-    assertClose(target.v, topSpeed(target) * (0.51 + protection))
+    const control = driver(protein, jet)
+    control.v = target.v
+    for (const p of [target, control]) setKeys(p, KEY.GAS)
+    for (let i = 0; i < 40; i++) {
+      for (const p of [target, control]) moveKart(p, track, STEP)
+      assertClose(target.v, control.v)
+    }
     Object.assign(target, { d: hurdle.d, v: 40, shield: 0 })
     race.collect(target, target.d - 0.01)
     assertClose(target.v, 40 * (0.34 + protection))
+  }
+})
+
+test('A boost on the tick after O₂ matches a clean kart, while a slam still caps speed', () => {
+  for (const kind of ['oxygen', 'slam']) {
+    const race = new Race(track, [{ id: 1, car: 0 }])
+    const [p] = race.racers
+    p.v = topSpeed(p)
+    p.kick = 0.2
+    race.impact(p, { kind, owner: 2 })
+    const hitSpeed = p.v
+    assert.ok(hitSpeed < topSpeed(p))
+    assert.equal(p.kick, kind === 'oxygen' ? 0.2 : 0)
+    const control = { ...p, hit: 0 }
+    for (const kart of [p, control]) setKeys(kart, KEY.GAS | KEY.BOOST)
+    for (let i = 0; i < 45; i++) {
+      for (const kart of [p, control]) moveKart(kart, track, STEP)
+      if (kind === 'oxygen') {
+        assert.ok(p.v > hitSpeed && p.boosting && p.hit)
+        assertClose(p.v, control.v)
+      }
+    }
+    if (kind === 'oxygen') assert.ok(p.v > topSpeed(p))
+    else assert.ok(p.v < topSpeed(p))
   }
 })
 
@@ -121,7 +155,7 @@ test('Helix and sheet balance affects speed and turning. Each new jet offsets a 
     for (let i = 0; i < 10; i++) moveKart(p, track, STEP)
     return Math.abs(p.yaw)
   }
-  assertClose(topSpeed(driver(beta)) / topSpeed(driver(alpha)), 0.95)
+  assertClose(topSpeed(driver(beta)), topSpeed(driver(alpha)) / 1.15 * 1.05)
   assertClose(steer(beta) / steer(alpha), 1.12)
   const ring = jets.findIndex(j => j.name === 'Vortex Ring')
   const trio = jets.findIndex(j => j.name === 'Pulse Trio')
@@ -134,6 +168,21 @@ test('Helix and sheet balance affects speed and turning. Each new jet offsets a 
   }
   assert.ok(start[1].v < start[2].v && start[2].v < start[0].v)
   assert.ok(start[2].v / STEP > 25)
+})
+
+test('Helices increase top speed and sheets strengthen boosts, with loops alone at the midpoint', () => {
+  for (const [helix, sheet, share] of [[200, 0, 0], [30, 10, 0.25], [0, 0, 0.5], [0, 200, 1]]) {
+    for (const [buffer, tank] of buffers.entries()) {
+      const p = driver(profile(200, helix, sheet))
+      p.buffer = buffer
+      p.v = topSpeed(p)
+      assertClose(p.v, 53 / 1.15 * (1.15 - 0.1 * share))
+      setKeys(p, KEY.GAS | KEY.BOOST)
+      for (let i = 0; i < 45; i++) moveKart(p, track, STEP)
+      assertClose(p.v - topSpeed(p), tank.strength * (1 + 0.225 * share))
+      assertClose(p.boosting, tank.duration - 44 * STEP)
+    }
+  }
 })
 
 test('The client predicts the same motion for an uploaded model with every engine', () => {

@@ -14,6 +14,31 @@ function label(tag, value, cls) {
   return node
 }
 
+// Keep the description outside the scrolling standings, including on the podium.
+function rivalName(driver, car) {
+  const button = label('button', '')
+  const tip = $('rivalFact')
+  button.append(driver)
+  button.style.setProperty('--racer', car.color)
+  button.setAttribute('aria-description', car.note)
+  const show = () => {
+    tip.style.setProperty('--racer', car.color)
+    tip.replaceChildren(label('strong', car.name + ' · ' + car.id), car.note)
+    tip.hidden = false
+    const rect = button.getBoundingClientRect()
+    const above = rect.top - tip.offsetHeight - 8
+    tip.style.top = (above >= 8 ? above : rect.bottom + 8) + 'px'
+    tip.style.left = Math.min(rect.left, innerWidth - tip.offsetWidth - 10) + 'px'
+  }
+  // Touch browsers can synthesize a mouseleave immediately after a tap.
+  button.onpointerenter = e => { if (e.pointerType === 'mouse') show() }
+  button.onpointerleave = e => { if (e.pointerType === 'mouse') tip.hidden = true }
+  button.onfocus = button.onclick = show
+  button.onblur = () => { tip.hidden = true }
+  button.onkeydown = e => { if (e.key === 'Escape') tip.hidden = true }
+  return button
+}
+
 function rowFor(p, index, room, localId) {
   const multi = room.total > 1
   const total = room.points[p.id]
@@ -31,8 +56,9 @@ function rowFor(p, index, room, localId) {
   const dot = label('i', '')
   dot.style.color = car.color
   const model = !p.bot && car.name ? car.name : car.id
-  name.title = p.name + ' · ' + model
-  name.append(dot, label('span', p.name), label('small', model))
+  const driver = label('span', p.name)
+  if (!p.bot) name.title = p.name + ' · ' + model
+  name.append(dot, p.bot ? rivalName(driver, car) : driver, label('small', model))
   const time = p.finish ? formatTime(p.finish, 3) : 'DNF'
   const heat = label('div', '', 'heat-place')
   if (multi && p.place) heat.append(label('b', ordinal(p.place)))
@@ -58,6 +84,13 @@ function focusPodium(focus) {
 export class Results {
   constructor(sound) {
     this.sound = sound
+    const tip = label('div', '')
+    tip.id = 'rivalFact'
+    tip.setAttribute('role', 'tooltip')
+    tip.hidden = true
+    $('results').append(tip)
+    $('results').addEventListener('scroll', () => { tip.hidden = true }, true)
+    window.addEventListener('resize', () => { tip.hidden = true })
     $('podiumView').onclick = () => focusPodium(!$('results').classList.contains('cinema'))
   }
 
@@ -133,6 +166,7 @@ export class Results {
   }
 
   clear() {
+    $('rivalFact').hidden = true
     this.series = undefined
     this.podium?.dispose()
     this.podium = null

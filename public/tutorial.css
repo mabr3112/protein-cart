@@ -1,0 +1,65 @@
+/* Keep the kart and the next stretch of road visible beneath the lesson. */
+#lesson{
+  width:min(92vw,440px);padding:clamp(18px,3vh,28px) clamp(20px,4vw,32px) 8px;
+  margin-block:auto;bottom:25vh;max-height:70dvh;
+  font-size:clamp(17px,2.1vh,20px);
+  background:radial-gradient(ellipse at 12% 0,#24425a,#122039 46%,#0a1429 94%);
+}
+#lesson::backdrop{background:linear-gradient(#03091ba8,#050e244a 60%,#03091b40);backdrop-filter:none}
+#lessonHeader{display:flex;align-items:center;gap:1em}
+.lessonIcon{
+  flex:none;display:grid;place-items:center;width:2.9em;aspect-ratio:1;transform:rotate(45deg);
+  margin:.28em;color:var(--gold);border:1px solid var(--gold);border-radius:16%;
+  background:linear-gradient(135deg,#253953,#081328);box-shadow:0 0 0 3px #0e1e32,0 0 0 4px #dca76577;
+}
+.lessonIcon svg{font-size:1.9em;transform:rotate(-45deg)}
+#lessonStep{color:var(--aqua);font-size:.76em;letter-spacing:.11em}
+#lessonTitle{padding:0;font-size:clamp(28px,7vw,39px);line-height:1.1}
+#lessonProgress{display:flex;gap:4px;margin-top:1.1em}
+#lessonProgress i{height:4px;flex:1;background:#41526a;transform:skewX(-22deg)}
+#lessonProgress .past{background:var(--aqua)}
+#lessonProgress .current{background:var(--gold);box-shadow:0 0 6px #ffc55b80}
+#lessonText{line-height:1.55;color:var(--paper);margin:.9em 0;text-wrap:pretty}
+#lessonText kbd{color:var(--aqua);border-color:#89dcd4}
+#lessonOK{margin:0;min-height:44px}
+.lessonActions{display:flex;justify-content:center;gap:1em}
+.lessonActions button{font-size:.88em;text-decoration:none}
+#lessonSkip{color:var(--aqua)}
+@media(max-height:570px){
+  #lesson{bottom:0;max-height:96dvh;padding:14px 22px 4px;font-size:16px}
+  #lessonTitle{font-size:30px}
+  #lessonProgress{margin-top:.75em}
+  #lessonText{margin:.65em 0}
+  #lessonOK{font-size:23px;min-height:37px}
+  .lessonActions button{padding:9px}
+}
+@media(max-width:370px){
+  .lessonIcon{font-size:14px}
+  #lessonHeader,.lessonActions{gap:.65em}
+}
+
+/* The next action takes the place of rankings and the course map. */
+#race.practice :is(#progress,#rank,#map,#time){display:none}
+#race.practice #raceSignals{width:min(90%,560px)}
+#practiceHint{
+  display:flex;align-items:center;gap:.8em;padding:.5em .95em;
+  background:linear-gradient(105deg,#132c47f7,#08132cef);border-block:1px solid #e3b46e;
+  box-shadow:0 3px 8px #03081788;color:var(--paper);
+  font:700 clamp(15px,2.3vh,24px)/1.4 Barlow,sans-serif;
+}
+#practiceStep{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--gold)}
+#race #practiceAction kbd{display:inline-flex}
+#practiceHint svg{display:none}
+#practiceHint.ready,#practiceHint.passed{border-color:var(--aqua);color:var(--aqua)}
+#practiceHint.ready kbd{background:var(--aqua);color:var(--ink)}
+#practiceHint.passed svg{display:block}
+#race.practice #touch button.practiceKey{border-color:var(--aqua);box-shadow:0 0 0 2px var(--aqua),0 0 16px #75ffee9c}
+#race.practice #practiceHint.ready ~ #notice,
+#race.practice #practiceHint:has(~ #slamHint:not([hidden])){display:none}
+#race.practice #slamHint{width:min(65vw,320px)}
+@media(max-height:540px){
+  #practiceHint{padding:.32em .65em;font-size:14px}
+}
+@media(max-width:480px){
+  #practiceHint{padding:.4em .65em;font-size:15px;gap:.56em}
+}

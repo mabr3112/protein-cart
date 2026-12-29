@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core'
 import { serve } from '../server.js'
 import { jets } from '../public/race.js'
 import { rockets } from '../public/rocket.js'
+import { raceEffects } from '../public/sound.js'
 
 const game = await serve({ port: 0, local: true })
 let browser
@@ -26,7 +27,7 @@ try {
       const entries = [{ car: 0, jet: 0, buffer: 0, id: 1, name: 'Astra' }]
       const race = new Race(track, entries)
       race.time = 14
-      Object.assign(race.racers[0], { d: 440, v: 65, ammo: 6, drift: 92, driftSide: 1, barrier: 4, blocks: 2,
+      Object.assign(race.racers[0], { d: 440, v: 65, ammo: 3, drift: 92, driftSide: 1, barrier: 4, blocks: 2,
         inventory: [{ kind: 'triple', uses: 2 }, { kind: 'insulin', uses: 1 }] })
       const client = new ClientRace(track, entries, 1)
       const sound = new Sound(false)
@@ -68,6 +69,10 @@ try {
   assert.equal(await page.getAttribute('#nextItem', 'aria-label'), 'Next item, Insulin')
   assert.equal(await page.getAttribute('#activeItem', 'aria-label'), 'Triple lipid, 2 left')
   assert.equal(await page.locator('#megaCharge').count(), 0)
+  assert.equal(await page.locator('#ammo span').count(), 3)
+  assert.equal(await page.locator('#ammo .on').count(), 3)
+  assert.equal(await page.textContent('#lipidCount'), '2')
+  assert.equal(await page.isChecked('#startHelper'), false)
   assert.equal(await page.locator('#itemReel svg').count(), 10)
   assert.equal(await page.locator('#itemReel').evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 930)
   assert.equal(await page.locator('#rollName').evaluate(el => el.getAnimations()[0].animationName), 'lockItem')
@@ -130,6 +135,7 @@ try {
     for (const size of ['150', '200']) {
       await page.selectOption('#reelSize', size, { force: true })
       const roll = await box('#itemRoll')
+      if (width === 1600) close(timers.x + timers.width, width - roll.x)
       assert.ok(await page.locator('#rollName').evaluate(e => e.scrollWidth <= e.clientWidth + 1))
       assert.ok(roll.x > width / 2 && roll.x + roll.width < width)
       close(roll.y + roll.height / 2, height / 2)
@@ -258,6 +264,7 @@ try {
       } else {
         const slide = track.slides[0]
         draw(slide.goods.find(o => o.kind === 'box').d - 17)
+        for (const cut of slide.cuts.filter(c => c.side)) draw(cut.start - 4)
         draw(15)
       }
     }
@@ -265,6 +272,8 @@ try {
   })
   assert.deepEqual(surfaces, [
     ['β-Slide', 'Gap · Jump!', 'Boost', 2, false],
+    ['β-Slide', '', 'Boost', 2, false],
+    ['β-Slide', '', 'Boost', 2, false],
     ['Bridge', '', 'Boost', 2, false],
     ['Ragged helix', 'Spikes · Right!', 'Boost', 2, false],
   ])
@@ -274,15 +283,51 @@ try {
   await page.evaluate(async count => {
     const { Sound } = await import('./sound.js')
     window.AudioContext = class extends OfflineAudioContext {
-      constructor() { super(2, 44100 * (4 * count + 36), 44100) }
+      constructor() { super(2, 44100 * (4 * count + 65), 44100) }
     }
     const sound = window.sound = new Sound(true)
     sound.setLevel('engine', 0)
     sound.setLevel('music', 0)
     sound.unlock()
   }, jets.length)
-  await page.waitForFunction(count => window.sound.rockets.filter(Boolean).length === count && window.sound.motors.size === 3 &&
-    Object.keys(window.sound.samples).length === 7, jets.length)
+  await page.waitForFunction(({ count, samples }) => window.sound.rockets.filter(Boolean).length === count &&
+    window.sound.motors.size === 3 && samples.every(key => window.sound.samples[key]),
+  { count: jets.length, samples: Object.keys(raceEffects) })
+  const boostGain = await page.evaluate(() => window.sound.buses.boost.gain.value)
+  assert.ok(Math.abs(boostGain - 0.35 * 0.8) < 1e-6)
+  await page.evaluate(async () => {
+    const { Track } = await import('./track.js')
+    const { courses } = await import('./circuits.js')
+    const { Race } = await import('./race.js')
+    const { ClientRace, Hud } = await import('./client-race.js')
+    const { collectBase } = await import('./polymerase.js')
+    const track = new Track(courses.findIndex(c => c.theme === 'polymerase-drift'))
+    const entries = [{ car: 0, jet: 0, buffer: 0, id: 1, name: 'Astra' }]
+    const race = new Race(track, entries)
+    const client = new ClientRace(track, entries, 1)
+    const guide = new Hud(client, window.hud.sound)
+    const start = race.time
+    window.drawGuide = elapsed => {
+      race.time = start + elapsed
+      if (race.time > 0) for (const base of 'AATGC') collectBase(race.racers[0], base)
+      client.receive(race.snapshot(), elapsed * 1000)
+      guide.draw(client.racers[0], elapsed * 1000)
+    }
+    window.drawGuide(4.99)
+  })
+  assert.deepEqual(await page.locator('#baseGuide svg:visible').evaluateAll(icons =>
+    icons.map(icon => icon.querySelectorAll('circle').length / 2)), [10, 9, 11, 8])
+  assert.deepEqual(await page.locator('#baseGuide div > span').allTextContents(), [
+    '+16.8% boost regeneration', '+8.4% speed', '+56% drift boost', '+14% acceleration\n−14% speed loss on hits',
+  ])
+  assert.equal(await page.textContent('#baseIntro p b'), '5 seconds')
+  assert.ok(await page.isHidden('#flyover'))
+  await page.evaluate(() => window.drawGuide(5))
+  assert.ok(await page.isHidden('#baseIntro') && await page.isVisible('#flyover'))
+  await page.evaluate(() => window.drawGuide(20))
+  assert.equal(await page.locator('#baseTimers span:visible').count(), 4)
+  assert.equal(await page.textContent('#timerA b'), '×2 · 5s')
+
   const renders = await page.evaluate(async () => {
     const sound = window.sound
     const { ctx, rockets } = sound
@@ -296,7 +341,7 @@ try {
     const events = [
       [0, 'box'], [1, 'fire'], [2.4, 'hit'], [3.8, 'mega'], [6.4, 'megaWarn'], [7.8, 'blast'],
       [12, 'tele'], [12.7, 'teleLock'], [14.2, 'plunge'], [14.5, 'teleBlast'],
-      [17, 'shatter'],
+      [15.9, 'lipidPop'], [17, 'shatter'], [17.8, 'incinerate'],
     ]
     for (const [at, event] of events) {
       stops.push(ctx.suspend(base + at).then(() => { sound.play(event); return ctx.resume() }))
@@ -319,11 +364,22 @@ try {
       }))
     }
     stops.push(ctx.suspend(base + 35.5).then(() => { sound.engine(0, 0); return ctx.resume() }))
+    stops.push(ctx.suspend(base + 36.1).then(() => { sound.rumble(0); return ctx.resume() }))
+    const blasts = [37, 42, 47].map(at => base + at)
+    for (const [i, at] of blasts.entries()) {
+      stops.push(ctx.suspend(at).then(() => { sound.rumble(i + 3); return ctx.resume() }))
+    }
+    // A carrier crosses left to right and the couriers come back from the right.
+    const passes = [[base + 54, true, 1], [base + 59.5, false, -1]]
+    stops.push(ctx.suspend(base + 61).then(() => { sound.play('bomb'); return ctx.resume() }))
+    for (const [at, large, side] of passes) {
+      stops.push(ctx.suspend(at).then(() => { sound.flyby({ large, side }); return ctx.resume() }))
+    }
     sound.engine(65, 1, 0)
     const output = await ctx.startRendering()
     await Promise.all(stops)
-    const data = output.getChannelData(0)
-    const peak = (start, end) => {
+    const peak = (start, end, channel = 0) => {
+      const data = output.getChannelData(channel)
       let value = 0
       for (let i = Math.round(start * ctx.sampleRate); i < end * ctx.sampleRate; i++) {
         value = Math.max(value, Math.abs(data[i]))
@@ -340,22 +396,33 @@ try {
       }
     })
     const effects = events.map(([at, event]) => [event, peak(base + at, base + at + .2)])
+    effects.push(['comet', peak(base + 36.1, base + 36.8)])
+    effects.push(['carrier', peak(base + 56.4, base + 56.9)], ['bomb', peak(base + 61, base + 61.2)])
+    const eruptions = blasts.map(at => ({ peak: peak(at, at + 2), tail: peak(at + 4.93, at + 4.98) }))
+    const pans = passes.map(([at, large]) => [0.14, 0.66].map(f => {
+      const t = at + f * (large ? 5.4 : 1.24)
+      return peak(t, t + 0.1, 0) - peak(t, t + 0.1, 1)
+    }))
     for (const m of motors) m.sustain = peak(m.start + 4.8, m.start + 5)
-    return { burns, effects, flight: peak(base + 12.57, base + 12.67), motors, stopped: peak(base + 35.8, base + 36) }
+    return { burns, effects, eruptions, pans, flight: peak(base + 12.57, base + 12.67), motors, stopped: peak(base + 35.8, base + 36) }
   })
   for (const [jet, r] of renders.burns.entries()) {
     assert.ok(r.ignition > .01 && r.sustain > .01 && r.release > .001 && r.quiet === 0 && r.seam < 1e-6,
       jets[jet].name + ' ' + JSON.stringify(r))
   }
   for (const [event, peak] of renders.effects) assert.ok(peak > .01 && peak < 1, event + ' peak ' + peak)
+  const [third, fourth, fifth] = renders.eruptions
+  assert.ok(third.peak > .01 && third.peak < fourth.peak && fourth.peak < fifth.peak && fifth.peak < 1)
+  assert.ok(third.tail === 0 && fourth.tail === 0 && fifth.tail > .001)
   assert.equal(renders.flight, 0)
+  assert.deepEqual(renders.pans.map(pair => pair.map(Math.sign)), [[1, -1], [-1, 1]])
   for (const [i, m] of renders.motors.entries()) {
     assert.ok(m.loop && m.duration === 6 && m.low < m.high && m.sustain > 0.01 && m.sustain < 1, JSON.stringify(m))
     assert.ok(Math.abs(m.high - [1.52, 1.58, 1.36][i]) < 0.001)
   }
   assert.equal(renders.stopped, 0)
   assert.deepEqual(errors, [])
-  console.log('Compact HUD, Windschatten, both reels, inventory, six jets, three motors, sampled effects and breaking shield passed.')
+  console.log('Compact HUD, Windschatten, both reels, inventory, jets, motors, sampled effects, shield and Caldera rumbles passed.')
 } finally {
   await browser?.close()
   game.close()

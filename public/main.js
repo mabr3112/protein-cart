@@ -13,7 +13,9 @@ import { checkedCourse } from './course.js'
 import { Menu } from './scenery.js'
 import { World } from './world.js'
 import { ClientRace, Hud } from './client-race.js'
-import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeeds, releaseControls } from './race.js'
+import { Tutorial } from './tutorial.js'
+import { hideLesson, showHint, showLesson } from './lesson.js'
+import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeedFactor, releaseControls } from './race.js'
 import { Results } from './standings.js'
 import { Lobby, showEquipment } from './lobby.js'
 import { RivalView } from './rival-view.js'
@@ -56,7 +58,7 @@ const racer = new RacerImporter(menu, data => {
   if (!online) return racer.shared('Reconnecting. Try again in a moment.')
   send('protein', data)
 }, solo)
-let renderer, socket, room, id, race, hud, world, frozenFrame
+let renderer, socket, room, id, race, hud, world, frozenFrame, tutorial
 let localOnly = false, published = false, observer = false
 let lobbyCode = storage.read('code', true) || '', openLobby = false
 let kicking, kickTimer
@@ -119,10 +121,16 @@ function render(now) {
   if (page === 'race' && race?.racers.length) {
     // Keep the final frame on screen until a new snapshot or resize.
     if (race.paused && frozenFrame === race.racers) return
+    const wasPaused = race.paused
     const focus = race.animate(now, dt, keys)
     if (!focus) return
     const time = race.displayTime(now)
-    world.render(renderer, time / 1000, race.paused ? 0 : dt, race, focus)
+    if (tutorial) {
+      if (tutorial.events.length) raceEvents(tutorial.events.splice(0), time)
+      if (!tutorial.paused) showHint(tutorial, settings)
+      else if (!wasPaused) pauseForLesson()
+    }
+    world.render(renderer, time / 1000, race.paused ? 0 : dt * (race.timeScale ?? 1), race, focus)
     hud.draw(focus, time)
     frozenFrame = race.paused && world.models.size ? race.racers : null
   } else if (page === 'lobby' || page === 'title') {
@@ -170,6 +178,55 @@ function navigate(next) {
     }
     locatePreview()
   }
+}
+
+function raceEvents(events, time) {
+  hud.events(events)
+  world.sparks.emit(events, time / 1000)
+  world.combat.emit(events, time / 1000)
+  world.ice?.emit(events, race.time)
+  world.polysome?.emit(events, race.time)
+}
+
+function startTutorial() {
+  tutorial = race = new Tutorial()
+  world?.dispose()
+  world = new World(race.track)
+  hud = new Hud(race, sound)
+  $('race').classList.add('practice')
+  visible('pauseNotice', false)
+  navigate('race')
+  world.lineup(race.lineup, race.id, $('tags')).catch(graphicsError)
+  pauseForLesson()
+}
+
+function showPause(paused) {
+  sound.setPaused(paused)
+  $('race').classList.toggle('paused', paused)
+  $('touch').inert = paused
+  $('watch').disabled = paused
+}
+
+function pauseTutorial(paused) {
+  if (paused) tutorial.paused = true
+  else tutorial.resume()
+  showPause(paused)
+  frozenFrame = null
+}
+
+function pauseForLesson() {
+  release()
+  pauseTutorial(true)
+  showLesson(tutorial, settings)
+}
+
+function leaveTutorial() {
+  hideLesson()
+  showPause(false)
+  $('race').classList.remove('practice')
+  navigate('title')
+  tutorial = null
+  $('tutorial').focus({ preventScroll: true })
 }
 
 function graphicsError(err) {
@@ -253,9 +310,9 @@ function connect() {
     importer.shared('Connection lost. Try again after reconnecting.')
     picker.shared('Connection lost. Try again after reconnecting.')
     racer.shared('Connection lost. Try again after reconnecting.')
-    release()
+    if (!tutorial) release()
     setStatus('Reconnecting')
-    if (page !== 'title') toast('Connection lost. Rejoining…', 0)
+    if (page !== 'title' && !tutorial) toast('Connection lost. Rejoining…', 0)
     setTimeout(connect, 950)
   }
   socket.onmessage = ({ data }) => {
@@ -272,11 +329,13 @@ function connect() {
 
 function allowEntry(allowed) {
   for (const btn of ['join', 'enter', 'createPrivate', 'createPublic']) $(btn).disabled = !allowed
+  // Don't start practice while a request for a lobby seat is in flight.
+  $('tutorial').disabled = online && !allowed
 }
 
 // A published server asks for a lobby before it shares a room.
 function entrance({ message, lobbies }) {
-  if (page !== 'title') {
+  if (page !== 'title' && !tutorial) {
     visible('toast', false)
     message ??= 'Your seat is no longer available. Join again.'
   }
@@ -285,11 +344,12 @@ function entrance({ message, lobbies }) {
   id = undefined
   token = ''
   storage.write('key', token, true)
-  navigate('title')
+  if (!tutorial) navigate('title')
   visible('codeForm', true)
   visible('createPrivate', true)
   $('joinLabel').textContent = 'Play'
   listLobbies(lobbies)
+  if (!tutorial) locatePreview()
   setStatus(idleStatus())
   if (!message) return
   toast(message, 5000)
@@ -397,13 +457,11 @@ function receive(msg) {
     }
     for (const version of shapes.keys()) if (!active.has(version)) shapes.delete(version)
     updateRoom()
-  } else if (msg.type === 'tick' && race) {
+  } else if (msg.type === 'tick' && race && !tutorial) {
     const now = performance.now()
     race.receive(msg, now)
-    hud.events(msg.events)
-    const time = race.displayTime(now) / 1000
-    world.sparks.emit(msg.events, time)
-    world.combat.emit(msg.events, time)
+    if (msg.timeScale !== undefined) sound.setTimeScale(msg.timeScale, msg.time)
+    raceEvents(msg.events, race.displayTime(now))
     if (room.phase === 'results') updateRoom()
   } else if (msg.type === 'full') {
     toast('All ' + MAX_PLAYERS + ' seats are full.')
@@ -436,7 +494,7 @@ function updateRoom() {
   settings.update(room, self?.id)
   if (!self && !observer) {
     racer.last = picked.protein = null
-    navigate('title')
+    if (!tutorial) navigate('title')
     $('courseName').textContent = course.name
     const label = room.course === customSlot ? 'Custom' : 'Course ' + String(room.course + 1).padStart(2, '0')
     $('pdb').textContent = label + ' · ' + course.pdb
@@ -471,11 +529,8 @@ function updateRoom() {
     navigate('race')
     if (room.paused && !race.paused) release()
     race.setPaused(room.paused, performance.now())
-    sound.setPaused(room.paused)
-    $('race').classList.toggle('paused', room.paused)
+    showPause(room.paused)
     visible('pauseNotice', room.paused && !host)
-    $('watch').disabled = room.paused
-    $('touch').inert = room.paused
     if (joining && host && room.paused) modal('gameMenu')
     if ($('dialog').open && !$('gameMenu').hidden) describeMenu()
     return
@@ -579,7 +634,7 @@ function offerKick(button, { id, name }, host) {
 }
 
 function showKart() {
-  const speed = raceSpeeds[room.raceSpeed].factor * (room.tuning.speed / 100)
+  const speed = raceSpeedFactor(fold.track, room.raceSpeed) * (room.tuning.speed / 100)
   showEquipment(picked, fold.track, speed)
   racer.updateSpeed(fold.track, speed)
   Array.from($('swatches').children).forEach((el, i) =>
@@ -700,16 +755,19 @@ function setupLobby() {
     if (id === room.host) send('start')
     else send('ready', { ready: !room.seats.find(p => p.id === id)?.ready })
   })
-  for (const el of ['quitResults', 'quitRace', 'leave']) on(el, () => send('leave'))
+  for (const el of ['quitResults', 'quitRace', 'leave']) on(el, () => tutorial ? leaveTutorial() : send('leave'))
   on('again', () => send('again'))
   on('watch', () => race?.watchNext())
 }
 
 function describeMenu() {
   const racing = page === 'race'
-  const host = racing && id === room.host
+  const host = racing && !tutorial && id === room.host
   const audio = $('controlOptions').hidden
-  if (racing) {
+  if (tutorial) {
+    $('menuTitle').textContent = 'Tutorial paused'
+    $('menuHint').textContent = 'Close the menu to resume.'
+  } else if (racing) {
     $('menuTitle').textContent = room.paused ? 'Race paused' : 'Race menu'
     $('menuHint').textContent = host ? (solo ? 'Close the menu to resume.' : 'Close the menu to resume for everyone.') :
       room.paused ? 'Waiting for the host to resume.' : 'The race continues while your menu is open.'
@@ -718,7 +776,8 @@ function describeMenu() {
     $('menuHint').textContent = !audio && page === 'lobby' && room.development && id === room.host ?
       'Track settings apply to everyone in this room.' : 'Saved in this browser.'
   }
-  $('resume').textContent = !racing ? 'Done' : host ? 'Resume' : 'Close menu'
+  $('resume').textContent = !racing ? 'Done' : host || tutorial ? 'Resume' : 'Close menu'
+  $('quitRace').textContent = tutorial ? 'Exit tutorial' : 'Leave race'
   visible('lobbyGuide', !racing && !audio)
   visible('quitRace', racing)
 }
@@ -728,7 +787,8 @@ function modal(view, section) {
   if (view === 'gameMenu') {
     visible('soundOptions', section !== 'controls')
     visible('controlOptions', section !== 'sound')
-    if (page === 'race' && id === room.host) send('pause', { paused: true })
+    if (tutorial) pauseTutorial(true)
+    else if (page === 'race' && id === room.host) send('pause', { paused: true })
     // A rejoining host can see the paused menu before the first audio frame.
     settings.describeMix(sound.raceMix, race?.track.theme.id)
     describeMenu()
@@ -746,6 +806,22 @@ function audioUI() {
 
 function setupTools() {
   audioUI()
+  on('tutorial', startTutorial)
+  on('lessonOK', () => {
+    if (!tutorial.lesson) return leaveTutorial()
+    hideLesson()
+    if (tutorial.retry) {
+      hud.notice = ''
+      hud.rollUntil = 0
+    }
+    pauseTutorial(false)
+  })
+  on('lessonExit', leaveTutorial)
+  on('lessonSkip', () => {
+    tutorial.skip()
+    pauseForLesson()
+  })
+  $('lesson').oncancel = leaveTutorial
   on('help', () => modal('guide'))
   on('invite', () => {
     $('share').querySelector('p').textContent = localOnly
@@ -764,8 +840,9 @@ function setupTools() {
   }
   on('raceMenu', () => modal('gameMenu'))
   $('dialog').addEventListener('close', () => {
-    if (page === 'race' && id === room.host && !$('gameMenu').hidden && !$('dialog').open) {
-      send('pause', { paused: false })
+    if (page === 'race' && !$('gameMenu').hidden && !$('dialog').open) {
+      if (tutorial) pauseTutorial(false)
+      else if (id === room.host) send('pause', { paused: false })
     }
   })
   for (const btn of ['close', 'gotIt', 'resume']) on(btn, () => $('dialog').close())
@@ -829,12 +906,14 @@ function input(source, value) {
     if (mask & (KEY.LEFT | KEY.RIGHT)) keys &= ~(KEY.LEFT | KEY.RIGHT)
     keys |= mask & KEY_MASK
   }
-  if (page === 'race' && !race?.watching) send('input', { keys })
+  if (tutorial) tutorial.input(keys)
+  else if (page === 'race' && !race?.watching) send('input', { keys })
 }
 function release() {
   held.clear()
   keys = 0
   for (const button of document.querySelectorAll('#touch button')) button.classList.remove('held')
+  if (tutorial) return releaseControls(tutorial.driver)
   if (page === 'race' && race && !race.watching) {
     const driver = race.racers.find(p => p.id === id)
     if (driver) releaseControls(driver)
@@ -845,6 +924,10 @@ function release() {
 function setupControls() {
   document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0)
   addEventListener('keydown', e => {
+    if ($('lesson').open) {
+      if (e.repeat) e.preventDefault()
+      return
+    }
     if ($('dialog').open && settings.capture(e)) return
     if (e.code === 'Escape' && e.repeat) e.preventDefault()
     const { mapping } = settings
@@ -908,14 +991,18 @@ function setupControls() {
       input(e.pointerId, 0)
     }
   }
-  addEventListener('blur', release)
+  function loseFocus() {
+    if (tutorial && !tutorial.paused) modal('gameMenu')
+    else release()
+  }
+  addEventListener('blur', loseFocus)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      release()
+      loseFocus()
       if (!race?.paused) sound.engine(0, 0)
     }
   })
-  setInterval(() => { if (page === 'race' && keys && !race?.watching) send('input', { keys }) }, 180)
+  setInterval(() => { if (page === 'race' && keys && !tutorial && !race?.watching) send('input', { keys }) }, 180)
 }
 
 function startGame() {

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Polysome Passage · Ribosome studies · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="polysome/preview.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view" aria-label="Animated 3D ribosome comparison"></canvas>
+  <div id="tags" hidden></div><div id="rearView" hidden></div>
+  <header>
+    <div class="brand">
+      <div class="eyebrow"><i></i>Protein Cart <span>/</span> Prism Cup</div>
+      <h1>Polysome Passage</h1>
+    </div>
+    <nav aria-label="Camera">
+      <button value="compare">Compare</button>
+      <button value="translation">Translation</button>
+      <button value="sheet">β-sheet</button>
+      <button value="crest">Crest</button>
+      <button value="tunnel">Tunnel</button>
+    </nav>
+    <div class="playback">
+      <button id="speed" title="Change playback speed">1×</button>
+      <button id="reset" aria-label="Restart" title="Restart">
+        <svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.4 8M3 4v6h6"/></svg>
+      </button>
+      <button id="pause" aria-label="Pause" title="Pause (space)">
+        <svg viewBox="0 0 24 24"><path class="stop" d="M8 5v14m8-14v14"/><path class="go" d="m7 4 12 8-12 8Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <div id="loading" role="status">Preparing the ribosomes…</div>
+  <main hidden>
+    <div id="legend">
+      <span class="protein">Protein</span><span class="rrna">rRNA</span>
+      <span>mRNA</span><span class="peptide">Growing peptide</span>
+    </div>
+    <section id="info">
+      <div><h2></h2><p></p></div>
+      <div id="actions"><button id="fire">Fire O₂ <kbd>1</kbd></button><button id="drive">Run section</button></div>
+      <output id="result"></output>
+    </section>
+    <div id="choices" role="group" aria-label="Ribosome designs"></div>
+  </main>
+  <script type="module" src="polysome/preview.js"></script>
+</body>
+</html>

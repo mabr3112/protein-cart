@@ -1,7 +1,7 @@
 import { rng } from './random.js'
+import { residueBase } from './polymerase.js'
 
-export const DOUBLE_TAP_TIME = 0.3
-export const MEGA_COST = 5
+export const MAX_AMMO = 3
 // Scale both ends of the swept hitbox and the visible fireball together.
 // The shooter's 12 m safety radius is independent of the projectile.
 export const MEGA_SCALE = 0.8
@@ -10,6 +10,7 @@ export const MEGA_HITBOX = {
   width: 3.75 * MEGA_SCALE, height: 2.25 * MEGA_SCALE,
 }
 export const BOX_START = 10
+export const PICKUP_RANGE = 210
 export const BOX_RESPAWN = 2
 export const TELE_HOVER = 1.5
 export const TELE_WINDOW = 0.1
@@ -35,7 +36,8 @@ export const rewards = {
   sugar:   { name: 'Sugar', color: '#a2f771', front: 9, middle: 12, back: 15 },
   shield:  { name: 'Shield', color: '#5dffee', front: 37, middle: 14, back: 2 },
   testosterone: { name: 'Testosterone', color: '#ff9250', front: 2, middle: 6, back: 8 },
-  heme:    { name: 'Heme', color: '#ff746d', front: 7, middle: 11, back: 2 },
+  heme:    { name: 'Heme', color: '#ff746d', front: 4, middle: 6, back: 1 },
+  mega:    { name: 'Mega shot', color: '#ff9846', front: 3, middle: 5, back: 1 },
   insulin: { name: 'Insulin', color: '#ff86d3', front: 0, middle: 11, back: 1 },
   c14:     { name: 'C14', color: '#ffdb52', front: 0, middle: 7, back: 2 },
   tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 24 },
@@ -60,6 +62,7 @@ export function rollReward(racers, p, random, tankFull = false, fullRails = fals
   let total = 0
   const pool = []
   for (const [kind, { front, middle, back, comeback: rare }] of Object.entries(rewards)) {
+    if (kind === 'heme' && p.ammo >= MAX_AMMO) continue
     if (kind === 'glycine' && fullRails) continue
     if ((rare && !comeback) || (kind === 'sugar' && tankFull) || (!target && (kind === 'tele' || kind === 'c14'))) continue
     const weight = position <= 0.5 ? front + (middle - front) * position * 2
@@ -81,27 +84,47 @@ export function placeBoxes(track, items, seed) {
   // for ten seconds. Suspended cases belong to their specific gaps.
   const opening = track.closed ? 0 : BOX_START * 62
   if (residues.at(-1) < opening) return
-  const count = Math.max(1, Math.round(length / 520 - 0.25))
-  const spacing = (length - opening) / (count - 0.25)
-  const slots = Array.from({ length: count }, () => [])
-  const ramps = new Set(items.filter(o => o.kind === 'ramp').map(o => o.ca))
+  let count = Math.max(1, Math.round(length / 520 - 0.25))
+  let spacing = (length - opening) / (count - 0.25)
+  let slots = Array.from({ length: count }, () => [])
+  const reserved = new Set(items.filter(o => o.kind === 'ramp' || o.iceSugar).map(o => o.ca))
   for (let i = 0; i < residues.length; i++) {
     const ca = i + 1
     const trait = course.traits?.[i] ?? '-'
     let d = residues[i]
-    if (d < opening || trait === 'G' || ramps.has(ca)) continue
+    if (d < opening || trait === 'G' || reserved.has(ca)) continue
     const { pinch, bridge, tube, slide, ragged } = track.section(d)
     if (pinch || bridge || slide || ragged) continue
     // Separate fallback boxes from native pickups on a busy Cα.
     const hurdle = trait === 'P'
-    const busy = !hurdle && ('CDEVLIT'.includes(trait) || tube === 1)
-    if (busy && residues[i + 1]) {
-      d += Math.min(9, (residues[i + 1] - d) * 0.35)
+    const hasBase = track.theme.polymerase && !!residueBase[trait]
+    const busy = !hurdle && ('CDEVLIT'.includes(trait) || tube === 1 || hasBase ||
+      (track.theme.caldera && ('SK'.includes(trait) || track.lavaSites.has(ca))))
+    if (busy && (residues[i + 1] || hasBase)) {
+      d += Math.min(9, ((residues[i + 1] ?? length) - d) * 0.35)
       const next = track.section(d)
       if (next.pinch || next.slide || next.ragged || next.bridge) continue
     }
     const slot = Math.min(count - 1, Math.floor((d - opening) / spacing + 0.25))
     slots[slot].push({ d, ca, hurdle, busy })
+  }
+
+  if (track.theme.spectrum) {
+    // Increase the number of usable rows. Long slides can swallow a whole
+    // slot, and extra lanes on the wider road are still just one row.
+    const portals = new Set(items.filter(o => o.kind === 'portal').map(o => o.ca))
+    const sites = slots.flat().filter(o => !portals.has(o.ca))
+    count = Math.min(sites.length, Math.round(slots.filter(s => s.length).length * track.theme.spectrum.boxes))
+    if (!count) return
+    spacing = (length - opening) / (count - 0.25)
+    slots = Array.from({ length: count }, () => [])
+    let slot = 0
+    for (const [i, site] of sites.entries()) {
+      // Shift an empty slot to the nearest free site in driving order.
+      const ideal = Math.floor((site.d - opening) / spacing + 0.25)
+      if (slot < count - 1 && slots[slot].length && (ideal > slot || sites.length - i === count - slot - 1)) slot++
+      slots[slot].push(site)
+    }
   }
 
   // Score adjacent rows together. An earlier fallback can then move out

@@ -5,7 +5,7 @@ import { gameFiles } from '../server.js'
 import { courses } from '../public/circuits.js'
 import { themes } from '../public/themes.js'
 import { Track, wrap } from '../public/track.js'
-import { BOOST_UNIT, buffers, DRIFT_LENGTH, jumpTime, KEY, moveKart, Race, setKeys, STEP, topSpeed } from '../public/race.js'
+import { BOOST_UNIT, buffers, DRIFT_LENGTH, giveItem, jumpTime, KEY, moveKart, Race, setKeys, STEP, topSpeed } from '../public/race.js'
 import { slideSites } from '../public/track-elements.js'
 import { previewTrack, grades, lineup, raceSection, studies } from '../theme_preview/variants/course.js'
 import { demoKeys } from '../theme_preview/variants/pilot.js'
@@ -21,22 +21,42 @@ function startRace(track, d = track.preview.start - 20, x = 0) {
 
 test('Sixteen different surface materials ship in the game. The comparison gallery is opt-in', () => {
   const game = gameFiles()
-  assert.ok(![...game.keys()].some(path => path.startsWith('/variants/')))
+  assert.ok(![...game.keys()].some(path => /^\/(variants|mitochondrion|caldera|spectrum|polysome)\//.test(path)))
   const tiles = themes.map(t => readFileSync(game.get('/assets/variants/' + t.id + '.webp')))
   for (const [i, tile] of tiles.entries()) {
     assert.equal(tile.toString('ascii', 8, 12), 'WEBP')
     assert.ok(!tiles.slice(0, i).some(other => tile.equals(other)))
   }
   const assets = gameFiles(true)
+  for (const folder of ['caldera', 'spectrum', 'polysome']) {
+    for (const path of ['index.html', 'preview.js', 'preview.css']) assert.ok(assets.has('/' + folder + '/' + path))
+  }
+  for (const file of ['index.html', 'race.mp4', 'synthase.mp4', 'intro.mp4', 'phone.jpg', 'crossing.jpg', 'pocket.jpg']) {
+    assert.ok(assets.has('/mitochondrion/' + file))
+  }
+  for (const { id } of themes) assert.ok(assets.has('/mitochondrion/themes/' + id + '.jpg'))
   for (const theme of studies) for (const kind of ['slide', 'ragged']) {
     assert.ok(assets.has('/variants/textures/' + theme + '-' + kind + '.webp'))
     const sample = previewTrack(theme, kind)
     const normal = new Track(0, sample.course)
-    assert.equal(!!normal.slides.length, kind === 'slide' && normal.theme.element === kind)
+    assert.equal(!!normal.slides.length, kind === 'slide' && (normal.theme.element === kind || !!normal.theme.ice))
     assert.equal(!!normal.raggedHelices.length, kind === 'ragged' && normal.theme.element === kind)
   }
-  assert.throws(() => previewTrack('silent-belt', 'slide'))
+  assert.throws(() => previewTrack('mitochondrion', 'slide'))
   assert.throws(() => previewTrack(studies[0], 'slide', 60))
+})
+
+test('Caldera trials leave oxygen on the intact road beside each slide opening and lava pool', () => {
+  for (const grade of grades) {
+    const track = previewTrack('caldera-of-bells', 'slide', grade)
+    const row = track.items.filter(o => o.kind === 'oxygen' && !o.overGap)
+    assert.deepEqual(row.map(o => o.ca), [8, 8, 10, 10])
+    for (const o of row) {
+      assert.ok(!track.slides[0].missing(o.d, o.x))
+      const pool = track.lavaSites.get(o.ca)
+      if (pool) assert.ok(Math.abs(o.x - pool.x) > pool.radius)
+    }
+  }
 })
 
 test('Every built-in uses only its assigned element and preserves the course and lap joins', () => {
@@ -45,7 +65,9 @@ test('Every built-in uses only its assigned element and preserves the course and
     const track = new Track(i)
     const { raggedHelices, theme } = track
     assert.equal(!!raggedHelices.length, theme.element === 'ragged', track.course.name)
-    assert.equal(!!track.slides.length, theme.element === 'slide', track.course.name)
+    const expectedSlides = theme.ice ? Math.round(track.residues.length / 50) : 0
+    if (theme.ice) assert.equal(track.slides.length, track.sheets.length ? expectedSlides : 0, track.course.name)
+    else assert.equal(!!track.slides.length, theme.element === 'slide', track.course.name)
     if (track.closed) {
       for (const field of ['pos', 'up', 'forward']) assert.deepEqual(track.frames[0][field], track.frames.at(-1)[field])
     }
@@ -63,20 +85,26 @@ test('Every built-in uses only its assigned element and preserves the course and
       assert.equal(crest.panels.length, 14 * crest.turns)
       for (let j = 0; j < crest.turns; j++) {
         const panels = crest.panels.slice(j * 14, (j + 1) * 14)
-        assert.equal(panels.filter(o => crest.spiked(o, 0)).length, 2)
+        const obstacle = theme.polysome ? 'ribosome' : 'spike'
+        assert.equal(panels.filter(o => crest.content(o, 0) === obstacle).length, 2)
         assert.ok(panels.every(p => p.end > p.start))
       }
       const row = track.items.filter(o => o.d >= ragged.start && o.d <= ragged.end)
-      assert.ok(row.every(o => o.ground))
+      assert.ok(row.every(o => o.ground || (theme.caldera && o.kind === 'oxygen')))
       assert.deepEqual(row.map(o => o.kind), [...track.course.traits.slice(first - 1, last)]
-        .flatMap(r => 'LV'.includes(r) ? ['shield'] : 'STNQY'.includes(r) ? ['sugar'] : []))
+        .flatMap(r => {
+          const rewards = 'LV'.includes(r) ? ['shield'] : 'STNQY'.includes(r) ? ['sugar'] : []
+          if (theme.caldera && r === 'K') rewards.push('shield')
+          if (theme.caldera && 'DEST'.includes(r)) rewards.push('oxygen', 'oxygen')
+          return rewards
+        }))
     }
     for (const slide of track.slides) {
       const { start, end } = slide
       assert.equal(slide.grade, 40)
       assertClose(track.section(start).up.dot(track.section(end).forward), 0)
       const holes = slide.cuts.filter(c => c.hole)
-      const prizes = track.items.filter(o => o.d > start && o.d < end)
+      const prizes = track.items.filter(o => o.d > start && o.d < end && !o.iceSugar && o.kind !== 'portal' && o.kind !== 'base')
       assert.equal(prizes.length, holes.length)
       for (const [j, c] of holes.entries()) {
         const o = prizes[j]
@@ -109,7 +137,7 @@ test('Suspended rewards need a jump through the opening, stay clear of both rims
     assert.ok(!race.events.length)
     p.x = item.x
     race.collect(p, d - 0.1)
-    assert.equal(race.events[0][0], item.kind)
+    assert.ok(race.events.some(([kind]) => kind === item.kind))
     if (item.kind === 'oxygen') assert.equal(p.ammo, 1)
     if (item.kind === 'box') assert.ok(race.hidden.has(item.id))
     if (item.kind === 'shield') {
@@ -200,7 +228,7 @@ test('All three grades widen the same sheet by 15%, ease in and level out into t
   const drops = []
   for (const grade of grades) {
     const track = previewTrack(studies[0], 'slide', grade)
-    const baseline = new Track(0, track.course)
+    const baseline = new Track(0, { ...track.course, theme: 'moonlit-valley' })
     const { start, end } = track.preview
     const a = track.section(start), b = track.section(end), d = (start + end) / 2
     const mid = track.section(d)
@@ -264,17 +292,17 @@ test('Slide boosts keep their cost and duration but add 80% speed and thrust, in
 test('A driver can shoot in midair and collect a box on a boosted slide jump', () => {
   const track = previewTrack('glass-tide', 'slide')
   const box = track.items.find(o => o.kind === 'box')
-  for (const [ammo, kind] of [[1, 'oxygen'], [5, 'mega']]) {
+  for (const kind of ['oxygen', 'mega']) {
     const { race, p } = startRace(track, box.d, box.x)
     race.random = () => 0 // Draw a lipid so Heme cannot refill the ammo we just spent.
     p.v = topSpeed(p) * 1.38
     p.d -= p.v * jumpTime(p) / 2
-    p.ammo = ammo
+    if (kind === 'mega') giveItem(p, kind)
+    else p.ammo = 1
     setKeys(p, KEY.GAS | KEY.BOOST | KEY.JUMP)
     race.step()
     assert.ok(track.section(p.d).slide && p.jump && p.boosting)
-    tap(p, KEY.FIRE, KEY.GAS)
-    if (kind === 'mega') tap(p, KEY.FIRE, KEY.GAS)
+    tap(p, kind === 'mega' ? KEY.DROP : KEY.FIRE, KEY.GAS)
     tick(race, Math.ceil(jumpTime(p) / (2 * STEP)))
     assert.equal(p.ammo, 0)
     assert.equal(race.shots[0].kind, kind)
@@ -294,7 +322,7 @@ test('Sliding along a rail costs 10% of the downhill speed', () => {
 })
 
 test('Polar gaps need jumps and each broken edge leaves the other side intact', () => {
-  const track = previewTrack(studies[0], 'slide')
+  const track = previewTrack('orchid-flood', 'slide')
   const { firstCa, cuts } = track.preview
   assert.deepEqual(cuts.map(c => c.residue + (firstCa + c.ca - 1)), ['Y92', 'Q94', 'E95', 'R96', 'T97', 'F99', 'F100'])
   assert.deepEqual(cuts.filter(c => c.hole).map(c => c.residue), ['Q', 'T'])
@@ -427,7 +455,8 @@ test('Every preview can be driven with regular steering and jump controls', () =
       assert.ok(p.d >= goal)
       assert.equal(p.stats.falls + p.stats.walls, 0)
       if (kind === 'slide') {
-        assert.equal(p.stats.jumps, 2)
+        // The Orchid pilot also clears the chipped exit as it dodges the last claw.
+        assert.equal(p.stats.jumps, track.theme.branches ? 3 : 2)
         assert.ok(race.events.some(e => e[0] === 'box'))
         assert.ok(race.events.some(e => e[0] === 'shield'))
       }

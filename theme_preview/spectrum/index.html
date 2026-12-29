@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Last Spectrum · Protein Cart</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="spectrum/preview.css">
+  <script type="importmap">{"imports":{"three":"/lib/three.module.min.js","/public/":"/"}}</script>
+</head>
+<body>
+  <canvas id="view" aria-label="Live view of Atg7 Afterglow"></canvas>
+  <div id="tags" hidden></div><div id="rearView" hidden></div>
+  <header>
+    <div><span class="brand"><i></i>Protein Cart</span><h1>Last Spectrum</h1></div>
+    <div id="location">
+      <label for="site">Atg7 Afterglow</label>
+      <select id="site" aria-label="Preview location">
+        <option value="85">Ser 85 · β-sheet</option>
+        <option value="45">Thr 45 · β-sheet</option>
+        <option value="129">Ser 129 · β-slide</option>
+      </select>
+    </div>
+  </header>
+  <p id="status" role="status">Loading Atg7 Afterglow…</p>
+  <main hidden>
+    <div class="choice" id="aurora" role="group" aria-label="Aurora"><h2>Aurora</h2></div>
+    <div class="choice" id="portal" role="group" aria-label="Portal"><h2>Portal</h2></div>
+    <div id="actions">
+      <button id="run"><svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><path d="M1 1L11 7 1 13Z"/></svg>Jump pass</button>
+      <button id="drive">Try it</button>
+    </div>
+  </main>
+  <div id="play" hidden>
+    <button id="back">‹ Designs</button>
+    <button id="jump">Jump <kbd>Space</kbd></button>
+    <button id="speed">0.4×</button>
+    <button id="again">Replay</button>
+  </div>
+  <script type="module" src="spectrum/preview.js"></script>
+</body>
+</html>

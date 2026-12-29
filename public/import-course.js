@@ -1,19 +1,23 @@
 import { courseOptions, courses, customSlot } from './circuits.js'
 import { entryId } from './random-cup.js'
-import { checkedCourse, MAX_RESIDUES } from './course.js'
+import { checkedCourse } from './course.js'
 import { circuitFromChain, courseFromChain } from './structure.js'
 import { readStructure } from './structure-reader.js'
 import { bridgeRoutes, describeRoute, MAX_CIRCUIT, reverseRoute, routeSize } from './disulfides.js'
 import { Overview } from './overview.js'
+import { OrchidBranches } from './orchid.js'
 import { Track } from './track.js'
 import { CUSTOM_THEME, getTheme, themes } from './themes.js'
-import { listTracks, saveTrack, removeTrack, loadTrack, downloadTrack, readTrackFile } from './saved-tracks.js'
+import { listTracks, saveTrack, removeTrack, loadTrack, downloadTrack, readTrackFile, savedTheme } from './saved-tracks.js'
 
 const $ = id => document.getElementById(id)
 
 export class CourseImporter {
   constructor(submit) {
-    const label = t => t.name + (t.element === 'slide' ? ' · β-slide' : ' · Ragged helix')
+    const label = t => t.name + (t.ice ? ' · Frozen rings and β-slides' : t.element === 'slide' ? ' · β-slide' : ' · Ragged helix') +
+      (t.atpRain ? ' · ATP rain' : t.branches ? ' · Branches' : t.caldera ? ' · Lava comets' :
+        t.station ? ' · Cannons and lasers' : t.polysome ? ' · Ribosomes and lysozymes' :
+        t.polymerase ? ' · Nucleobase rows' : t.spectrum ? ' · Jump portals' : '')
     $('trackTheme').replaceChildren(...themes.map(t => new Option(label(t), t.id)))
     for (const theme of themes) {
       const tile = document.createElement('button')
@@ -111,7 +115,7 @@ export class CourseImporter {
     this.host = host
     $('useCourse').hidden = !host
     $('trackPrivacy').textContent = host
-      ? 'Saves stay in this browser. Racing shares the name, theme, chain ID, selected Cα path, sections, residue markers and bridge route.'
+      ? 'Saves stay in this browser. Racing shares the name, theme, chain ID, selected Cα path, sequence, sections and bridge route.'
       : 'Save in this browser or download a copy. Only the host can change the lobby course.'
     // Keep an open draft intact if the host switches courses as a guest saves.
     const origin = this.slot !== undefined ? 'Current race' : this.current === track ? 'Lobby' : 'Previous course'
@@ -154,7 +158,8 @@ export class CourseImporter {
   controls() {
     const busy = !!this.pending || this.sharing
     const ready = !!this.preview
-    const saved = this.savedKey === JSON.stringify([$('customName').value, $('trackTheme').value])
+    const [name, themeId] = this.savedKey ?? []
+    const saved = name === $('customName').value && savedTheme(themeId) === $('trackTheme').value
     for (const id of ['savedTracks', 'openTrack', 'pdbFile', 'pdbId', 'fetchPdb', 'sourceLibrary', 'randomProtein', 'randomLibrary',
       'sourcePdb', 'randomCircuit', 'chain', 'firstCa', 'lastCa', 'customName', 'trackTheme', 'routeChoice', 'direction', 'startBridge', 'moreRoutes']) {
       $(id).disabled = busy
@@ -231,7 +236,7 @@ export class CourseImporter {
 
   options(keys) {
     $('savedList').replaceChildren(...keys.map(([name, id]) => {
-      const theme = themes.find(t => t.id === id)
+      const theme = themes.find(t => t.id === savedTheme(id))
       return new Option(name + ' · ' + (theme?.name || 'Theme unavailable'), JSON.stringify([name, id]))
     }))
     $('savedList').hidden = !keys.length
@@ -243,9 +248,10 @@ export class CourseImporter {
     if (key.startsWith('builtin-')) return this.show(this.buildTrack(undefined, Number(key.slice(8))))
     if (key === 'lobby') return this.show(this.current)
     if (key === 'file') return this.show(this.file)
-    this.run(loadTrack(JSON.parse(key)), course => {
+    const stored = JSON.parse(key)
+    this.run(loadTrack(stored), course => {
       this.show(this.buildTrack(course))
-      this.savedKey = key
+      this.savedKey = stored
     })
   }
 
@@ -266,21 +272,22 @@ export class CourseImporter {
   save() {
     const course = this.course()
     this.run(saveTrack(course), key => {
-      this.savedKey = JSON.stringify(key)
+      this.savedKey = key
       $('customName').value = course.name
       if (this.library) {
         const label = course.name + ' · ' + getTheme(course.theme).name
         $('savedList').hidden = false
-        $('savedList').append(new Option(label, this.savedKey))
-        $('savedTracks').value = this.savedKey
+        const value = JSON.stringify(key)
+        $('savedList').append(new Option(label, value))
+        $('savedTracks').value = value
       }
       this.status('Saved to My tracks in this browser.')
     })
   }
 
   remove() {
-    const key = JSON.parse(this.savedKey)
-    if (!confirm('Delete “' + key[0] + '” (' + getTheme(key[1]).name + ') from this browser?')) return
+    const key = this.savedKey
+    if (!confirm('Delete “' + key[0] + '” (' + getTheme(savedTheme(key[1])).name + ') from this browser?')) return
     this.run(removeTrack(key), () => {
       $('savedTracks').selectedOptions[0].remove()
       $('savedList').hidden = !$('savedList').childElementCount
@@ -310,6 +317,46 @@ export class CourseImporter {
     $('courseElement').textContent = slides ? slides + (slides === 1 ? ' β-slide' : ' β-slides') :
       ragged ? ragged + (ragged === 1 ? ' ragged helix' : ' ragged helices') :
       track.theme.element === 'slide' ? 'No qualifying β-slide' : 'No qualifying outer helix'
+    if (track.ice) {
+      const walls = track.ice.filter(o => o.kind === 'iceWall').length
+      const bergs = track.ice.length - walls
+      $('courseElement').textContent = [
+        slides && (slides + (slides === 1 ? ' β-slide' : ' β-slides')),
+        ragged && (ragged + (ragged === 1 ? ' ragged helix' : ' ragged helices')),
+        walls && (walls + (walls === 1 ? ' ice wall' : ' ice walls')),
+        bergs && (bergs + (bergs === 1 ? ' iceberg' : ' icebergs')),
+      ].filter(Boolean).join(' · ') || 'No qualifying ice sections'
+    }
+    if (track.theme.atpRain) {
+      const count = track.items.filter(o => o.kind === 'atp').length
+      $('courseElement').textContent += ' · ' + count + (track.closed ? ' ATP per lap' : ' ATP')
+    }
+    if (track.polysome) {
+      const { sheets, ribosomes } = track.polysome
+      $('courseElement').textContent += ' · ' + sheets.length + (sheets.length === 1 ? ' lysozyme' : ' lysozymes') +
+        ' · ' + ribosomes.length + (ribosomes.length === 1 ? ' moving ribosome' : ' moving ribosomes')
+    }
+    if (track.theme.polymerase) {
+      const count = new Set(track.items.filter(o => o.kind === 'base').map(o => o.ca)).size
+      $('courseElement').textContent += ' · ' + count + (count === 1 ? ' base row' : ' base rows')
+    }
+    if (track.theme.spectrum) {
+      const count = track.items.filter(o => o.kind === 'portal').length
+      $('courseElement').textContent += ' · ' + count + (count === 1 ? ' jump portal' : ' jump portals')
+    }
+    if (track.theme.branches) {
+      const count = new OrchidBranches(track).sites.size
+      $('courseElement').textContent += ' · up to ' + count + (count === 1 ? ' branch site' : ' branch sites')
+    }
+    if (track.theme.caldera) {
+      const count = track.lavaSites.size
+      $('courseElement').textContent += ' · ' + count + (count === 1 ? ' lava site' : ' lava sites')
+    }
+    if (track.station) {
+      const { cannons, lasers } = track.station
+      $('courseElement').textContent += ' · ' + cannons.length + ' cannons · ' +
+        lasers.length + (lasers.length === 1 ? ' laser ring' : ' laser rings')
+    }
     $('longCircuit').hidden = !track.closed || course.ca.length <= MAX_CIRCUIT
     $('longCircuit').textContent = 'Over 200 residues. This circuit will be very, very long. You can reduce the lap count in the lobby.'
     const h = course.helices.length, s = course.sheets.length
@@ -351,7 +398,7 @@ export class CourseImporter {
     const chain = this.data.chains[$('chain').selectedIndex]
     $('firstCa').max = $('lastCa').max = chain.ca.length
     $('firstCa').value = 1
-    $('lastCa').value = Math.min(chain.ca.length, MAX_RESIDUES)
+    $('lastCa').value = chain.ca.length
     this.iterator = bridgeRoutes(chain.bridges)
     this.routes = [null]
     $('routeChoice').replaceChildren(new Option('Sprint · select a range', 0))
@@ -418,8 +465,7 @@ export class CourseImporter {
         course = circuitFromChain(this.data.pdb, chain, route, name)
       } else {
         name = this.data.pdb + ' Sprint'
-        $('rangeHelp').textContent = 'Positions count from 1 along the chain.' +
-          (chain.ca.length > MAX_RESIDUES ? ' Select up to ' + MAX_RESIDUES + ' positions per sprint.' : '') +
+        $('rangeHelp').textContent = 'Full chain by default. Positions start at the first Cα.' +
           (chain.bridges.length ? ' Choose a circuit above to race laps.' : ' No same-chain disulfides 25 or more positions apart.')
         course = courseFromChain(this.data.pdb, chain, first, last)
       }

@@ -26,4 +26,6 @@ Frame the big flower against deep leaves and give the central opening room for t
 ## Check in a race
 
 - Under boost, leaves should hold their shape without glittering or sweeping across the camera. Check the undersides of exposed roots on tight loops.
+- Check that only alternate eligible claw sites are active each race. A pack of trailing drivers should see the same sites as the leader.
+- Check the mound and the fully grown claw from both edges of a cyan ramp. Its lane stays clear from 60 m before the wedge to 160 m past takeoff. The claw can still swat a driver passing down the side.
 - Check the red and gold rows on a β-sheet, then ATP and a lipid on open loops. ATP should be the only bright branching green object. The purple slick should stay visible against the road. In the mirror, the dark canopy should frame the pursuer.

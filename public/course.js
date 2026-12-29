@@ -3,9 +3,8 @@
 import { getTheme } from './themes.js'
 import { checkedRoute } from './disulfides.js'
 
-export const MAX_RESIDUES = 1024
 export const MIN_RESIDUES = 3
-// The file and LAN budget covers long circuits without a lap residue cap.
+// Both sprints and circuits share the same file and LAN budget.
 export const MAX_TRACK_BYTES = 2 * 1024 * 1024
 
 // Count residues, not spans or game metres. The track shortens helical axes.
@@ -24,8 +23,8 @@ function title(value, length) {
 
 export function checkedCourse(data) {
   const circuit = data?.route !== undefined
-  if (!Array.isArray(data?.ca) || data.ca.length < MIN_RESIDUES || (!circuit && data.ca.length > MAX_RESIDUES)) {
-    throw new Error('Choose a path with ' + MIN_RESIDUES + '–' + MAX_RESIDUES + ' Cα atoms.')
+  if (!Array.isArray(data?.ca) || data.ca.length < MIN_RESIDUES) {
+    throw new Error('Choose a path with at least ' + MIN_RESIDUES + ' Cα atoms.')
   }
   const ca = data.ca.map(point => {
     if (!Array.isArray(point) || point.length !== 3 ||
@@ -43,7 +42,7 @@ export function checkedCourse(data) {
     length += gap
   }
   // Bound memory and frame construction even for a hand-crafted packet.
-  if (length > (circuit ? Math.max(5000, ca.length * 5) : 5000)) throw new Error('This path has large gaps. Choose a shorter section.')
+  if (length > Math.max(5000, ca.length * 5)) throw new Error('This path has large gaps. Choose a shorter section.')
   const used = new Uint8Array(ca.length + 1)
   function ranges(list, size) {
     if (!Array.isArray(list) || list.length > ca.length) throw new Error('Invalid section list.')
@@ -62,9 +61,9 @@ export function checkedCourse(data) {
       return [a, b]
     })
   }
-  // Tracks saved before residue hazards had no trait mask.
+  // Keep the entire sequence aligned to the Cα trace. Early saves omitted it.
   const { traits } = data
-  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^GPVLIEQDNSTYCFWRKH-]/.test(traits))) {
+  if (traits !== undefined && (typeof traits !== 'string' || traits.length !== ca.length || /[^ACDEFGHIKLMNPQRSTVWY-]/.test(traits))) {
     throw new Error('Invalid track residue markers.')
   }
   const course = {
@@ -81,7 +80,8 @@ export function checkedCourse(data) {
       end += Math.abs(b - a) + 1
       if (used[start] || used[end]) throw Error('A section overlaps a disulfide bridge.')
     }
-    if (JSON.stringify(course).length > MAX_TRACK_BYTES - 1024) throw Error('This circuit exceeds the 2 MiB sharing limit.')
   }
+  // Reserve space for the file or import envelope and UTF-8 names.
+  if (JSON.stringify(course).length > MAX_TRACK_BYTES - 1024) throw Error('This track exceeds the 2 MiB sharing limit. Choose a shorter section.')
   return course
 }

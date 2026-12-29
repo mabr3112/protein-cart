@@ -1,10 +1,10 @@
 import * as T from 'three'
-import { Batch, rot, unlit } from '../art.js'
+import { rot } from '../art.js'
 import { lathe, local } from './forms.js'
-import { readSurfaces } from './surfaces.js'
+import { loadRibosome, ribosomeGeometry, skyline, Translation } from '../ribosome.js'
 
 const petrol = '#12343e', teal = '#277273', mint = '#79d5b1', coral = '#d36e5c'
-const gold = '#ffcb52', rose = '#ff7552', peach = '#ffbc87'
+const peach = '#ffbc87'
 const V = T.Vector3
 
 function strand(b, points, radius, color, segments) {
@@ -15,70 +15,20 @@ function strand(b, points, radius, color, segments) {
   return path
 }
 
-// In 9R9O the growing chain runs N to C toward the tRNA. Extend only
-// the free N end, with progressively more exposed peptide toward 3′.
-function nascent(b, p, bound, size, i) {
-  const tail = [[-7, 95, -50], [-10, 142, -68], [-28, 173, -60], [-64, 187, -34],
-    [-82, 200, -2], [-68, 229, 21], [-33, 217, 39], [-26, 192, 51], [-56, 184, 71],
-    [-78, 201, 88], [-65, 230, 109], [-21, 243, 96], [16, 215, 72]]
-  const path = [...bound].reverse().concat(tail.slice(0, 5 + i * 4)).map(v => p(...v))
-  const line = strand(b, path, size * 4.8, rose, path.length * 3)
-  for (const [j, v] of line.getSpacedPoints(17 + i * 6).entries()) {
-    const r = (j % 3 ? 7.3 : 8.5) * size
-    b.ball(j % 3 ? rose : peach, ...v, r, r, r, 0)
-  }
-}
-
-function polysome(data) {
-  const { chains, traces } = readSurfaces(data, 2)
-  const shells = chains.map(({ points, faces }) => {
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.BufferAttribute(points, 3))
-    geometry.setIndex(new T.BufferAttribute(faces, 1))
-    geometry.computeVertexNormals()
-    return geometry
-  })
-  const b = new Batch(), thread = new Batch()
-  const message = [new V(-67, 8, -5), new V(-47, -6, -7)]
-  const copies = [
-    [-30, 4, -6, 0.055, rot(0.17, 0.12, 0.25)],
-    [-12, 7.7, -12, 0.045, rot(-0.08, 0.1, -0.07)],
-    [19.3, 0.03, 4, 0.059, rot(0.08, -0.38, -0.41)],
-  ]
-  for (const [i, [x, y, z, s, q]] of copies.entries()) {
-    const p = local(x, y, z, s, q)
-    b.shape(shells[0], '#ffad7e', x, y, z, s, s, s, q)
-    b.shape(shells[1], '#3ebeb0', x, y, z, s, s, s, q)
-    strand(b, traces.transfer.map(v => p(...v)), 3.4 * s, mint, 96)
-    nascent(thread, p, traces.peptide, s, i)
-    // Follow every measured phosphate. The exposed spans bow away
-    // from the clefts before the thread enters the next small subunit.
-    message.push(p(-111, -38, 21), ...traces.message.map(v => p(...v)), p(114, -35, 27))
-    if (i === 0) message.push(new V(-21, 4, -2))
-    if (i === 1) message.push(new V(3, 5.2, -5), new V(8, 7.8, 4))
-  }
-  for (const shell of shells) shell.dispose()
-  message.push(new V(32, -9, 0), new V(43, 2, -9), new V(68, 3, -2))
-  const line = strand(thread, message, 0.25, gold, 236)
-  for (let j = 0; j < 108; j++) {
-    const v = line.getPointAt((j + Math.floor(j / 3) * 0.45) / 124)
-    thread.ball(j % 3 ? '#ffdb69' : '#ffae48', ...v, 0.34, 0.34, 0.34, 0)
-  }
-  return [b.mesh(), thread.mesh(unlit)]
-}
-
 export function far(group) {
-  const chain = new T.Group()
-  group.add(chain)
-  new T.FileLoader().setResponseType('arraybuffer').load('./assets/ribosome.bin', data => {
-    chain.add(...polysome(data))
+  loadRibosome(data => {
+    group.translation = new Translation(data, ribosomeGeometry(data, 0), skyline)
+    group.add(group.translation)
   })
   return (t, aspect) => {
+    const chain = group.translation
+    if (!chain) return
     const wide = T.MathUtils.smoothstep(aspect, 0.46, 1.76)
     group.position.x *= 0.09 + 0.29 * wide
     group.position.y *= 0.42
-    chain.position.set(-2.1 * (1 - wide), 10.4 - 9.8 * wide + 0.5 * Math.sin(t * 0.32), -47)
-    chain.scale.setScalar(0.37 + 0.63 * wide)
+    chain.position.set(-2.1 * (1 - wide) + Math.sin(t * 0.31), 10.4 - 9 * wide + 0.5 * Math.sin(t * 0.32), -47)
+    chain.scale.setScalar(0.055 * (0.37 + 0.63 * wide))
+    chain.update(t)
   }
 }
 

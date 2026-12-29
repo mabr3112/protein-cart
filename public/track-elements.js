@@ -37,7 +37,7 @@ export function slideSites(track) {
     const penalty = (1 - straight) * 120 + (holes ? 0 : 44) + (edges ? 0 : 22)
     options.push({ start, end, first, last, a, b, penalty })
   }
-  return spreadSites(options, track.residues.length, 75, 110)
+  return spreadSites(options, track.residues.length, track.theme.ice ? 50 : 75, 110)
 }
 
 // Aim for evenly spaced residue positions, taking the best available stretch
@@ -65,7 +65,7 @@ const left =  [0, 0.35, 0.28, 0.66, 0.46, 0.74, 0.57, 0.6, 0.31, 0.38, 0]
 const right = [0, 0.18, 0.5, 0.39, 0.72, 0.58, 0.76, 0.45, 0.52, 0.16, 0]
 const chip =  [0, 0.24, 0.13, 0.49, 0.32, 0.66, 0.49, 0.74, 0.35, 0.51, 0.14, 0.26, 0]
 
-function openings(track, site) {
+function openings(track, site, portalsOnly = false) {
   const { residues, step, course } = track
   const cuts = []
   // Keep the outside of a fast entrance intact for drivers coming
@@ -73,6 +73,9 @@ function openings(track, site) {
   let side = Math.sign(track.turn(site.start - 65, site.start, 0)) || 1
   for (let ca = site.first; ca <= site.last; ca++) {
     const residue = course.traits?.[ca - 1] ?? '-'
+    if (portalsOnly && residue !== 'S' && residue !== 'T') continue
+    // Keep an intact shelf under the iceberg and its sugar lanes.
+    if (track.theme.ice && 'FYW'.includes(residue)) continue
     const hole = polar.includes(residue)
     if (!hole && !brittle.includes(residue)) continue
     const d = residues[ca - 1], mid = Math.round(d / step)
@@ -81,7 +84,7 @@ function openings(track, site) {
     // have a pair of torn lips and enough room for the suspended reward.
     const amide = residue === 'Q' || residue === 'N'
     const extent = Math.floor(Math.min(!hole ? 12.1 : amide ? 10.1 : 7, gap * 0.46) / step)
-    const n = Math.min(extent, mid - site.a, site.b - mid)
+    const n = Math.min(portalsOnly ? Math.max(1, extent) : extent, mid - site.a, site.b - mid)
     if (n < 1) continue
     const lo = mid - n, start = lo * step, end = (mid + n) * step
     const large = amide && end - start >= 16
@@ -113,7 +116,14 @@ function damage(track, site, grade) {
     kind: large ? 'box' : residue === 'T' ? 'shield' : 'oxygen',
   }))
   return {
-    start: site.a * step, end: site.b * step, first: site.first, last: site.last, grade, cuts, goods,
+    start: site.a * step, end: site.b * step, first: site.first, last: site.last, grade, goods,
+    ...brokenDeck(track, cuts),
+  }
+}
+
+function brokenDeck(track, cuts) {
+  return {
+    cuts,
     cutAt(d) { return cuts.find(c => d >= c.start && d < c.end) },
     restart(d) {
       // Rewinding from a broken edge can put the kart inside the previous
@@ -132,6 +142,23 @@ function damage(track, site, grade) {
       const width = cut.width(d, lane)
       return cut.hole ? Math.abs(lane) < width : cut.side * lane > 1 - width
     },
+  }
+}
+
+// Ordinary Spectrum sheets only lose the floor below Ser and Thr.
+// Group nearby holes so a restart never lands inside the preceding one.
+function portalGaps(track) {
+  const { course, frames, step } = track
+  for (const [first, last] of course.sheets) {
+    const start = track.residues[first - 1]
+    if (track.section(start).slide) continue
+    const cuts = openings(track, { first, last, start, a: 0, b: frames.length - 1 }, true)
+    if (!cuts.length) continue
+    const deck = { start: 0, ...brokenDeck(track, cuts) }
+    for (const cut of cuts) {
+      // Include both lips because section() rounds to the closest frame.
+      for (let i = Math.round(cut.start / step); i <= Math.round(cut.end / step); i++) frames[i].deck = deck
+    }
   }
 }
 
@@ -188,7 +215,7 @@ function downhill(track, site, grade) {
   for (let i = a; i <= b; i++) {
     const f = frames[i], d = i * step
     if (i < b) {
-      f.slide = slide
+      f.deck = f.slide = slide
       const wide = 1 + 0.15 * smooth(start, site.start, d) * smooth(end, site.end, d)
       f.width *= wide
       f.span *= wide
@@ -275,14 +302,17 @@ class Crest {
     }
   }
 
-  // Both spikes advance one plate per race second, wrapping within their own turn.
+  // The moving ribosomes are half a turn apart. Leave their current
+  // sockets free of oxygen while they travel between panel centres.
+  motor(time) { return 3.5 + Math.max(0, time) }
+
   content(panel, time) {
     const turn = Math.floor(panel.index / PANELS)
     const step = Math.floor(Math.max(0, time) + 1e-8)
-    const first = (3 + 2 * turn + step) % PANELS
-    const second = (first + (turn % 2 ? 7 : 6)) % PANELS
+    const first = (this.ribosomes ? Math.floor(this.motor(time)) : 3 + 2 * turn + step) % PANELS
+    const second = (first + (this.ribosomes || turn % 2 ? 7 : 6)) % PANELS
     const slot = panel.index % PANELS
-    if (slot === first || slot === second) return 'spike'
+    if (slot === first || slot === second) return this.ribosomes ? 'ribosome' : 'spike'
 
     // Leave the first spike's pair empty. Each of the other six pairs
     // carries one O₂, switching sides only if the second spike covers it.
@@ -369,6 +399,7 @@ function ragged(track, { h, first, last }) {
     goods.push({ kind: shield ? 'shield' : 'sugar', ground: true,
       ca: pad.ca, d: pad.d, x: wrap(x, h.radius), halfWidth: shield ? 3.9 : 3 })
   }
+  if (track.theme.ice) h.ringPads = h.pads
   h.pads = []
   for (let i = Math.ceil(h.start / track.step); (i + 1) * track.step <= h.end; i++) {
     track.frames[i].ragged = h.crest
@@ -379,10 +410,12 @@ function ragged(track, { h, first, last }) {
 export function addElements(track, kind = track.theme.element, grade = SLIDE_GRADE) {
   track.slides = []
   track.raggedHelices = kind === 'ragged' ? raggedSites(track).map(site => ragged(track, site)) : []
-  if (kind !== 'slide') return
+  if (kind !== 'slide' && !track.theme.ice) return
   const sites = slideSites(track)
-  if (!sites.length) return
-  for (const f of track.frames) f.descent = 0
-  track.slides = sites.map(site => downhill(track, site, grade))
-  track.indexFrames()
+  if (sites.length) {
+    for (const f of track.frames) f.descent = 0
+    track.slides = sites.map(site => downhill(track, site, grade))
+    track.indexFrames()
+  }
+  if (track.theme.spectrum) portalGaps(track)
 }

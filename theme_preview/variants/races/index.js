@@ -11,7 +11,7 @@ const raceCards = [
   {"index":2,"id":"moonlit-valley","name":"Moonlit Valley","element":"ragged","course":"Dot5 Dash"},
   {"index":1,"id":"winter-observatory","name":"Winter Observatory","element":"ragged","course":"T4 Overdrive"},
   {"index":35,"id":"glass-tide","name":"Glass Tide","element":"ragged","course":"Albumin Arch"},
-  {"index":6,"id":"silent-belt","name":"Silent Belt","element":"ragged","course":"ITPase Run"},
+  {"index":6,"id":"mitochondrion","name":"Mitochondrion","element":"ragged","course":"ATP Synthase Spin"},
   {"index":25,"id":"crown-of-storms","name":"Crown of Storms","element":"ragged","course":"Papain Slalom"},
   {"index":9,"id":"caldera-of-bells","name":"Lava Caldera","element":"ragged","course":"Glyoxalase Gorge"},
   {"index":12,"id":"nuclear-tides","name":"Nuclear Tides","element":"ragged","course":"GCN5 Spiral"},

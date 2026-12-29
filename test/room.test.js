@@ -27,6 +27,20 @@ function fake(room, key, now = 0) {
   return client
 }
 
+test('Host and guest share the same Caldera eruption when the race pauses', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  host.action('setup', { course: courses.findIndex(c => c.theme === 'caldera-of-bells') })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  room.race.caldera.eruption = { level: 5, start: 5 }
+  room.race.time = 9
+  host.action('pause', { paused: true })
+  assert.equal(room.paused, true)
+  assert.deepEqual(guest.received.tick.caldera.eruption, room.race.caldera.eruption)
+  assert.deepEqual(guest.received.tick.caldera, host.received.tick.caldera)
+})
+
 test('Hosts can set race speed and difficulty, but only development hosts can tune the road', () => {
   for (const development of [false, true]) {
     const room = new Room('test', { development })
@@ -436,7 +450,7 @@ test('End-to-end simulation accepts input only, finishes once and resets for ano
   assert.equal(initial.v, 0)
   for (let t = 0; t < 180000 && room.phase === 'racing'; t += STEP * 1000) {
     for (const [i, p] of [host, guest].entries()) {
-      const keys = 1 | steer(room.race.track, room.race.racers[i])
+      const keys = 1 | steer(room.race, room.race.racers[i])
       room.handle(p, { type: 'input', keys }, t)
     }
     room.step(t)
@@ -501,6 +515,16 @@ test('HTTP assets and two real WebSockets share one authoritative lobby', { time
   send(b, 'hello')
   send(b, 'join', { name: 'Guest' })
   await wait(a, 'room', r => r.seats.length === 2)
+  // A full sprint can exceed the normal packet limit, just like a circuit.
+  const traits = 'ACDEFGHIKLMNPQRSTVWY'.repeat(170)
+  const course = { name: 'Long sprint', pdb: 'TEST', theme: 'polymerase-drift', traits, helices: [], sheets: [],
+    ca: Array.from(traits, (_, i) => [15000.123 + 3 * i, 12345.678, 12345.678]) }
+  assert.ok(Buffer.byteLength(JSON.stringify(course)) > 96 * 1024)
+  send(a, 'import', { course })
+  const received = await wait(b, 'course')
+  assert.equal(received.course.traits, traits)
+  assert.equal(received.course.ca.length, traits.length)
+  assert.equal(server.room.track.items.filter(o => o.ca === traits.length && o.base === 'A').length, 3)
   send(b, 'ready', { ready: true })
   await wait(a, 'room', r => r.seats[1]?.ready)
   send(a, 'start')
