@@ -1,4 +1,4 @@
-// Exercise a Pages project URL, including a cold start and an offline reload.
+// Exercise the README link with an old cache, a cold start and an offline reload.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -10,12 +10,29 @@ import { courses } from '../public/assets/molecules.js'
 const prefix = '/a-project/'
 const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.webp': 'image/webp' }
 const failures = []
+const version = JSON.parse(await readFile('package.json', 'utf8')).version
+const readme = await readFile('README.md', 'utf8')
+const link = new URL(readme.match(/\[Play solo in your browser\]\(([^)]+)\)/)[1])
+assert.equal(link.href, 'https://mabr3112.github.io/protein-cart/?play')
+let previous = false
 const server = createServer(async (req, res) => {
   try {
     assert.ok(req.url.startsWith(prefix) && !req.url.includes('..'))
-    const path = req.url.slice(prefix.length) || 'index.html'
-    const body = await readFile('dist/pages/' + path)
-    res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream' }).end(body)
+    const path = req.url.split('?')[0].slice(prefix.length) || 'index.html'
+    let body = await readFile('dist/pages/' + path)
+    // Reproduce the pre-updater cache. It owns the bare URL and game modules,
+    // and will keep serving them while the first tab stays open.
+    if (previous && path === 'offline.js') body = `
+      self.addEventListener('install', e => e.waitUntil(caches.open('old').then(c => c.addAll(['./', './main.js']))))
+      self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
+      self.addEventListener('fetch', e => e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request))))
+    `
+    if (previous && path === 'index.html') body = `
+      <title>Old game</title><link rel="icon" href="data:,">
+      <script>navigator.serviceWorker.register("./offline.js")</script>
+    `
+    if (previous && path === 'main.js') body = 'throw Error("Launched the cached game")'
+    res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' }).end(body)
   } catch {
     failures.push(req.url)
     res.writeHead(404).end()
@@ -26,14 +43,29 @@ await once(server, 'listening')
 let browser
 try {
   browser = await launchChrome()
+  const root = 'http://127.0.0.1:' + server.address().port + prefix
+  const play = root + link.search
+  const returning = await browser.newContext()
+  const old = await returning.newPage()
+  previous = true
+  await old.goto(root)
+  await old.waitForFunction(() => !!navigator.serviceWorker.controller)
+  previous = false
+  const updated = await returning.newPage()
+  updated.on('pageerror', e => failures.push(e.message))
+  await updated.goto(play)
+  await updated.waitForSelector('#join:enabled')
+  assert.equal(await updated.innerText('#gameVersion'), 'v' + version)
+  assert.equal(await old.title(), 'Old game')
+  await returning.close()
+
   const page = await browser.newPage({ viewport: { width: 1100, height: 680 }, deviceScaleFactor: 0.65 })
   page.on('pageerror', e => failures.push(e.message))
   page.on('websocket', ws => failures.push(ws.url()))
   page.on('console', m => { if (m.type() === 'error') failures.push(m.text()) })
-  await page.goto('http://127.0.0.1:' + server.address().port + prefix)
+  await page.goto(play)
   await page.waitForSelector('#join:enabled')
   assert.equal(await page.textContent('#connection'), 'Solo')
-  const version = JSON.parse(await readFile('package.json', 'utf8')).version
   assert.equal(await page.innerText('#gameVersion'), 'v' + version)
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   await page.context().setOffline(true)
@@ -142,7 +174,7 @@ try {
   await page.waitForFunction(() => document.getElementById('lap').textContent === 'Lap 1 / 3' &&
     performance.getEntriesByName(new URL('./assets/bridges/moonlit-valley.webp', location.href).href).length)
   assert.deepEqual(failures, [])
-  console.log('Solo page passed at a nested URL, including offline reload, custom track and racer, bots, driving and a disulfide cup.')
+  console.log('Solo link passed with an old tab open, a cold start, offline reload, custom track and racer, driving and a disulfide cup.')
 } finally {
   if (failures.length) console.error(failures)
   await browser?.close()

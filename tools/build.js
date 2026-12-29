@@ -27,6 +27,7 @@ function notices(desktop) {
 
 async function pages(out) {
   const files = gameFiles()
+  files.set('/solo-start.js', 'tools/solo-start.js')
   for (const [url, file] of files) {
     const to = join(out, url)
     mkdirSync(dirname(to), { recursive: true })
@@ -34,7 +35,8 @@ async function pages(out) {
   }
   const index = join(out, 'index.html')
   const html = gameHtml().replace('data-mode="lan"', 'data-mode="solo"')
-  if (!html.includes('data-mode="solo"')) throw Error('Missing solo entry point')
+    .replace('src="./main.js"', 'src="./solo-start.js"')
+  if (!html.includes('data-mode="solo"') || !html.includes('src="./solo-start.js"')) throw Error('Missing solo entry point')
   writeFileSync(index, html)
   writeFileSync(join(out, 'notices.txt'), notices(false))
   await build({

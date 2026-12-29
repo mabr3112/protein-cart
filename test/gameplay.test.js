@@ -248,7 +248,7 @@ test('Dropped lipids spare the owner and jumps, and vanish even when a protected
 })
 
 test('Race speed scales forward travel and boosts while steering and jump timing stay the same', () => {
-  for (const [speed, factor] of [0.7, 1, 1.3].entries()) {
+  for (const [speed, factor] of [0.7, 0.85, 1.05].entries()) {
     const race = new Race(straight, [player, { ...player, id: 2, bot: true }], Math.random, speed)
     const [p, bot] = race.racers
     const normal = newDriver(player, p.x, p.d)
@@ -699,29 +699,37 @@ test('Charging, spending, sugar and boost speed use the chosen tank, including w
   }
 })
 
-test('Every fifth second, distance scales normal and boosted speed by up to ten percent', () => {
+test('CPU top speeds are 90%, 95% and 100% of the same player kart at every race speed', () => {
+  const entries = [player, ...difficulties.map((_, difficulty) => ({ ...player, id: -1 - difficulty, bot: true, difficulty }))]
+  for (const speed of [0, 1, 2]) {
+    const race = new Race(straight, entries, Math.random, speed)
+    const view = new ClientRace(straight, entries, player.id)
+    view.receive(race.snapshot(), 0)
+    const base = topSpeed(race.racers[0])
+    for (const [i, factor] of [1, 0.9, 0.95, 1].entries()) {
+      assertClose(topSpeed(race.racers[i]), base * factor)
+      assertClose(topSpeed(view.racers[i]), base * factor)
+    }
+  }
+})
+
+test('First, middle and last place have equal top speeds with and without a boost', () => {
   const race = new Race(straight, [player, { ...player, id: 2 }, { ...player, id: 3 }])
   const [first, middle, last] = race.racers
-  race.time = 5 - 2 * STEP
+  race.time = 5 - STEP
   first.d = 320
   middle.d = 220
   last.d = 120
   race.step()
-  assert.equal(last.pace, 1)
-  race.step()
-  assert.deepEqual(race.racers.map(p => p.pace), [1, 1.05, 1.1])
-  assert.equal(topSpeed(last), topSpeed(first) * 1.1)
   for (const p of race.racers) {
+    assert.equal(topSpeed(p), topSpeed(first))
     p.v = topSpeed(p)
     setKeys(p, KEY.GAS | KEY.BOOST)
     advance(p, 45)
+    assert.ok(p.v > topSpeed(p))
   }
-    assertClose(last.v / first.v, 1.1, 1e-6)
-  assert.equal(unpack(race.snapshot().racers[1]).pace, 1.05)
-  first.finish = middle.finish = 8
-  race.time = 10
-  race.step()
-  assert.equal(last.pace, 1)
+  assert.equal(middle.v, first.v)
+  assert.equal(last.v, first.v)
 })
 
 test('CPUs hold drifts through corrections and earn both stages on bends, never on a straight', () => {
@@ -942,5 +950,5 @@ test('Live tuning changes inertia, speed and turn rate independently on host and
   for (const key of ['v', 'd', 'x', 'vx', 'turn', 'yaw']) assert.equal(predicted[key], host[key])
   race.setTuning(defaultTuning)
   assertClose(p.v, 52)
-  assert.equal(p.speedFactor, 1.3)
+  assert.equal(p.speedFactor, 1.05)
 })

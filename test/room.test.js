@@ -41,6 +41,14 @@ test('Host and guest share the same Caldera eruption when the race pauses', () =
   assert.deepEqual(guest.received.tick.caldera, host.received.tick.caldera)
 })
 
+test('A new lobby starts its first race at Medium speed', () => {
+  const room = new Room('test')
+  const host = fake(room)
+  host.action('start')
+  assert.equal(room.raceSpeed, 1)
+  assert.equal(room.race.speedFactor, 0.85)
+})
+
 test('Hosts can set race speed and difficulty, but only development hosts can tune the road', () => {
   for (const development of [false, true]) {
     const room = new Room('test', { development })
@@ -119,7 +127,7 @@ test('Only a paused development host can tune the field, with the same settings 
       assert.equal(room.leg, leg)
       for (const driver of room.race.racers) {
         assert.deepEqual(driver.tuning, expected)
-        assert.equal(driver.speedFactor, 1.3 * (expected.speed / 100))
+        assert.equal(driver.speedFactor, 1.05 * (expected.speed / 100))
       }
       room.race.time = room.race.endAt
       room.step(1000 + leg)
@@ -172,7 +180,7 @@ test('Random Cup commits four valid tracks together, and only the host can repla
     assert.equal(room.track.trackDifficulty, 2)
     assert.equal(room.track.trackWidth, 115)
     assert.equal(room.track.trackBend, 106)
-    assert.ok(room.race.racers.every(p => p.speedFactor === 1.3))
+    assert.ok(room.race.racers.every(p => p.speedFactor === 1.05))
     assert.equal(back.received.course.course.theme, track.theme)
     room.race.time = room.race.endAt = 120
     for (const [i, p] of room.race.racers.entries()) p.finish = 110 + i

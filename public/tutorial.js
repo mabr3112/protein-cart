@@ -115,7 +115,7 @@ export class Tutorial extends Race {
     this.watching = false
     this.time = -COUNTDOWN
     this.elapsed = 0
-    this.endAt = this.nextPace = Infinity
+    this.endAt = Infinity
     this.count = lessons.length
     this.index = -1
     this.nextLesson()

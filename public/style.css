@@ -413,9 +413,8 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
 .switch{display:flex;gap:6px;margin:.6em 0}
 .switch button{flex:1;padding:.42em .22em;border-bottom:2px solid #797751;background:#1f2c44;color:var(--mist)}
 .switch button[aria-pressed=true]{background:linear-gradient(#58423344,#8a5e324d);border-color:var(--gold);color:var(--gold)}
-#pdbLookup{display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;gap:.45em;margin-top:.7em}
-#pdbOptions{display:flex;align-items:center;justify-content:space-between;gap:.45em;font-size:.94em;margin:.32em 0}
-#randomCircuit{padding:.32em 0;color:#9dffcc;font-size:inherit;text-underline-offset:2px}
+#pdbLookup{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.45em;margin-top:.7em}
+#pdbFields label{font-size:.94em;margin:.45em 0 .32em}
 #fetchPdb{min-height:36px;font-size:1.1em;padding:.25em 1em;margin:0}
 #pdbFile{width:100%;padding:.46em;color:var(--mist)}
 #pdbFile::file-selector-button{font:inherit;background:#243652;border:1px solid var(--line);color:var(--gold);padding:.38em .7em;cursor:pointer;margin-right:.8em}
@@ -533,7 +532,6 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
   .field:last-child label{margin:3px 0}
   #loadPdb,#randomRace{padding:.02em .43em}
   #fetchPdb{padding-inline:.4em;font-size:1em}
-  #pdbLookup .drawOne svg{display:none}
   #inspect svg{display:inline}
   select{width:100%;padding:4px}
   select:disabled{padding:0;text-align:left}
@@ -662,7 +660,7 @@ dialog:has(#gameMenu:not([hidden]) #quitRace:not([hidden])){width:min(94vw,818px
 }
 @media (max-width:520px),(max-height:540px){
   #dialog:has(#importCourse:not([hidden])){max-height:96dvh}
-  #pdbOptions{margin:.12em 0}
+  #pdbFields label{margin:.2em 0}
   #importCourse .privacy,#rangeHelp{font-size:.84em}
 }
 @media (max-width:520px){

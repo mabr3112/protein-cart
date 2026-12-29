@@ -100,13 +100,13 @@ test('Both inside and outside helix seams allow slipstreaming', () => {
   }
 })
 
-test('A pad adds the same impulse, time and speed allowance on every jet and pace', () => {
+test('A pad adds the same impulse, time and speed allowance on every jet at each race speed', () => {
   const track = new Track(0, { ...fold.course, theme: 'midnight-transit' })
   const pad = track.helices[0].pads[1]
-  for (const jet of jets.keys()) for (const pace of [1, 1.1]) for (const speed of [0, 1, 2]) {
+  for (const jet of jets.keys()) for (const speed of [0, 1, 2]) {
     const race = new Race(track, [{ id: 1, car: 0, jet }], Math.random, speed)
     const [p] = race.racers
-    Object.assign(p, { d: pad.d, x: pad.x, pace, v: 7 })
+    Object.assign(p, { d: pad.d, x: pad.x, v: 7 })
     race.collect(p, p.d - 0.1)
     assertClose(p.v, 7 + 10 * p.speedFactor)
     assert.equal(p.pad, 0.85)

@@ -315,7 +315,7 @@
             <div id="modelBox"><span id="model"></span></div><div id="swatches"></div>
           </div>
           <div class="ratings">
-            <div title="Top speed at the mean residue spacing on this track, before boosts or catch-up"><b>Speed</b><span id="kcatStat"></span><span id="speedStat"></span></div><div class="meter"><i id="speedBar"></i></div>
+            <div title="Top speed at the mean residue spacing on this track, before boosts"><b>Speed</b><span id="kcatStat"></span><span id="speedStat"></span></div><div class="meter"><i id="speedBar"></i></div>
             <div><b>Accel</b><span id="accelStat"></span></div><div class="meter"><i id="accelBar"></i></div>
             <div id="massRating"><b>Racer mass</b><span id="massStat"></span></div>
             <div id="massGauge" class="meter" role="meter" aria-label="Racer mass" aria-valuemin="0"><i id="massBar"></i></div>
@@ -408,7 +408,7 @@
             <label for="trackDifficulty">Track level</label>
             <select id="trackDifficulty" title="Boomer adds continuous guardrails to Easy. Bends are 80% on both, 90% on Medium and 100% on Hard. Medium and Hard have narrower roads, taller barriers and marked exits."></select>
             <label for="raceSpeed">Race speed</label>
-            <select id="raceSpeed" title="Every kart uses the same speed setting. Slow runs at 70%, Medium at 100% and Fast at 130%."></select>
+            <select id="raceSpeed" title="Every kart uses the same speed setting. Relaxed runs at 70%, Medium at 85% and Fast at 105% of base speed."></select>
           </div>
         </div>
         <button class="button primary" id="start"><span>Start race</span></button>
@@ -589,7 +589,7 @@
       <div id="guide" hidden>
         <h2>How to play</h2>
         <p>Race from the N-terminus to the C-terminus. Tap to adjust your line or hold to turn. Let go to keep your new heading, even during boost.</p>
-        <p>Choose <b>Race speed</b> in the lobby. Medium is the original pace. Slow and Fast change every kart’s speed by 30% while steering stays the same.</p>
+        <p>Choose <b>Race speed</b> in the lobby. Relaxed, Medium and Fast run at 70%, 85% and 105% of base speed. Steering stays the same for all three.</p>
         <p>Use the garage arrows to try all six RADs and 16 protein racers with your current jets and buffer. Open <b>Proteins</b> and choose <b>Use setup</b> to equip the displayed racer, jets and buffer.</p>
         <p>Choose <b>Upload</b> to open a file or fetch a PDB ID. Drag the protein to rotate it between the jets. Pick colors by structure, a solid color or an N-to-C spectrum. Press <b>Use racer</b> to keep your changes.</p>
         <p>Smaller folds accelerate faster. <b>Racer mass</b> includes your jets. Heavier karts push harder and keep more speed after hits. Plasma Twin removes 0.40 Race-Dalton, Vortex Ring adds 0.10 and Ironclad adds 0.30. <b>α-Helices</b> raise top speed by up to 9.5%. <b>β-Sheets</b> strengthen buffer boosts by up to 15.75%, sharpen turns and refill boosts faster.</p>
@@ -786,12 +786,13 @@
           <form id="pdbLookup">
             <input id="pdbId" placeholder="PDB ID · e.g. 1LYZ" aria-label="PDB ID" maxlength="12" spellcheck="false" autocomplete="off">
             <button type="submit" class="button secondary" id="fetchPdb">Fetch PDB</button>
-            <button type="button" class="drawOne" id="randomProtein" title="Draw a random protein from RCSB"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random</button>
+            <select id="randomFormat" aria-label="Random race format">
+              <option value="sprint">Sprint</option>
+              <option value="circuit">Disulfide circuit</option>
+            </select>
+            <button type="button" class="drawOne" id="randomProtein" title="Draw a track of the selected type from RCSB"><svg aria-hidden="true"><use href="#mark-random"/></svg>Random</button>
           </form>
-          <div id="pdbOptions">
-            <label for="pdbFile">Local PDB or mmCIF</label>
-            <button type="button" class="link" id="randomCircuit" title="Draw a 26–200 residue disulfide circuit from RCSB">Random disulfide circuit</button>
-          </div>
+          <label for="pdbFile">Local PDB or mmCIF</label>
           <input type="file" id="pdbFile" accept=".pdb,.ent,.mmcif,.cif" aria-label="Protein structure">
         </div>
         <div id="trackLibrary" hidden>

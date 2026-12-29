@@ -69,10 +69,11 @@ async function equip(page, label) {
   await page.waitForSelector('#dialog:not([open])', { state: 'attached' })
   assert.equal(await page.textContent('#model'), label)
   const { protein, jet, buffer } = room.seats.find(p => p.protein?.id === label)
-  const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed)
+  const factor = raceSpeeds[room.raceSpeed].factor
+  const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed * factor)
   assert.equal(speed, expected.toFixed(1) + ' res/s')
   assert.equal(await page.textContent('#speedStat'), speed)
-  const strength = '+' + Number((buffers[buffer].strength * protein.boostStrength).toFixed(1)) + ' m/s'
+  const strength = '+' + Number((buffers[buffer].strength * protein.boostStrength * factor).toFixed(1)) + ' m/s'
   assert.equal(await page.textContent('#strengthStat'), strength)
   assert.ok((await page.textContent('#bufferEffect')).startsWith(strength))
   assert.equal(mass, (protein.mass + jets[jet].mass).toFixed(2) + ' RD')
@@ -83,12 +84,13 @@ async function equip(page, label) {
 try {
   browser = await launchChrome()
   const host = await player(false), guest = await player(true)
+  assert.deepEqual(await host.locator('#raceSpeed option').allTextContents(), ['Relaxed', 'Medium', 'Fast'])
   // The garage reports cruising speed for the chosen track and engine.
   // A non-RAD fold must never inherit the profile's kinetics labels.
   for (const [i, car] of cars.entries()) {
     await host.locator('#swatches button').nth(i).click()
     await host.waitForFunction(id => document.getElementById('model').textContent === id, car.id)
-    const speed = room.track.residuesPerSecond(car.top * jets[0].speed)
+    const speed = room.track.residuesPerSecond(car.top * jets[0].speed * raceSpeeds[room.raceSpeed].factor)
     assert.equal(await host.textContent('#speedStat'), speed.toFixed(2) + ' res/s')
     assert.equal(await host.textContent('#massStat'), '1.00 Race-Dalton')
     assert.match(await host.textContent('#kcatStat'), /^kcat .* s⁻¹$/)
@@ -103,7 +105,8 @@ try {
   assert.equal(room.seats[0].rival, index)
   assert.equal(await host.textContent('#model'), clamp.name)
   assert.equal(await host.textContent('#refillStat'), 'Refill 29s')
-  assert.equal(await host.textContent('#strengthStat'), '+37.3 m/s')
+  const strength = buffers[clamp.buffer].strength * clamp.boostStrength * raceSpeeds[room.raceSpeed].factor
+  assert.equal(await host.textContent('#strengthStat'), '+' + Number(strength.toFixed(1)) + ' m/s')
   assert.equal(await host.textContent('#kcatStat'), '')
   assert.equal(await host.textContent('#jetName'), jets[clamp.jet].name)
   assert.equal(await host.textContent('#massStat'), (clamp.mass + jets[clamp.jet].mass).toFixed(2) + ' Race-Dalton')

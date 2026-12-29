@@ -5,7 +5,8 @@ const files = new Set(paths.map(path => new URL(path, self.registration.scope).h
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
-    cache.addAll([...files].map(url => new Request(url, { cache: 'reload' })))))
+    cache.addAll([...files].map(url => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', event => {
@@ -18,7 +19,9 @@ self.addEventListener('activate', event => {
 })
 
 self.addEventListener('fetch', event => {
-  const url = event.request.url === self.registration.scope ? new URL('index.html', self.registration.scope).href : event.request.url
+  // The README query bypasses older workers that only recognize the bare URL.
+  const { scope } = self.registration
+  const url = [scope, scope + '?play'].includes(event.request.url) ? new URL('index.html', scope).href : event.request.url
   if (event.request.method === 'GET' && files.has(url)) {
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match(url) || fetch(event.request)))
   }

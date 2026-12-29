@@ -109,11 +109,12 @@ jobs:
           (cd downloads && sha256sum -- *) | sed 's/^/sha256:/' | sort > expected.txt
           sort published.txt | diff -u expected.txt -
   deploy:
-    needs: publish
+    needs: [publish, pages]
     if: inputs.publish
     uses: ./.github/workflows/deploy-pages.yml
     with:
       source: ${{ github.sha }}
+      site_hash: ${{ needs.pages.outputs.site_hash }}
     permissions:
       contents: read
       pages: write

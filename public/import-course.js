@@ -36,8 +36,7 @@ export class CourseImporter {
     $('savedList').before(...courseOptions(true))
     $('sourceLibrary').onclick = () => this.open(true, this.current, this.host, this.append, this.slot)
     $('sourcePdb').onclick = () => this.open(false, this.current, this.host, this.append, this.slot)
-    $('randomProtein').onclick = () => this.random(false)
-    $('randomCircuit').onclick = () => this.random(true)
+    $('randomProtein').onclick = () => this.random()
     $('randomLibrary').onclick = () => {
       const previous = this.preview?.track.course ?? this.current.course
       const options = courses.filter(c => entryId(c) !== entryId(previous) && (!previous.route || c.route))
@@ -103,6 +102,7 @@ export class CourseImporter {
     $('sourcePdb').setAttribute('aria-pressed', !library)
     $('trackLibrary').hidden = $('openTrack').hidden = !library
     $('pdbFields').hidden = library
+    $('randomFormat').value = track.closed ? 'circuit' : 'sprint'
     $('savedTracks').value = append ? (track.index === 0 ? 'builtin-1' : 'builtin-0') : 'lobby'
     this.lobby(track, host)
     if (library) {
@@ -161,7 +161,7 @@ export class CourseImporter {
     const [name, themeId] = this.savedKey ?? []
     const saved = name === $('customName').value && savedTheme(themeId) === $('trackTheme').value
     for (const id of ['savedTracks', 'openTrack', 'pdbFile', 'pdbId', 'fetchPdb', 'sourceLibrary', 'randomProtein', 'randomLibrary',
-      'sourcePdb', 'randomCircuit', 'chain', 'firstCa', 'lastCa', 'customName', 'trackTheme', 'routeChoice', 'direction', 'startBridge', 'moreRoutes']) {
+      'sourcePdb', 'randomFormat', 'chain', 'firstCa', 'lastCa', 'customName', 'trackTheme', 'routeChoice', 'direction', 'startBridge', 'moreRoutes']) {
       $(id).disabled = busy
     }
     $('trackEditor').hidden = !ready
@@ -365,7 +365,8 @@ export class CourseImporter {
       source || h + (h === 1 ? ' helix' : ' helices') + ' · ' + s + (s === 1 ? ' sheet' : ' sheets')
   }
 
-  random(circuit = this.current.closed) {
+  random() {
+    const circuit = $('randomFormat').value === 'circuit'
     const exclude = this.data?.pdb ?? entryId(this.current.course)
     $('pdbFile').value = $('pdbId').value = ''
     this.load({ type: 'randomProtein', exclude, circuit })

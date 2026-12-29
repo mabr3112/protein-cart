@@ -6,6 +6,10 @@ on:
         description: Commit used to build this run's Pages artifact
         type: string
         required: true
+      site_hash:
+        description: Digest of the tested entry page and offline manifest
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -34,3 +38,20 @@ jobs:
           fi
       - uses: actions/deploy-pages@v5
         id: deployment
+      - name: Verify the public solo link and offline manifest
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED: ${{ inputs.site_hash }}
+        shell: bash
+        run: |
+          for attempt in {1..20}; do
+            if curl -fsSL --max-time 15 "${SITE%/}/?play" -o index.html &&
+               curl -fsSL --max-time 15 "${SITE%/}/offline.js" -o offline.js &&
+               [[ "$(cat index.html offline.js | sha256sum | cut -d' ' -f1)" == "$EXPECTED" ]]; then
+              echo "The live game matches the tested build."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The public solo link or offline manifest still differs from the tested build."
+          exit 1

@@ -288,7 +288,6 @@ function replaceCourse(msg) {
 
 function connect() {
   if (solo) {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./offline.js').catch(error => console.warn('Offline play unavailable', error))
     visible('invite', false)
     visible('chatPanel', false)
     $('myTracks').after($('ringBell'))

@@ -8,6 +8,10 @@ on:
         description: Redeploy the latest published release to Pages
         default: true
   workflow_call:
+    outputs:
+      site_hash:
+        description: Digest of the tested entry page and offline manifest
+        value: ${{ jobs.build.outputs.site_hash }}
 
 permissions:
   contents: read
@@ -17,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       source: ${{ steps.checkout.outputs.commit }}
+      site_hash: ${{ steps.site.outputs.hash }}
     steps:
       # Only manual recovery follows the published tag. A release tests its own commit.
       - name: Select the latest published game
@@ -56,6 +61,9 @@ jobs:
       - run: npm test
       - run: npm run build:pages
       - run: npm run test:pages
+      - id: site
+        working-directory: dist/pages
+        run: echo "hash=$(cat index.html offline.js | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/pages
@@ -65,6 +73,7 @@ jobs:
     uses: ./.github/workflows/deploy-pages.yml
     with:
       source: ${{ needs.build.outputs.source }}
+      site_hash: ${{ needs.build.outputs.site_hash }}
     permissions:
       contents: read
       pages: write

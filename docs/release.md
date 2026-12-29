@@ -4,7 +4,7 @@ Build from the current source. Use `npm start` during development. Generated dow
 
 ## First publication
 
-1. Confirm the GitHub owner, repository name and Pages URL in the README. The project is [mabr3112/protein-cart](https://github.com/mabr3112/protein-cart) and the [solo site](https://mabr3112.github.io/protein-cart/) uses that name. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
+1. Confirm the GitHub owner, repository name and Pages URL in the README. Keep the `?play` query on the [solo link](https://mabr3112.github.io/protein-cart/?play). It lets players with v1.5.0 or earlier cached reach the new startup code. Push the sources, lockfile, hidden configuration files and workflows to the default branch.
 2. In **Settings → Pages**, choose **GitHub Actions** as the source. GitHub serves only the solo site. No public game server or multiplayer account is needed.
 3. Before pushing a release commit, pick an unused version in `package.json` and `package-lock.json`. In **Actions → Protein Cart release**, select `main`, the branch allowed by the GitHub Pages environment. Enable **Publish a new GitHub release and update the browser game**. Leave it off for a build check that changes neither the downloads nor the live site.
 4. Choose **Run workflow** once. Start collecting the downloads as soon as the run appears. The workflow tests the solo site, multiplayer browser and five native builds in parallel. After publishing and verifying the downloads, it deploys the tested site from the same run to the existing README link. A failed build leaves the current site in place.
@@ -16,7 +16,7 @@ The desktop jobs build natively for Linux x64 and arm64, Windows x64, and both I
 
 If publication succeeded but Pages failed, rerun the failed deployment job while the artifact is available. If it has expired, run **Actions → Solo browser edition** from `main` with deployment enabled. This rebuilds the latest published tag even if development has moved ahead. Both paths check the latest release commit before deploying, so retrying an older run cannot roll the site back. Keep the existing release and tag.
 
-To check the live game, compare the version hash in [offline.js](https://mabr3112.github.io/protein-cart/offline.js) with `dist/pages/offline.js` built from that tag. Close old game tabs before reopening the site so the new offline cache can take over.
+After deployment, the workflow compares the live README entry page and [offline.js](https://mabr3112.github.io/protein-cart/offline.js) with the tested files. If the check fails, compare both responses with a fresh Pages build of the tag. Test the README link with a previous version still open in another tab. The new tab should show the released version and the existing race should keep running.
 
 ## Collect downloads
 
@@ -44,6 +44,6 @@ npm run build:desktop -- --overwrite
 - On a trusted LAN, replace `npm run test:browser` with `npm run test:browser -- --lan`. This runs the same suite with the host on loopback and the guest on the private IP. Both browsers run on this computer.
 - The workflows fetch root files, `public/`, `tools/` and `test/`. The Pages tests also need the reference MP3s in `theme_preview/overdrive/effects/sounds/`, the course, pilot and textures in `theme_preview/variants/`, and the six theme galleries listed in `pages.yml`. Include any new build or test inputs in the appropriate checkout.
 - The start screen and lobby show the version from `package.json`. Check it on the solo site and the downloaded host.
-- `dist/pages/` contains the complete static site. Serve it over HTTPS or local HTTP. The worker runs the shared room simulation for one player. The offline cache contains only published game files. A new cache takes over after the old tabs close.
+- `dist/pages/` contains the complete static site. Serve it over HTTPS or local HTTP. The worker runs the shared room simulation for one player. On a return visit the startup script checks for an update before loading the game. Once the new cache is complete, only the starting tab reloads. The Pages test covers the upgrade, a fresh visit and offline play.
 - `dist/desktop/` contains the native download and its SHA-256 file for the build computer. Each build stages and checks its output before replacing its own folder. The executable embeds the game files, dependencies and notices. Use `--no-open` to run a foreground host for testing.
 - To update Node, refresh `.node-version` and the six corresponding official archive hashes in `tools/node-checksums.txt` together. Check both setup scripts in the release workflow.

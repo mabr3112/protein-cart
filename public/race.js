@@ -221,17 +221,18 @@ export const buffers = [
     tip: 'The longest burn. Line up a straight before spending a cell.' },
 ]
 export const difficulties = [
-  { name: 'Easy', speed: 0.82 },
-  { name: 'Medium', speed: 0.89 },
-  { name: 'Hard', speed: 1.02 },
+  { name: 'Easy', speed: 0.9 },
+  { name: 'Medium', speed: 0.95 },
+  { name: 'Hard', speed: 1 },
 ]
 export const raceSpeeds = [
-  { name: 'Slow', factor: 0.7 },
-  { name: 'Medium', factor: 1 },
-  { name: 'Fast', factor: 1.3 },
+  { name: 'Relaxed', factor: 0.7 },
+  { name: 'Medium', factor: 0.85 },
+  { name: 'Fast', factor: 1.05 },
 ]
 export const DEFAULT_RACE_SPEED = 1
-export const raceSpeedFactor = (track, level) => raceSpeeds[level].factor * (track.theme.spectrum?.speed ?? 1)
+// Rooms supply a preset. Scripted previews without a lobby run at base speed.
+export const raceSpeedFactor = (track, level) => (level === undefined ? 1 : raceSpeeds[level].factor) * (track.theme.spectrum?.speed ?? 1)
 export const defaultTuning = Object.freeze({ inertia: 100, speed: 100, handling: 100 })
 export const TUNING_LIMITS = Object.freeze({ min: 25, max: 200 })
 
@@ -244,7 +245,7 @@ export function validTuning(value) {
 export function newDriver(entry, x, d, speedFactor = 1) {
   return {
     jet: 0, buffer: 0, difficulty: 1, ...entry, speedFactor, tuning: defaultTuning, d, x, v: 0, vx: 0, keys: 0, fire: false,
-    yaw: 0, turn: 0, pace: 1, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
+    yaw: 0, turn: 0, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
     ammo: 0, incoming: 0, charge: BOOST_UNIT, kick: 0, pad: 0, boosting: 0, boostTap: false, cooldown: 0,
     lipids: 0, dropTaps: 0, retryMutation: 0,
     inventory: [], megaIncoming: 0, stun: 0, stunDuration: 0, stunLift: 0,
@@ -292,7 +293,7 @@ function turboPickup(p) {
 }
 
 function speedScale(p) {
-  return driveFactor(p) * p.pace * (p.bot ? difficulties[p.difficulty].speed : 1)
+  return driveFactor(p) * (p.bot ? difficulties[p.difficulty].speed : 1)
 }
 
 export function topSpeed(p) {
@@ -872,7 +873,7 @@ export function canDropLipid(p) {
 const round = value => Math.round(value * 100) / 100
 
 export class Race {
-  constructor(track, entries, random = Math.random, raceSpeed = DEFAULT_RACE_SPEED) {
+  constructor(track, entries, random = Math.random, raceSpeed) {
     this.track = track
     this.random = random
     this.tuning = defaultTuning
@@ -897,7 +898,6 @@ export class Race {
     this.events = []
     this.time = raceStartTime(track)
     this.finishUntil = -Infinity
-    this.nextPace = 5
     this.endAt = Math.max(240, track.raceLength / (30 * this.speedFactor) + 30)
     this.shotId = 0
   }
@@ -1667,13 +1667,6 @@ export class Race {
       return
     }
     this.time += STEP
-    if (this.time + 1e-8 >= this.nextPace) {
-      this.nextPace += 5
-      const active = this.racers.filter(p => !p.finish)
-      const lead = Math.max(...active.map(p => p.d)), last = Math.min(...active.map(p => p.d))
-      // Avoid applying the full bonus to a photo finish or a starting grid.
-      for (const p of active) p.pace = 1 + 0.1 * (lead - p.d) / Math.max(18, lead - last)
-    }
     for (const [id, until] of this.hidden) if (until <= this.time + 1e-8) this.hidden.delete(id)
     while (this.slicks.length && this.slicks[0].until <= this.time) this.slicks.shift()
     while (this.walls.length && this.walls[0].until <= this.time + 1e-8) this.walls.shift()
@@ -1829,7 +1822,8 @@ export class Race {
         p.ammo, p.charge, round(p.kick), round(p.boosting), round(p.hit), round(p.slip),
         round(p.fall), Math.round(p.finish * 1000), round(p.shield), p.keys,
         Math.round(p.jump * 1000) / 1000, round(p.recovery), round(p.shove), round(p.yaw), round(p.turn),
-        round(p.drift) * p.driftSide, round(p.mini), Math.round(p.pace * 1000) / 1000, round(p.hop),
+        // Keep the old speed multiplier slot neutral for connected LAN clients.
+        round(p.drift) * p.driftSide, round(p.mini), 1, round(p.hop),
         round(p.pad), round(p.incoming), p.lipids, p.startPower, round(p.startTime),
         p.inventory.map(o => [o.kind, o.uses]), round(p.megaIncoming), Math.round(p.stun * 1000) / 1000,
         round(p.iptg), round(p.auto), round(p.barrier), p.blocks, p.weak, p.miniStage, round(p.sulfur),
@@ -1866,14 +1860,14 @@ export class Race {
 
 export function unpack(row, speedFactor = 1, tuning = defaultTuning) {
   const [id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, ms, shield, keys,
-    jump, recovery, shove, yaw, turn, drift, mini, pace, hop, pad, incoming, lipids, startPower, startTime,
+    jump, recovery, shove, yaw, turn, drift, mini, , hop, pad, incoming, lipids, startPower, startTime,
     inventory, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur,
     gravity, landingSpeed, jumpTap, followTime, draft, ramp, slamIn, slamHeight, slamBoost, hitKind, glycine, shieldBoost, testosterone,
     stunDuration = 0, stunLift = 0, branchFall = 0, branchStart = 0, branchHeight = 0, lavaFall = 0, iceFall = 0, captured = 0, bases] = row
   return { id, speedFactor, tuning, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
     branchFall, branchStart, branchHeight, lavaFall, iceFall, captured,
     bases: bases && Object.fromEntries(Object.entries(bases).map(([k, ticks]) => [k, ticks.map(n => n * STEP)])),
-    drift: Math.abs(drift), driftSide: Math.sign(drift), mini, pace, hop, pad, incoming,
+    drift: Math.abs(drift), driftSide: Math.sign(drift), mini, hop, pad, incoming,
     finish: ms / 1000, shield, keys, cooldown: 0, lipids, dropTaps: 0, startPower, startTime,
     inventory: inventory.map(([kind, uses]) => ({ kind, uses })), megaIncoming,
     stun, stunDuration, stunLift, iptg, auto, barrier, blocks, weak, miniStage, sulfur, gravity, landingSpeed, jumpTap,

@@ -1,6 +1,6 @@
 # Protein Cart
 
-**[Play solo in your browser](https://mabr3112.github.io/protein-cart/)** · **[Download the game](https://github.com/mabr3112/protein-cart/releases/latest)** · [Set up from source](#set-up-from-source)
+**[Play solo in your browser](https://mabr3112.github.io/protein-cart/?play)** · **[Download the game](https://github.com/mabr3112/protein-cart/releases/latest)** · [Set up from source](#set-up-from-source)
 
 Race along a protein backbone alone or with up to 11 friends on one local network. Strap jets to a RiffDiff retro-aldolase or [fly your own protein](#race-your-own-protein) on a sprint or a [disulfide circuit](#disulfide-circuits). Pick one of 48 Grand Prix tracks, enter a four-race cup, or build a series from PDB IDs, local structures and saved tracks. Lysozyme Sprint and T4 Overdrive are also available under **Classics**.
 
@@ -98,7 +98,7 @@ Choose **Grand Prix → Disulfides** for 16 closed tracks on 16 new proteins. St
 
 Circuits default to **3 laps**. Once a circuit is in the race order, the host can choose **1–9 laps** in the lobby. The setting applies to every circuit in that series. Sprints still have one finish line. The distance shown in the lobby and cup preview includes all laps.
 
-For a single draw, select **PDB → Random disulfide circuit**. The game finds a suitable protein at RCSB and selects a bridge and direction. You can change both before racing.
+For a single draw, open **PDB**, choose **Disulfide circuit** beside **Random**, then click **Random**. The game finds a suitable protein at RCSB and selects a bridge and direction. You can change both before racing.
 
 For your own circuit, open **PDB** and load a structure such as [5RSA](https://www.rcsb.org/structure/5RSA). Select a chain marked **S–S**. Under **Race route**, choose a single bridge or a combination. Try **Reverse** under **Direction** or change the **Start bridge** on a combined route. The preview lists each stretch of backbone in driving order. **Show more routes** reveals further combinations on proteins with many bridges.
 
@@ -206,8 +206,6 @@ Release Alt to claim the highest stage you've reached. Both boosts last 0.64 sec
 
 ![A fully charged drift with pink jets and a stage II release prompt](theme_preview/drift/stage2.jpg)
 
-Every five seconds, racers still on the road get a speed adjustment based on their distance behind the leader. The last kart gets up to 10% more top speed and boost speed. The advantage scales down when the entire pack is within 18 m. A solo run gets no bonus.
-
 ### Race your own protein
 
 1. In the lobby, click **Upload** above the protein name. Open a local PDB, ENT, CIF or mmCIF file, or enter an ID such as `1AVD` and press **Fetch PDB**. Any driver can look up a structure at RCSB. Both options accept up to 64 MiB.
@@ -231,7 +229,7 @@ Local files stay on your device. **Fetch PDB** sends the ID to RCSB. In solo pla
 
 ### Jets and buffers
 
-The [RAD garage](theme_preview/gameplay/rad-speed.jpg) shows top speed in **res/s** alongside kcat and KM. It uses your jets, the race speed setting, host speed tuning and the track's mean residue spacing. Boosts and catch-up bonuses apply during the race.
+The [RAD garage](theme_preview/gameplay/rad-speed.jpg) shows top speed in **res/s** alongside kcat and KM. It uses your jets, the race speed setting, host speed tuning and the track's mean residue spacing. Boosts apply during the race.
 
 Use the arrows or tap the jet and flask symbols to cycle equipment. **Jet speed** shows the engine contribution alone. Try the wide green Vortex Ring turbines for a faster start with a heavy protein, or the three narrow Pulse Trio nozzles on each side to gain straight-line speed with a sheet-rich fold.
 
@@ -263,7 +261,9 @@ Hover over either flask or focus it with Tab for the buffer’s useful pH range 
 
 ### Race speed and developer settings
 
-The host sets **Race speed** for everyone, including CPUs, across the whole series. **Medium** keeps the original pace. **Slow** runs at 70% of that speed and **Fast** at 130%. Acceleration, braking and boost thrust scale with the setting. Steering response, jump time, projectile speeds and item timers stay the same.
+**CPU level** sets top speed relative to a player with the same kart and equipment. Easy runs at 90%, Medium at 95% and Hard at 100%. Race position gives no bonus to top speed or boosts.
+
+The host sets **Race speed** for everyone, including CPUs, across the whole series. **Relaxed** runs at 70% of base speed, **Medium** (the default) at 85% and **Fast** at 105%. Acceleration, braking and boost thrust scale with the setting. Steering response, jump time, projectile speeds and item timers stay the same.
 
 Only the host running the development game with `npm start` can adjust the track in the lobby’s **Settings** menu. The browser game and regular downloads use the level presets. Release a slider to update the whole room.
 
@@ -291,7 +291,7 @@ On Medium and Hard, aim for the turquoise lane. The amber guides spread from the
 | Gold β-sheet | The road opens to 44.59 m on Easy and flares near the arrowhead. Choose a pickup lane or pass a rival. |
 | Red α-helix | Choose reachable pads on the outer cylinder or inside wall. Outer cylinders have 20% more radius than in v1.3.0. The exit sign points toward the outgoing road even when it is hidden. In the last 120 m, follow the turquoise arrows and straighten up between the lines. A double stripe marks where the cylinder starts to open. |
 
-Both kinds of helix limit steering to about 26.6° from the track axis. Even on full lock, you travel at least two metres forward for each metre you steer around the cylinder. Gold pads preserve your heading and slide. At Medium race speed, every jet gets the same 10 m/s kick and 20 m/s extra top speed for 0.85 s. Chaining pads refreshes the timer. Pads and ATP share one pickup boost. Line up the exit before you take the last pad. Shift still works on top of a pad.
+Both kinds of helix limit steering to about 26.6° from the track axis. Even on full lock, you travel at least two metres forward for each metre you steer around the cylinder. Gold pads preserve your heading and slide. At Medium race speed, every jet gets the same 8.5 m/s kick and 17 m/s extra top speed for 0.85 s. Chaining pads refreshes the timer. Pads and ATP share one pickup boost. Line up the exit before you take the last pad. Shift still works on top of a pad.
 
 ![Following the turquoise guide lines toward the helix exit](docs/tunnel.jpg)
 
