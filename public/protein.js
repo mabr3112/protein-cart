@@ -10,7 +10,7 @@ export function proteinStats({ residues, helix, sheet }, top = 53, launch = 25) 
     protection: 0.025 * size,
     launch: launch * (1 - 0.05 * size),
     top: top + (sheetTop - top) * share,
-    boostStrength: 1 + 0.225 * share,
+    boostStrength: 1 + 0.1575 * share,
     handling: 1 + 0.12 * share,
     regen: 1 + 0.6 * share,
   }

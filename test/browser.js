@@ -187,6 +187,15 @@ try {
   await waitForRoom(() => active.racers.every(p => p.keys === KEY.GAS), 'both throttles')
   await waitForRoom(() => active.racers.every(p => p.d > 52), 'both clients driving')
   console.log('Both clients moving', active.racers.map(p => [p.name, Math.round(p.d), p.ammo]))
+  if (!flags.has('--full')) {
+    // A close pair can swap places between sampling the host and drawing
+    // the mirror. Coast in a stable order on the straight for this check.
+    await Promise.all([host.keyboard.up('w'), guest.mouse.up()])
+    await waitForRoom(() => active.racers.every(p => !p.keys), 'both throttles released')
+    for (const [i, p] of active.racers.entries()) {
+      Object.assign(p, { d: 80 - i * 12, x: 0, v: 13, vx: 0, yaw: 0, fall: 0 })
+    }
+  }
   const [leader, trailer] = active.racers[0].d > active.racers[1].d ? [host, 'Guest'] : [guest, 'Astra']
   await leader.waitForFunction(name => !document.querySelector('#pursuit').hidden &&
     document.querySelector('#rearName').textContent === name, trailer)
@@ -203,10 +212,6 @@ try {
   }
   // Drive both clients through distinct, sequence-dependent pickups.
   if (!flags.has('--full')) {
-    // At full throttle a slow frame can carry the kart off the bend or
-    // through a box that takes priority over the lipid on key 2.
-    await Promise.all([host.keyboard.up('w'), guest.mouse.up()])
-    await waitForRoom(() => active.racers.every(p => !p.keys), 'both throttles released')
     const coastTo = (p, o) => {
       Object.assign(p, { d: o.d - 4, x: o.x, v: 13, vx: 0, yaw: 0, fall: 0, kick: 0, pad: 0 })
     }

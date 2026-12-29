@@ -179,7 +179,7 @@ test('Helices increase top speed and sheets strengthen boosts, with loops alone 
       assertClose(p.v, 53 / 1.15 * (1.15 - 0.1 * share))
       setKeys(p, KEY.GAS | KEY.BOOST)
       for (let i = 0; i < 45; i++) moveKart(p, track, STEP)
-      assertClose(p.v - topSpeed(p), tank.strength * (1 + 0.225 * share))
+      assertClose(p.v - topSpeed(p), tank.strength * (1 + 0.1575 * share))
       assertClose(p.boosting, tank.duration - 44 * STEP)
     }
   }

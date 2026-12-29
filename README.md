@@ -227,7 +227,7 @@ Local files stay on your device. **Fetch PDB** sends the ID to RCSB. In solo pla
 
 **Size.** With the same standard jets, a 50-residue protein accelerates about 9% faster than a 500-residue one. In an ordinary side bump the lighter one gets about 1.6 times the sideways kick. The larger one keeps about 4.5 percentage points more speed after an oxygen or proline hit. Going beyond 500 residues gives at most another 3.3% mass. Every racer has the same collision width.
 
-**Shape.** With the same base stats and gear, an all-helix racer has about 9.5% more top speed than an all-sheet racer. The all-sheet racer gets 22.5% stronger buffer boosts, 12% faster steering and 60% faster boost regeneration. Each bonus scales with the corresponding share of structured residues. An even split gives half of each bonus, as does a fold with only loops. Uploads start with the same base values regardless of the previous stock choice. The preview and garage show top speed in residues per second (res/s) using your current jets and the average spacing between residues on the selected track.
+**Shape.** With the same base stats and gear, an all-helix racer has about 9.5% more top speed than an all-sheet racer. The all-sheet racer gets 15.75% stronger buffer boosts, 12% faster steering and 60% faster boost regeneration. Each bonus scales with the corresponding share of structured residues. An even split gives half of each bonus, as does a fold with only loops. Uploads start with the same base values regardless of the previous stock choice. The preview and garage show top speed in residues per second (res/s) using your current jets and the average spacing between residues on the selected track.
 
 ### Jets and buffers
 

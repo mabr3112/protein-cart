@@ -162,7 +162,7 @@
 
 ## Racer balance and results
 
-- [x] Raise all-sheet speed by 5% and its buffer boost bonus from 15% to 22.5%. Scale both changes by sheet share and show them in the garage.
+- [x] Raise all-sheet speed by 5% and set its buffer boost bonus to 15.75%. Scale both changes by sheet share and show them in the garage.
 - [x] Align the timed effect bars opposite the item reel and show the start boost helper in the tutorial. Leave it off by default in races.
 - [x] Give CPU racers sustained drifts, countersteering and both stages of release boost.
 - [x] Increase racer contact distances by 50% while keeping the kart models, rails and projectile targets the same size.
