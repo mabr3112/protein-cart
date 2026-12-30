@@ -81,9 +81,8 @@ test('Every sheet aromatic gets a two-fifths iceberg, two sugar pickups and a cl
       assert.ok(Math.abs(o.x - center) + o.halfWidth <= span + 1e-8)
       const sugars = track.items.filter(item => item.ca === o.ca && item.iceSugar)
       assert.equal(sugars.length, 2)
-      if (Math.abs(o.x - center) + o.halfWidth < span - 1) {
-        assert.ok(sugars.some(s => s.x < o.x) && sugars.some(s => s.x > o.x))
-      }
+      assert.ok(sugars.every(s => (s.x - o.x) * o.side < 0))
+      assertClose(sugars[1].x - sugars[0].x, 2 * sugars[0].halfWidth)
       for (const s of sugars) {
         assert.equal(s.kind, 'sugar')
         assert.ok(Math.abs(s.x - center) + s.halfWidth < span)

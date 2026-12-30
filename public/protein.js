@@ -1,5 +1,6 @@
 // Keep the calibrated all-helix speeds and raise the old sheet endpoint 5%.
-export function proteinStats({ residues, helix, sheet }, top = 53, launch = 25) {
+export function proteinStats({ residues, helix, sheet }) {
+  const top = 53, launch = 25
   const size = Math.tanh(1.35 * Math.log(residues / 200))
   const share = helix + sheet ? sheet / (helix + sheet) : 0.5
   const sheetTop = top / 1.15 * 1.05

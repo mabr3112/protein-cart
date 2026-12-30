@@ -251,7 +251,7 @@ test('Lap crossings keep speed, reset the box row and finish only on the last la
     }
   }
   assert.equal(p.d, track.raceLength)
-  assert.ok(p.finish > 0 && race.endAt < cutoff)
+  assert.ok(p.finish > 0 && race.endAt === p.finish + 300)
   events.push(...race.snapshot().events)
   assert.deepEqual(events.filter(([kind]) => kind === 'lap' || kind === 'finish'),
     [['lap', 1, 2], ['lap', 1, 3], ['finish', 1]])
@@ -334,10 +334,23 @@ test('Only the host sets laps, with the same setting on every heat, and a sprint
   guest.press('ready', { ready: true })
   host.press('start')
   assert.equal(room.track.laps, 4)
-  room.race.time = room.race.endAt
+  room.race.time = room.race.endAt = 300
   room.step(50)
   host.press('again')
   guest.press('again')
   assert.equal(room.track.laps, 1)
   assert.equal(room.track.raceLength, room.track.length)
+})
+
+test('Residue distances follow unequal intervals and stay continuous across the closing bridge', () => {
+  const t = circuit()
+  const sites = t.residues, n = sites.length
+  assert.equal(t.raceResidues, n * t.laps)
+  for (let i = 0; i < n; i++) {
+    const start = sites[i], end = sites[i + 1] ?? t.length + sites[0]
+    assert.ok(Math.abs(t.residueDistance(start, (start + end) / 2) - 0.5) < 1e-8)
+    assert.ok(Math.abs(t.residueDistance(start, end) - 1) < 1e-8)
+    assert.ok(Math.abs(t.residueDistance(start - t.length, end) - n - 1) < 1e-8)
+  }
+  assert.ok(Math.abs(t.residueDistance(0, t.raceLength) - t.raceResidues) < 1e-8)
 })

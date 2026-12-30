@@ -11,8 +11,8 @@ import { previewTrack, grades, lineup, raceSection, studies } from '../theme_pre
 import { demoKeys } from '../theme_preview/variants/pilot.js'
 import { assertClose, straightTrack, tap, tick } from './race-helpers.js'
 
-function startRace(track, d = track.preview.start - 20, x = 0) {
-  const race = new Race(track, [{ id: 1, car: 0 }])
+function startRace(track, d = track.preview.start - 20, x = 0, random) {
+  const race = new Race(track, [{ id: 1, car: 0 }], random)
   race.time = 12
   const p = race.racers[0]
   Object.assign(p, { d, x, v: topSpeed(p) })
@@ -63,6 +63,19 @@ test('Every built-in uses only its assigned element and preserves the course and
   const rewards = new Set()
   for (const i of courses.keys()) {
     const track = new Track(i)
+    const energy = new Map()
+    for (const item of track.items) {
+      if (!['sugar', 'atp'].includes(item.kind)) continue
+      const key = item.kind + item.d
+      if (!energy.has(key)) energy.set(key, [])
+      energy.get(key).push(item)
+      const dx = item.x - track.sample(item.d, 'offset')
+      assert.ok(Math.abs(dx) + item.halfWidth <= track.sample(item.d, 'span') + 1e-8, track.course.name)
+    }
+    for (const row of energy.values()) {
+      assert.equal(row.length, 2, track.course.name)
+      assertClose(row[1].x - row[0].x, row[0].halfWidth + row[1].halfWidth)
+    }
     const { raggedHelices, theme } = track
     assert.equal(!!raggedHelices.length, theme.element === 'ragged', track.course.name)
     const expectedSlides = theme.ice ? Math.round(track.residues.length / 50) : 0
@@ -93,7 +106,7 @@ test('Every built-in uses only its assigned element and preserves the course and
       assert.ok(row.every(o => o.ground || (theme.caldera && o.kind === 'oxygen')))
       assert.deepEqual(row.map(o => o.kind), [...track.course.traits.slice(first - 1, last)]
         .flatMap(r => {
-          const rewards = 'LV'.includes(r) ? ['shield'] : 'STNQY'.includes(r) ? ['sugar'] : []
+          const rewards = 'LV'.includes(r) ? ['shield'] : 'STNQY'.includes(r) ? ['sugar', 'sugar'] : []
           if (theme.caldera && r === 'K') rewards.push('shield')
           if (theme.caldera && 'DEST'.includes(r)) rewards.push('oxygen', 'oxygen')
           return rewards
@@ -103,6 +116,7 @@ test('Every built-in uses only its assigned element and preserves the course and
       const { start, end } = slide
       assert.equal(slide.grade, 40)
       assertClose(track.section(start).up.dot(track.section(end).forward), 0)
+      assert.ok(slide.cuts.every(c => c.start >= start + 56), track.course.name)
       const holes = slide.cuts.filter(c => c.hole)
       const prizes = track.items.filter(o => o.d > start && o.d < end && !o.iceSugar && o.kind !== 'portal' && o.kind !== 'base')
       assert.equal(prizes.length, holes.length)
@@ -281,7 +295,7 @@ test('Slide boosts keep their cost and duration but add 80% speed and thrust, in
   assertClose(p.boosting, buffer.duration)
   assertClose(p.charge, unboosted.charge - BOOST_UNIT)
   assertClose(p.v - unboosted.v, 32 * 0.8 * STEP)
-  tick(race, 45)
+  tick(race, 48) // Allow RAD35 to reach the boosted downhill cap.
   assertClose(p.v, downhill + buffer.strength * 0.8)
   Object.assign(p, { iptg: 2, boosting: 0, charge: 0, drift: DRIFT_LENGTH, driftSide: 1 })
   setKeys(p, KEY.GAS | KEY.BOOST)
@@ -324,7 +338,7 @@ test('Sliding along a rail costs 10% of the downhill speed', () => {
 test('Polar gaps need jumps and each broken edge leaves the other side intact', () => {
   const track = previewTrack('orchid-flood', 'slide')
   const { firstCa, cuts } = track.preview
-  assert.deepEqual(cuts.map(c => c.residue + (firstCa + c.ca - 1)), ['Y92', 'Q94', 'E95', 'R96', 'T97', 'F99', 'F100'])
+  assert.deepEqual(cuts.map(c => c.residue + (firstCa + c.ca - 1)), ['Q94', 'E95', 'R96', 'T97', 'F99', 'F100'])
   assert.deepEqual(cuts.filter(c => c.hole).map(c => c.residue), ['Q', 'T'])
   for (const c of cuts) {
     const offset = track.sample(c.d, 'offset')
@@ -430,14 +444,17 @@ test('The race gallery takes one playable section from each of the 16 production
   for (const index of lineup) {
     const { track, preview } = raceSection(index)
     seen.add(track.theme.id)
-    const { race, p } = startRace(track, preview.start - 20)
-    const end = preview.end + 15
-    for (let frame = 0; frame < 60 * 25 && p.d < end; frame++) {
-      setKeys(p, demoKeys(race, p, preview))
-      race.step()
+    // Both alternating sets of roots can force a dodge into a broken edge.
+    for (const roll of track.theme.branches ? [0.25, 0.75] : [0.25]) {
+      const { race, p } = startRace(track, preview.start - 20, 0, () => roll)
+      const end = preview.end + 15
+      for (let frame = 0; frame < 60 * 25 && p.d < end; frame++) {
+        setKeys(p, demoKeys(race, p, preview))
+        race.step()
+      }
+      assert.ok(p.d >= end, track.course.name)
+      assert.equal(p.stats.falls + p.stats.walls, 0, track.course.name)
     }
-    assert.ok(p.d >= end, track.course.name)
-    assert.equal(p.stats.falls + p.stats.walls, 0, track.course.name)
   }
   assert.deepEqual(seen, new Set(themes.map(t => t.id)))
 })

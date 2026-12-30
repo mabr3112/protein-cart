@@ -25,10 +25,16 @@ export function demoKeys(race, p, preview = race.track.preview) {
   if (Math.abs(error) > 0.008) keys |= error > 0 ? KEY.RIGHT : KEY.LEFT
   // A wide dodge between two trees can cross a chipped edge. Jump it
   // if the kart's projected line goes through the missing pavement.
-  const air = AIR_TIME * 0.49
-  if (!p.recovery && cuts?.some(c => c.d > p.d && c.d - p.d <= p.v * air &&
-      (c.hole || track.section(c.d).slide.missing(c.d, p.x + p.vx * air)))) {
-    keys |= KEY.JUMP
-  }
+  const forward = p.v * Math.cos(p.yaw)
+  const reach = forward * AIR_TIME * 0.49
+  if (!p.recovery && forward > 0 && cuts?.some(c => {
+    if (c.hole) return c.d > p.d && c.d - p.d <= reach
+    // A kart steering back in can still clip the near lip. Project the
+    // crossing time at each broken edge vertex, including the next step.
+    for (let d = Math.max(c.start, p.d); d < c.end && d <= p.d + reach; d += track.step) {
+      if (preview.missing(d, p.x + p.vx * (d - p.d) / forward)) return true
+    }
+    return false
+  })) keys |= KEY.JUMP
   return keys
 }

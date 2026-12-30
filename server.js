@@ -7,7 +7,7 @@ import { extname, join, relative } from 'node:path'
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { WebSocketServer, WebSocket } from 'ws'
-import { Room, simulationLoop } from './room.js'
+import { MAX_LOBBY_PROTEINS, Room, simulationLoop } from './room.js'
 import { Lobbies, MAX_WAITING } from './lobbies.js'
 import { MAX_TRACK_BYTES } from './public/course.js'
 
@@ -63,6 +63,7 @@ export function gameFiles(variants = false) {
   function walk(dir, baseDir = root) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue
+      if (/^RAD\d+\.bin$/.test(entry.name) && entry.name !== 'RAD35.bin') continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) walk(path, baseDir)
       if (entry.isFile()) add('/' + relative(baseDir, path).replaceAll('\\', '/'), path)
@@ -124,7 +125,8 @@ export async function serve({ port = 8080, local = false, development = false, v
     : new Room(undefined, { development })
   // Large track uploads are limited to LAN hosts. Proxied rooms keep their normal packet limit.
   const maxPayload = site ? 96 * 1024 : MAX_TRACK_BYTES
-  const maxBuffered = 512 * 1024 + (site ? 0 : MAX_TRACK_BYTES)
+  // A late join can receive the entire lobby library, up to 64 KiB per racer.
+  const maxBuffered = (512 + 64 * MAX_LOBBY_PROTEINS) * 1024 + (site ? 0 : MAX_TRACK_BYTES)
   const wss = new WebSocketServer({ noServer: true, maxPayload, perMessageDeflate: false })
   wss.on('connection', socket => {
     socket.isAlive = true

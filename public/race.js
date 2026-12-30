@@ -8,8 +8,8 @@ import { consumeProtein, polysomeAhead, proteinContact, proteinInSight, ribosome
 import { advanceShell, bombContact, bombLane, CANNON_SCALE, CANNON_SPEED, laserContact, laserLane, shellHeight, Station } from './vesper.js'
 export { cars, colors } from './rivals.js'
 import { clamp, EDGE_LIMIT, EXIT_APPROACH, LIPID_RADIUS, RAMP_RISE, smooth, sulfurGap, wrap } from './track.js'
-import { ATP_TIME, AUTO_TIME, BOX_RESPAWN, BOX_START, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME,
-  IPTG_TIME, MAX_AMMO, MEGA_HITBOX, MEGA_STUN, rollReward, SHIELD_BOOST_TIME, SHOT_SPEEDS, SULFUR_TIME,
+import { ATP_TIME, AUTO_TIME, BOX_RESPAWN, BOX_START, ENERGY_RESPAWN, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME,
+  IPTG_TIME, MAX_AMMO, MEGA_HITBOX, MEGA_STUN, rollReward, SHIELD_BOOST_TIME, shieldDuration, SHOT_SPEEDS, SULFUR_TIME,
   TELE_DIVE, TELE_HOVER, TELE_STUN, TELE_WINDOW, TESTOSTERONE_TIME } from './items.js'
 
 export const STEP = 1 / 60
@@ -20,6 +20,10 @@ export const STRUCTURE_TIME = 3.6
 export const flyoverStartTime = track => -COUNTDOWN - FLYOVER - (track.structure ? STRUCTURE_TIME : 0)
 export const raceStartTime = track => flyoverStartTime(track) - (track.theme.polymerase ? BASE_INTRO : 0)
 export const FINISH_FLIGHT = 1.65
+export const FINISH_WAIT = 300
+export const DEADLINE_WARNING = 30
+export const waitingForBots = racers => racers.every(p => p.bot || p.finish) && racers.some(p => !p.finish)
+
 // After crossing, keep the line speed and accelerate along the last tangent.
 // The HUD and the renderer share this motion without extending race distance.
 export function finishSpeed(p, age) {
@@ -226,9 +230,9 @@ export const difficulties = [
   { name: 'Hard', speed: 1 },
 ]
 export const raceSpeeds = [
-  { name: 'Relaxed', factor: 0.7 },
-  { name: 'Medium', factor: 0.85 },
-  { name: 'Fast', factor: 1.05 },
+  { name: 'Relaxed', factor: 0.7, cruise: 1.1 },
+  { name: 'Medium', factor: 0.85, cruise: 1.1 },
+  { name: 'Fast', factor: 1.05, cruise: 1 },
 ]
 export const DEFAULT_RACE_SPEED = 1
 // Rooms supply a preset. Scripted previews without a lobby run at base speed.
@@ -244,7 +248,7 @@ export function validTuning(value) {
 
 export function newDriver(entry, x, d, speedFactor = 1) {
   return {
-    jet: 0, buffer: 0, difficulty: 1, ...entry, speedFactor, tuning: defaultTuning, d, x, v: 0, vx: 0, keys: 0, fire: false,
+    jet: 0, buffer: 0, difficulty: 1, cruiseScale: 1, ...entry, speedFactor, tuning: defaultTuning, d, x, v: 0, vx: 0, keys: 0, fire: false,
     yaw: 0, turn: 0, drift: 0, driftSide: 0, mini: 0, miniStage: 0, hop: 0,
     ammo: 0, incoming: 0, charge: BOOST_UNIT, kick: 0, pad: 0, boosting: 0, boostTap: false, cooldown: 0,
     lipids: 0, dropTaps: 0, retryMutation: 0,
@@ -257,8 +261,8 @@ export function newDriver(entry, x, d, speedFactor = 1) {
     jump: 0, jumpTap: false, recovery: 0, gravity: 0, landingSpeed: TAKEOFF_SPEED, shove: 0,
     ramp: 0, slamIn: 0, slamHeight: 0, slamBoost: 0, hitKind: '',
     stats: { falls: 0, sugars: 0, hits: 0, targets: new Set(), stolen: 0, slicks: 0, slams: 0, pads: 0, jumps: 0,
-      boosts: 0, driftMeters: 0, walls: 0, slips: 0, backfires: 0, rams: 0,
-      draftMeters: 0, airMeters: 0, shieldSaves: 0, wallsBroken: 0, boxes: 0 },
+      boosts: 0, driftResidues: 0, walls: 0, slips: 0, backfires: 0, rams: 0, lastTeleHit: null,
+      draftResidues: 0, airResidues: 0, shieldSaves: 0, wallsBroken: 0, boxes: 0 },
   }
 }
 
@@ -296,24 +300,37 @@ function speedScale(p) {
   return driveFactor(p) * (p.bot ? difficulties[p.difficulty].speed : 1)
 }
 
-export function topSpeed(p) {
+// All fixed boost ceilings use the original pace. Only cruising and
+// drifting benefit from the faster Relaxed and Medium presets.
+function basePace(p) {
   return racerModel(p).top * jets[p.jet].speed * speedScale(p) * (p.draft ? 1.1 : 1)
+}
+
+export function topSpeed(p) {
+  return basePace(p) * p.cruiseScale
 }
 
 // Rails cap the same maximum the kart could reach on the open road.
 function drivingSpeeds(p, track, sliding) {
-  const cruise = topSpeed(p) * (sliding ? SLIDE_SPEED : 1)
+  const base = basePace(p) * (sliding ? SLIDE_SPEED : 1)
+  const cruise = base * p.cruiseScale
   const power = sliding ? SLIDE_BOOST : 1
   const scale = speedScale(p)
   const driftPower = p.mini ? baseDrift(p) : 1
   const drift = p.mini ? DRIFT_THRUST * driftPower * (track.theme.spectrum?.drift ?? 1) * (p.miniStage === 2 ? 1.3 : 1) : 0
   const pickup = p.pad ? PICKUP_BOOST * driveFactor(p) : p.kick ? PICKUP_BOOST * scale : 0
   const slam = p.slamBoost ? SLAM_THRUST * driveFactor(p) : 0
-  const boost = pickup + slam + ((p.boosting ? bufferStrength(p) : 0) + drift) * scale * power
   const launch = p.startTime > 0 ? p.startPower : 0
-  const max = (cruise + boost + Math.max(0, launch) * PICKUP_BOOST * scale) * (impaired(p) ? 1 - (0.49 - protection(p)) * hitLoss(p) : 1)
+  const fixed = pickup + slam + (p.boosting ? bufferStrength(p) * scale * power : 0)
+  const start = Math.max(0, launch) * PICKUP_BOOST * scale
+  // Subtract the gain once, even when several boosts overlap. A drift
+  // on its own keeps 95% of its old bonus on top of the faster cruise.
+  const burst = drift * scale * power
+  const boost = fixed + start > 0 ? Math.max(0, fixed + start + burst - (cruise - base))
+    : burst * (p.cruiseScale > 1 ? 0.95 : 1)
+  const max = (cruise + boost) * (impaired(p) ? 1 - (0.49 - protection(p)) * hitLoss(p) : 1)
   // Give the short drift burst enough thrust to reach its higher ceiling.
-  return { cruise, boost, boostThrust: boost ? 32 * power * driftPower : 0, launch, max }
+  return { cruise, boost, boostThrust: fixed || burst ? 32 * power * driftPower : 0, launch, max }
 }
 
 // Latch even a short tap between ticks, but ignore held-key network repeats.
@@ -444,7 +461,7 @@ function grantShield(p, weak, allowBoost = true) {
     }
     if (!p.weak) return
   }
-  p.barrier = weak ? 5 : 10
+  p.barrier = shieldDuration(weak)
   p.weak = weak
   p.blocks = weak ? 1 : 3
 }
@@ -499,7 +516,8 @@ function tickSpeedEffects(p, dt) {
 // Follow the centreline even as a tube opens out. Bleed off extra speed
 // just before handing the wheel back so a bend is safe on the last tick.
 function autopilot(p, track, dt, sliding) {
-  const speed = sliding ? drivingSpeeds(p, track, true).max : topSpeed(p) + 47 * driveFactor(p) * Math.min(1, p.auto * 1.8)
+  const speed = sliding ? drivingSpeeds(p, track, true).max :
+    Math.max(topSpeed(p), basePace(p) + 47 * driveFactor(p) * Math.min(1, p.auto * 1.8))
   if (sliding) p.v = Math.min(p.v, speed)
   p.v += clamp(speed - p.v, -100 * dt * p.speedFactor, 150 * dt * p.speedFactor * thrustScale(p))
   const d = p.d + dt * p.v
@@ -521,7 +539,9 @@ function enterSlide(p, track) {
   if (p.shieldBoost) p.v /= SHIELD_SPEED
   p.pad = p.kick = p.startTime = p.slamBoost = p.shieldBoost = 0
   const { cruise, boost } = drivingSpeeds(p, track, false)
-  p.v = Math.min(p.v, cruise) * SLIDE_SPEED + clamp(p.v - cruise, 0, boost) * SLIDE_BOOST
+  const downhill = drivingSpeeds(p, track, true)
+  const fraction = boost ? clamp((p.v - cruise) / boost, 0, 1) : 0
+  p.v = Math.min(p.v, cruise) * SLIDE_SPEED + fraction * downhill.boost
 }
 
 // Same motion for the authoritative world and short client prediction.
@@ -877,11 +897,12 @@ export class Race {
     this.track = track
     this.random = random
     this.tuning = defaultTuning
+    this.cruiseScale = raceSpeeds[raceSpeed]?.cruise ?? 1
     this.baseSpeedFactor = this.speedFactor = raceSpeedFactor(track, raceSpeed)
     this.racers = entries.map((entry, i) => {
       // The right lane starts half a row behind the left lane.
       const { gridSlot = i, ...driver } = entry
-      return newDriver(driver, gridSlot % 2 ? 2.6 : -2.6, -gridSlot * GRID_SPACING, this.speedFactor)
+      return newDriver({ ...driver, cruiseScale: this.cruiseScale }, gridSlot % 2 ? 2.6 : -2.6, -gridSlot * GRID_SPACING, this.speedFactor)
     })
     this.hidden = new Map()
     this.shots = []
@@ -898,7 +919,8 @@ export class Race {
     this.events = []
     this.time = raceStartTime(track)
     this.finishUntil = -Infinity
-    this.endAt = Math.max(240, track.raceLength / (30 * this.speedFactor) + 30)
+    this.endAt = Infinity
+    this.waitSkipped = false
     this.shotId = 0
   }
 
@@ -915,10 +937,6 @@ export class Race {
       p.v *= ratio
       p.vx *= ratio
       if (p.iceSpeed !== undefined) p.iceSpeed *= ratio
-    }
-    if (factor !== this.speedFactor && !this.racers.some(p => p.finish)) {
-      const last = Math.max(0, Math.min(...this.racers.map(p => p.d)))
-      this.endAt = Math.max(240, Math.max(0, this.time) + (this.track.raceLength - last) / (30 * factor) + 30)
     }
     this.speedFactor = factor
     return true
@@ -1187,7 +1205,7 @@ export class Race {
         this.events.push(['lipid', p.id], ['slickHit', o.owner])
       }
     }
-    let collectedRow
+    let collectedRow, energyRow
     for (const item of this.track.itemsBetween(from, p.d)) {
       if (this.hidden.has(item.id)) continue
       if (item.kind === 'portal') {
@@ -1231,6 +1249,9 @@ export class Race {
       if (item.hurdle) {
         if (height <= this.track.level.proline) continue
       } else if (!item.overGap && item.kind !== 'proline' && height > (pickupHeight[item.kind] ?? 1.9)) continue
+      const energy = item.kind === 'sugar' || item.kind === 'atp'
+      // The hitboxes meet on the centre line. Leave one for the next kart.
+      if (energy && energyRow === item.d) continue
       switch (item.kind) {
         case 'base':
           // A kart exactly on a seam takes just one base from this row.
@@ -1268,7 +1289,7 @@ export class Race {
           break
         case 'atp':
           p.kick = ATP_TIME
-          p.v = Math.max(p.v, topSpeed(p) + 15 * speedScale(p))
+          p.v = Math.max(p.v, basePace(p) + 15 * speedScale(p))
           break
         case 'pad':
           if (p.ribosome) continue
@@ -1294,7 +1315,10 @@ export class Race {
           this.slip(p)
           break
       }
-      if (item.kind === 'atp' || item.kind === 'sugar' || item.kind === 'lipidPickup') this.hidden.set(item.id, this.time + 2.8)
+      if (energy) {
+        energyRow = item.d
+        this.hidden.set(item.id, this.time + ENERGY_RESPAWN)
+      } else if (item.kind === 'lipidPickup') this.hidden.set(item.id, this.time + 2.8)
       this.events.push([item.kind, p.id, item.id])
     }
   }
@@ -1334,6 +1358,7 @@ export class Race {
     // A telepathic dive bypasses the bubble. A mega shot can also catch
     // its shooter in the blast, even if the primary target blocks it.
     if ((s.kind === 'mega' || p.testosterone) && this.block(p)) return
+    if (s.kind === 'tele') p.stats.lastTeleHit = this.time
     if (s.kind === 'mega' && p.id === s.owner) p.stats.backfires++
     if (s.kind === 'mega' && p.id !== s.owner) this.recordHit(s.owner, p.id)
     stun(p, s.kind === 'mega' ? MEGA_STUN : TELE_STUN)
@@ -1687,6 +1712,8 @@ export class Race {
       }
     }
     const landings = []
+    // Crossings within one tick can be in a different order than the grid.
+    const firstFinish = this.finishUntil === -Infinity
     for (const p of this.racers) {
       if (p.finish) continue
       if (this.station) {
@@ -1749,10 +1776,12 @@ export class Race {
         continue
       }
       if (p.boostPressed) p.stats.boosts++
-      const meters = Math.min(p.d, this.track.raceLength) - from
-      if (p.driftSide) p.stats.driftMeters += meters
-      if (p.draft) p.stats.draftMeters += meters
-      if (jumping || p.jump) p.stats.airMeters += meters
+      if (p.driftSide || p.draft || jumping || p.jump) {
+        const distance = this.track.residueDistance(from, Math.min(p.d, this.track.raceLength))
+        if (p.driftSide) p.stats.driftResidues += distance
+        if (p.draft) p.stats.draftResidues += distance
+        if (jumping || p.jump) p.stats.airResidues += distance
+      }
       if (requested && !p.jumpTap && p.jump) {
         p.stats.jumps++
         this.events.push(['jump', p.id])
@@ -1796,11 +1825,12 @@ export class Race {
           clearDraft(p)
           clearRamp(p)
           p.finish = this.time - (p.d - this.track.raceLength) / Math.max(1, p.v)
+          // A later crossing must never restart a cancelled or running clock.
+          if (firstFinish) this.endAt = Math.min(this.endAt, p.finish + FINISH_WAIT)
           this.finishUntil = this.time + FINISH_FLIGHT
           p.d = this.track.raceLength
           p.vx = p.turn = p.drift = p.driftSide = p.mini = p.shove = 0
           this.events.push(['finish', p.id])
-          this.endAt = Math.min(this.endAt, this.time + Math.max(35, this.track.raceLength / (180 * this.speedFactor)))
         }
       }
     }
@@ -1816,7 +1846,8 @@ export class Race {
 
   snapshot() {
     return {
-      type: 'tick', time: round(this.time), endAt: Math.ceil(this.endAt), speedFactor: this.speedFactor, tuning: this.tuning,
+      type: 'tick', time: round(this.time), endAt: Number.isFinite(this.endAt) ? round(this.endAt) : null,
+      speedFactor: this.speedFactor, cruiseScale: this.cruiseScale, tuning: this.tuning,
       ...(this.clock && { timeScale: this.clock.rate }),
       racers: this.racers.map(p => [p.id, round(p.d), round(p.x), round(p.v), round(p.vx),
         p.ammo, p.charge, round(p.kick), round(p.boosting), round(p.hit), round(p.slip),
@@ -1858,13 +1889,13 @@ export class Race {
   }
 }
 
-export function unpack(row, speedFactor = 1, tuning = defaultTuning) {
+export function unpack(row, speedFactor = 1, tuning = defaultTuning, cruiseScale = 1) {
   const [id, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, ms, shield, keys,
     jump, recovery, shove, yaw, turn, drift, mini, , hop, pad, incoming, lipids, startPower, startTime,
     inventory, megaIncoming, stun, iptg, auto, barrier, blocks, weak, miniStage, sulfur,
     gravity, landingSpeed, jumpTap, followTime, draft, ramp, slamIn, slamHeight, slamBoost, hitKind, glycine, shieldBoost, testosterone,
     stunDuration = 0, stunLift = 0, branchFall = 0, branchStart = 0, branchHeight = 0, lavaFall = 0, iceFall = 0, captured = 0, bases] = row
-  return { id, speedFactor, tuning, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
+  return { id, speedFactor, cruiseScale, tuning, d, x, v, vx, ammo, charge, kick, boosting, hit, slip, fall, jump, recovery, shove, yaw, turn,
     branchFall, branchStart, branchHeight, lavaFall, iceFall, captured,
     bases: bases && Object.fromEntries(Object.entries(bases).map(([k, ticks]) => [k, ticks.map(n => n * STEP)])),
     drift: Math.abs(drift), driftSide: Math.sign(drift), mini, hop, pad, incoming,

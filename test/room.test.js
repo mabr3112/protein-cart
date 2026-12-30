@@ -129,7 +129,7 @@ test('Only a paused development host can tune the field, with the same settings 
         assert.deepEqual(driver.tuning, expected)
         assert.equal(driver.speedFactor, 1.05 * (expected.speed / 100))
       }
-      room.race.time = room.race.endAt
+      room.race.time = room.race.endAt = 300
       room.step(1000 + leg)
       back.action('again')
       guest.action('again')
@@ -230,11 +230,11 @@ test('Guests ready up, only the host sets the race and the seat cap applies', ()
   assert.equal(room.phase, 'lobby')
   assert.equal(room.course, 1)
   guest.action('ready', { ready: true })
-  guest.action('custom', { car: 3, jet: 1, name: '  Ada   Lovelace  ' })
+  guest.action('custom', { car: 0, jet: 1, name: '  Ada   Lovelace  ' })
   assert.equal(guest.player.ready, false)
   assert.equal(guest.player.name, 'Ada Lovelace')
   guest.action('custom', { car: 19, jet: -3, name: {} })
-  assert.equal(guest.player.car, 3)
+  assert.equal(guest.player.car, 0)
   assert.equal(guest.player.jet, 1)
   guest.action('ready', { ready: true })
   host.action('start')
@@ -423,7 +423,7 @@ test('Results wait for all human racers, keep votes on reconnect and recheck whe
   guest.action('ready', { ready: true })
   other.action('ready', { ready: true })
   host.action('start')
-  room.race.time = room.race.endAt
+  room.race.time = room.race.endAt = 300
   room.step(1000)
   assert.equal(room.state().remaining, 30000)
   const viewer = fake(room)
@@ -498,7 +498,8 @@ test('HTTP assets and two real WebSockets share one authoritative lobby', { time
     assert.equal((await fetch(url + name)).status, 404)
   }
   assert.equal((await fetch(url + '/invite.svg')).headers.get('content-type'), 'image/svg+xml')
-  assert.equal((await fetch(url + '/assets/RAD29.bin')).status, 200)
+  assert.equal((await fetch(url + '/assets/RAD35.bin')).status, 200)
+  assert.equal((await fetch(url + '/assets/RAD29.bin')).status, 404)
   const ws = url.replace('http:', 'ws:') + '/race'
   const a = new WebSocket(ws, { origin: url }), b = new WebSocket(ws, { origin: url })
   await Promise.all([once(a, 'open'), once(b, 'open')])
@@ -778,4 +779,60 @@ test('A long playlist has no fixed slot count and never stores a world per race'
   assert.equal(room.tracks.length, courses.length)
   assert.equal(host.received.playlist.tracks.length, 121)
   assert.ok(JSON.stringify(room.state()).length < 1024)
+})
+
+test('First finish starts five minutes. Only racers can cancel in the last 30 seconds or skip CPUs after all humans finish', () => {
+  const room = new Room('test')
+  const host = fake(room), guest = fake(room)
+  host.action('setup', { bots: 2 })
+  guest.action('ready', { ready: true })
+  host.action('start')
+  const viewer = fake(room)
+  const race = room.race
+  const [a, b, cpu] = race.racers
+  race.time = 480
+  assert.equal(race.snapshot().endAt, null)
+  const finish = p => {
+    Object.assign(p, { d: room.track.raceLength - 0.1, x: 0, v: 50, keys: KEY.GAS })
+    room.step(1000)
+    assert.ok(p.finish)
+  }
+  finish(cpu)
+  const cutoff = cpu.finish + 300
+  assert.equal(race.endAt, cutoff)
+  race.time = cutoff - 31
+  host.action('cancelDeadline')
+  finish(a)
+  host.action('skipWait')
+  assert.equal(race.endAt, cutoff)
+  race.time = cutoff - 30
+  viewer.action('cancelDeadline')
+  assert.equal(race.endAt, cutoff)
+  guest.action('cancelDeadline')
+  assert.equal(race.endAt, Infinity)
+  assert.equal(host.received.tick.endAt, null)
+  race.time = cutoff + 1
+  finish(b)
+  viewer.action('skipWait')
+  assert.equal(race.endAt, Infinity)
+  guest.action('skipWait')
+  for (let n = 0; n < 110; n++) room.step(2000 + n * 16)
+  assert.equal(room.phase, 'results')
+  assert.equal(room.state().endReason, 'skipped')
+  assert.equal(room.points[-2], 0)
+})
+
+test('Unfinished drivers get a reason for a five-minute timeout', () => {
+  const room = new Room('test')
+  const host = fake(room)
+  host.action('setup', { bots: 1 })
+  host.action('start')
+  const race = room.race
+  race.time = 10
+  Object.assign(race.racers[1], { d: room.track.raceLength - 0.1, v: 50 })
+  room.step(10)
+  race.time = race.endAt - STEP / 2
+  room.step(20)
+  assert.equal(room.state().endReason, 'timeout')
+  assert.equal(room.points[host.player.id], 0)
 })

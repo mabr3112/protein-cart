@@ -70,32 +70,29 @@ async function equip(page, label) {
   assert.equal(await page.textContent('#model'), label)
   const { protein, jet, buffer } = room.seats.find(p => p.protein?.id === label)
   const factor = raceSpeeds[room.raceSpeed].factor
-  const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed * factor)
-  assert.equal(speed, expected.toFixed(1) + ' res/s')
+  const expected = room.track.residuesPerSecond(protein.top * jets[jet].speed * factor * 1.1)
+  assert.equal(speed, expected.toFixed(2) + ' res/s')
   assert.equal(await page.textContent('#speedStat'), speed)
-  const strength = '+' + Number((buffers[buffer].strength * protein.boostStrength * factor).toFixed(1)) + ' m/s'
+  const strength = '+' + room.track.residuesPerSecond((buffers[buffer].strength * protein.boostStrength - protein.top * jets[jet].speed * 0.1) * factor).toFixed(2) + ' res/s'
   assert.equal(await page.textContent('#strengthStat'), strength)
   assert.ok((await page.textContent('#bufferEffect')).startsWith(strength))
   assert.equal(mass, (protein.mass + jets[jet].mass).toFixed(2) + ' RD')
   assert.equal(await page.textContent('#massStat'), mass.replace(' RD', ' Race-Dalton'))
-  assert.match(await page.textContent('#accelStat'), /m\/s²/)
+  assert.match(await page.textContent('#accelStat'), /res\/s²/)
 }
 
 try {
   browser = await launchChrome()
   const host = await player(false), guest = await player(true)
   assert.deepEqual(await host.locator('#raceSpeed option').allTextContents(), ['Relaxed', 'Medium', 'Fast'])
-  // The garage reports cruising speed for the chosen track and engine.
-  // A non-RAD fold must never inherit the profile's kinetics labels.
-  for (const [i, car] of cars.entries()) {
-    await host.locator('#swatches button').nth(i).click()
-    await host.waitForFunction(id => document.getElementById('model').textContent === id, car.id)
-    const speed = room.track.residuesPerSecond(car.top * jets[0].speed * raceSpeeds[room.raceSpeed].factor)
-    assert.equal(await host.textContent('#speedStat'), speed.toFixed(2) + ' res/s')
-    assert.equal(await host.textContent('#massStat'), '1.00 Race-Dalton')
-    assert.match(await host.textContent('#kcatStat'), /^kcat .* s⁻¹$/)
-    assert.match(await host.textContent('#accelStat'), /^KM .* µM$/)
-  }
+  // The default racer appears once, with no duplicate selector below its name.
+  assert.equal(await host.textContent('#model'), cars[0].id)
+  assert.equal(await host.getByRole('button', { name: cars[0].id, exact: true }).count(), 0)
+  const speed = room.track.residuesPerSecond(cars[0].top * jets[0].speed * raceSpeeds[room.raceSpeed].factor * 1.1)
+  assert.equal(await host.textContent('#speedStat'), speed.toFixed(2) + ' res/s')
+  assert.equal(await host.textContent('#massStat'), '1.00 Race-Dalton')
+  assert.match(await host.textContent('#kcatStat'), /^kcat .* s⁻¹$/)
+  assert.match(await host.textContent('#accelStat'), / res\/s²$/)
   await host.click('#chooseProtein')
   const index = rivals.findIndex(r => r.id === '2POL')
   const clamp = rivals[index]
@@ -105,13 +102,13 @@ try {
   assert.equal(room.seats[0].rival, index)
   assert.equal(await host.textContent('#model'), clamp.name)
   assert.equal(await host.textContent('#refillStat'), 'Refill 29s')
-  const strength = buffers[clamp.buffer].strength * clamp.boostStrength * raceSpeeds[room.raceSpeed].factor
-  assert.equal(await host.textContent('#strengthStat'), '+' + Number(strength.toFixed(1)) + ' m/s')
+  const strength = (buffers[clamp.buffer].strength * clamp.boostStrength - clamp.top * jets[clamp.jet].speed * 0.1) * raceSpeeds[room.raceSpeed].factor
+  assert.equal(await host.textContent('#strengthStat'), '+' + room.track.residuesPerSecond(strength).toFixed(2) + ' res/s')
   assert.equal(await host.textContent('#kcatStat'), '')
   assert.equal(await host.textContent('#jetName'), jets[clamp.jet].name)
   assert.equal(await host.textContent('#massStat'), (clamp.mass + jets[clamp.jet].mass).toFixed(2) + ' Race-Dalton')
   assert.equal(await host.textContent('#bufferName'), buffers[clamp.buffer].name)
-  await host.click('#swatches button:first-child')
+  for (let i = 0; i <= index; i++) await host.click('#prevCar')
   await host.selectOption('#raceSpeed', '2')
   const fast = room.track.residuesPerSecond(cars[0].top * jets[clamp.jet].speed * raceSpeeds[2].factor)
   await host.waitForFunction(speed => document.getElementById('speedStat').textContent === speed, fast.toFixed(2) + ' res/s')
@@ -131,8 +128,8 @@ try {
   assert.equal(await host.textContent('#jetName'), jets[0].name)
   assert.equal(await host.textContent('#bufferName'), buffers[0].name)
   await host.click('#nextCar')
-  await guest.waitForFunction(() => document.getElementById('seats').textContent.includes('RAD29'))
-  assert.equal(await host.textContent('#model'), 'RAD29')
+  await guest.waitForFunction(() => document.getElementById('seats').textContent.includes('RAD35'))
+  assert.equal(await host.textContent('#model'), 'RAD35')
   for (const b of buffers) {
     await host.hover('#flask')
     await host.waitForSelector('#bufferHelp:visible')
@@ -202,9 +199,9 @@ try {
   assert.match(await host.getAttribute('#chooseJet', 'title'), /Maglev/)
   assert.equal(await host.textContent('#bufferName'), 'MES')
   assert.equal(await host.textContent('#model'), 'Moon')
-  await host.click('#swatches button:first-child')
+  await host.click('#nextCar')
   await host.waitForSelector('#uploadRacer:not(.equipped)')
-  assert.equal(await host.textContent('#model'), 'RAD29')
+  assert.equal(await host.textContent('#model'), 'RAD35')
   assert.equal(await host.textContent('#massStat'), '1.10 Race-Dalton')
   assert.equal(await host.getAttribute('#massGauge', 'aria-valuenow'), '1.1')
   assert.match(await host.getAttribute('#massGauge', 'title'), /53%.*35%/)
@@ -335,6 +332,17 @@ try {
   }
   await guest.waitForSelector('#lobby:visible')
   assert.equal(await guest.textContent('#model'), 'Star')
+  await guest.tap('#chooseProtein')
+  await guest.locator('#rivalList .upload', { hasText: 'Moon' }).tap()
+  assert.ok(await guest.isHidden('#removeProtein'))
+  await guest.tap('#useRival')
+  await guest.waitForFunction(() => document.getElementById('model').textContent === 'Moon')
+  await host.click('#chooseProtein')
+  host.once('dialog', dialog => dialog.accept())
+  await host.click('#removeProtein')
+  await guest.waitForFunction(() => document.getElementById('model').textContent === 'RAD35')
+  await host.waitForFunction(() => document.querySelectorAll('#rivalList .upload').length === 1)
+  assert.equal(await host.textContent('#rivalList .upload'), 'Star')
   assert.deepEqual(errors, [])
   console.log('Two custom racers drove in both heats, reached the podium and returned to the garage.')
 } finally {

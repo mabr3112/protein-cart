@@ -78,7 +78,7 @@ function draw(dt) {
     if (n > 0) cue = 'Turn ' + n + ' / ' + turns
   }
   $('cue').textContent = cue
-  $('stats').textContent = Math.round(p.v) + ' m/s  ·  ' + Math.floor(p.charge / BOOST_UNIT) +
+  $('stats').textContent = track.residuesPerSecond(p.v, p.d).toFixed(1) + ' res/s  ·  ' + Math.floor(p.charge / BOOST_UNIT) +
     ' boost  ·  ' + p.ammo + ' O₂' + (p.inventory.length ? '  ·  ' + rewards[p.inventory[0].kind].name : '') + (p.barrier ? '  ·  Shield' : '')
   $('rail').firstElementChild.style.width = Math.max(0, Math.min(100,
     (p.d - preview.start) / (preview.end - preview.start) * 100)) + '%'

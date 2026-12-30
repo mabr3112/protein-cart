@@ -4,6 +4,7 @@ const count = (n, word, plural = word + 's') => n + ' ' + (n === 1 ? word : plur
 
 // A typical high count puts different feats on a comparable scale. One
 // self-inflicted mega hit is rarer than a handful of jumps or turbo pads.
+const distance = n => count(Number(n.toFixed(1)), 'residue')
 const feats = [
   ['backfires', 1, 'Friendly fire', 'mega', n => count(n, 'mega shot') + ' backfired.'],
   ['falls', 3, 'Organ donor', 'gravity', n => 'Fell off ' + (n === 1 ? 'once' : n + ' times') + '.', 'The lab kept the spare parts.'],
@@ -21,9 +22,9 @@ const feats = [
   ['walls', 4, 'Cause of dent', 'c14', n => 'Hit ' + count(n, 'wall') + '.', 'Dental records confirmed the driver.'],
   ['slips', 4, 'High cholesterol', 'lipid', n => 'Lost traction ' + (n === 1 ? 'once' : n + ' times') + '.'],
   ['boosts', 8, 'Adrenaline junkie', 'bolt', n => 'Fired the booster ' + (n === 1 ? 'once' : n + ' times') + '.'],
-  ['driftMeters', 300, 'Side effects', 'rotate', n => 'Drifted for ' + Math.round(n) + ' m through the turns.'],
-  ['draftMeters', 600, 'Windschatten', 'arrows', n => Math.round(n) + ' m with a slipstream boost.'],
-  ['airMeters', 450, 'Air miles', 'ramp', n => 'Covered ' + Math.round(n) + ' m in the air.'],
+  ['driftResidues', 8, 'Side effects', 'rotate', n => 'Drifted for ' + distance(n) + ' through the turns.'],
+  ['draftResidues', 16, 'Windschatten', 'arrows', n => distance(n) + ' with a slipstream boost.'],
+  ['airResidues', 12, 'Air time', 'ramp', n => 'Covered ' + distance(n) + ' in the air.'],
   ['shieldSaves', 3, 'Force field', 'shield', n => 'Shields stopped ' + count(n, 'hit') + '.'],
   ['wallsBroken', 2, 'Demolition crew', 'c14', n => 'Smashed through ' + count(n, 'barrier') + '.'],
   ['boxes', 8, 'Unboxing', 'box', n => 'Opened ' + count(n, 'item box', 'item boxes') + '.'],
@@ -69,13 +70,20 @@ export function raceAwards(field, length) {
     if (!p.stats.hits) offer(p, 0, 'Do no harm', 'heme', 'Zero oxygen hits.', 'The Hippocratic oath survives.')
   }
 
-  const awards = [], seen = new Set()
+  // Reserve one card per late hit victim before ranking the other highlights.
+  const victims = field.filter(({ finish, stats: { lastTeleHit } }) =>
+    finish && lastTeleHit !== null && lastTeleHit <= finish && finish - lastTeleHit <= 15 + 1e-8)
+  const seen = new Set(victims)
+  const awards = victims.map(({ id }) => ({
+    id, title: 'Victim', icon: 'tele', detail: 'got hit by tele-shot before the finish line.',
+  }))
   let usedPunchline = false
-  let humans = Math.min(2, field.filter(p => !p.bot).length)
+  let humans = Math.max(0, Math.min(2, field.filter(p => !p.bot).length) - victims.filter(p => !p.bot).length)
+  const limit = Math.max(3, awards.length + humans)
   candidates.sort((a, b) => b.score - a.score)
-  while (awards.length < 3) {
+  while (awards.length < limit) {
     const pick = candidates.find(({ driver, title }) =>
-      (!driver.bot || awards.length + humans < 3) &&
+      (!driver.bot || awards.length + humans < limit) &&
       (!seen.has(driver) || seen.size === field.length) &&
       !awards.some(a => a.title === title))
     if (!pick) break

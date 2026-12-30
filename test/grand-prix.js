@@ -77,7 +77,7 @@ try {
     assert.ok(rival.note.length > 30 && (await a.textContent('#rivalNote')).includes(rival.note))
   }
   await a.click('#close')
-  assert.equal(await a.textContent('#model'), 'RAD29')
+  assert.equal(await a.textContent('#model'), 'RAD35')
   // Race a protein from the second half of the grid through all four
   // heats, the podium and a reconnect on the touch client.
   const pick = rivals.findIndex(r => r.id === '2POL')
@@ -95,6 +95,7 @@ try {
   await a.selectOption('#bots', '2')
   await b.click('#close')
   await a.click('#grandPrix')
+  assert.deepEqual(await a.locator('#cupSets button').allTextContents(), ['Standard', 'Disulfides', 'Wild Folds'])
   for (const cup of cups) {
     if (await a.getAttribute('[data-set="' + cup.set + '"]', 'aria-pressed') !== 'true') {
       await a.click('[data-set="' + cup.set + '"]')
@@ -103,6 +104,9 @@ try {
     assert.deepEqual(await a.locator('#cupTracks h3').allTextContents(), cup.tracks.map(t => t.name))
     assert.ok((await a.locator('#cupTracks p').allTextContents()).every(note => note.length > 30))
     assert.equal(await a.locator('#cupTracks canvas').count(), 4)
+    const lengths = cup.tracks.map(t => t.ca.length * (t.route ? room.laps : 1))
+    assert.equal(await a.textContent('#cupLength'), '4 races · ' + lengths.reduce((n, d) => n + d) + ' residues')
+    assert.deepEqual(await a.locator('.cupStats strong').allTextContents(), lengths.map(n => n + ' res'))
     assert.equal(room.queue.length, 1)
   }
   const cup = cups.find(c => c.id === 'wild-prism')
@@ -137,6 +141,8 @@ try {
     }))
     const race = room.race
     if (!leg) {
+      race.time = 195
+      race.blast(race.racers[0], { kind: 'tele', owner: race.racers[1].id })
       race.time = 210
       race.racers[0].finish = 210
       race.racers[0].d = race.track.length
@@ -156,6 +162,7 @@ try {
     assert.deepEqual(await a.locator('.result').allTextContents(), await b.locator('.result').allTextContents())
     const awards = await a.locator('#raceAwards div').allTextContents()
     assert.equal(awards.length, 3)
+    assert.equal(awards.some(text => text.includes('Victim - got hit by tele-shot before the finish line.')), !leg)
     for (const p of room.standings.filter(r => !r.bot)) assert.ok(awards.some(text => text.includes(p.name)))
     assert.deepEqual(awards, await b.locator('#raceAwards div').allTextContents())
     assert.equal(await b.textContent('#again'), 'Skip wait · 0/2')

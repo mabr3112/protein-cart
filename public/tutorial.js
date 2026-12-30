@@ -1,11 +1,16 @@
 import { customSlot } from './circuits.js'
+import { rivals } from './rivals.js'
 import { BOOST_UNIT, COUNTDOWN, driftStage, FINISH_FLIGHT, jumpHeight, jumpTime, KEY, MAX_AMMO, newDriver, Race,
-  releaseControls, setKeys, STEP, topSpeed } from './race.js'
+  rank, releaseControls, setKeys, STEP, topSpeed } from './race.js'
 import { LIPID_RADIUS, SCALE, Track } from './track.js'
 
 const wall = 590, slick = 715, ramp = 890
 const player = { id: 1, name: 'You', car: 0, jet: 0, buffer: 0 }
-const target = { id: 2, name: 'Target', car: 1, jet: 0, buffer: 0 }
+const target = { id: 2, name: 'Target', car: 0, rival: 0, jet: 0, buffer: 0 }
+
+function put(track, kind, d, halfWidth, x = 0, extra) {
+  track.items.push({ id: track.items.length, ca: track.residue(d), d, x, kind, halfWidth, ...extra })
+}
 
 // One right turn leads into a straight practice lane. Keep random ATP, boxes
 // and other distractions off the road between exercises.
@@ -22,19 +27,46 @@ function practiceTrack() {
     name: 'Practice track', pdb: 'Tutorial', theme: 'moonlit-valley', ca, helices: [], sheets: [[4, 20], [29, 37]],
   }, 3)
   track.items = []
-  function place(kind, d, halfWidth, x = 0, reward) {
-    track.items.push({ id: track.items.length, ca: track.residue(d), d, x, kind, halfWidth, reward })
-  }
-  place('sugar', 205, 3)
-  place('proline', wall, track.sample(wall, 'span'))
-  place('lipid', slick, LIPID_RADIUS)
-  place('shield', slick, 3.9)
-  place('ramp', ramp, 5 * track.widthScale)
-  for (const x of [-10, -5, 0, 5, 10]) place('box', 1050, 2.5, x, 'single')
+  for (const x of [-3, 3]) put(track, 'sugar', 205, 3, x)
+  put(track, 'proline', wall, track.sample(wall, 'span'))
+  put(track, 'lipid', slick, LIPID_RADIUS)
+  put(track, 'shield', slick, 3.9)
+  put(track, 'ramp', ramp, 5 * track.widthScale)
+  for (const x of [-10, -5, 0, 5, 10]) put(track, 'box', 1050, 2.5, x, { reward: 'single' })
   for (let i = 0; i < MAX_AMMO + 1; i++) {
-    for (const x of [-5, 0, 5]) place('oxygen', 1220 + 16 * i, 2.35, x)
+    for (const x of [-5, 0, 5]) put(track, 'oxygen', 1220 + 16 * i, 2.35, x)
   }
-  for (const x of [-10, -5, 0, 5, 10]) place('box', 1540, 2.5, x, 'mega')
+  for (const x of [-10, -5, 0, 5, 10]) put(track, 'box', 1540, 2.5, x, { reward: 'mega' })
+  return track
+}
+
+function practiceOval() {
+  // Two straight sheets joined by semicircles. Start just after the bend
+  // so the entire grid fits on the first straight, facing the same way.
+  const ca = []
+  for (const side of [1, -1]) {
+    const add = (x, z) => ca.push([side * x / SCALE, 0, side * z / SCALE])
+    for (let i = 0; i < 12; i++) add(-80, 120 - 20 * i)
+    for (let i = 0; i < 12; i++) {
+      const angle = Math.PI * i / 12
+      add(-80 * Math.cos(angle), -120 - 80 * Math.sin(angle))
+    }
+  }
+  ca.push(...ca.splice(0, 2))
+  const track = new Track(customSlot, {
+    name: 'Practice oval', pdb: 'Tutorial', theme: 'moonlit-valley', ca,
+    route: [[1, ca.length]], helices: [], sheets: [[2, 10], [26, 34]],
+  }, 3, undefined, undefined, 2, { flat: true })
+  track.items = []
+  // Boxes open after ten seconds as usual. The far straight gives the
+  // player a first draw on lap one, and both rows are live on lap two.
+  for (const [start, end] of track.sheets) {
+    for (const x of [-10, -5, 0, 5, 10]) put(track, 'oxygen', start + 20, 2.35, x)
+    // Cover the full width so learners following the rail can draw an item.
+    const row = start + 76, lane = 2 * track.sample(row, 'span') / 9
+    for (let i = -4; i <= 4; i++) put(track, 'box', row, lane / 2, i * lane)
+    for (const x of [-9, 0, 9]) put(track, 'shield', end - 32, 3.9, x, { ground: true })
+  }
   return track
 }
 
@@ -59,7 +91,7 @@ const lessons = [
   },
   {
     title: 'Drift', icon: 'arrows', end: 510,
-    text: 'Hold [drift] and tap [right] to drift. Release [drift] when the meter turns gold for a boost.',
+    text: 'Hold [drift] and tap [right] to drift. Release [drift] when the gauge turns gold for a boost.',
     hint: 'Hold [drift] and tap [right]', event: 'drift',
   },
   {
@@ -107,28 +139,65 @@ const lessons = [
 
 // Run the ordinary fixed-step race in this tab. The renderer and HUD can
 // read it directly, without a seat, server ticks or client prediction.
-export class Tutorial extends Race {
-  constructor() {
-    super(practiceTrack(), [player], () => 0, 0)
-    this.lineup = [player, target]
+class LocalRace extends Race {
+  constructor(track, lineup, random) {
+    super(track, lineup, random, 0)
+    this.lineup = lineup
     this.id = this.focus = player.id
     this.watching = false
     this.time = -COUNTDOWN
     this.elapsed = 0
-    this.endAt = Infinity
-    this.count = lessons.length
+    this.paused = true
+    this.count = lessons.length + 1
+  }
+
+  get driver() { return this.racers[0] }
+
+  resume() {
+    this.paused = false
+    this.elapsed = 0
+    this.input(0)
+  }
+
+  input(keys) {
+    if (!this.paused) setKeys(this.driver, this.lesson.manual ? keys : keys | KEY.GAS)
+  }
+
+  displayTime() { return this.time * 1000 }
+
+  animate(now, dt) {
+    if (!this.paused) {
+      // Slow only the short jump and slam windows.
+      const gap = this.lesson.obstacle - this.driver.d
+      const slow = (gap > 0 && gap < 32) || (this.driver.ramp && !this.driver.slamHeight)
+      this.elapsed += dt * (slow ? 0.3 : 1)
+      while (this.elapsed >= STEP && !this.paused) {
+        this.elapsed -= STEP
+        this.step()
+      }
+    }
+    return this.driver
+  }
+}
+
+export class Tutorial extends LocalRace {
+  constructor() {
+    super(practiceTrack(), [player], () => 0)
+    this.lineup = [player, target]
     this.index = -1
     this.nextLesson()
   }
 
-  get driver() { return this.racers[0] }
   get lesson() { return lessons[this.index] }
 
   nextLesson() {
     this.index++
     this.paused = true
     this.retry = this.passed = false
-    if (!this.lesson) return
+    if (!this.lesson) {
+      this.nextRace = new PracticeRace()
+      return
+    }
     const p = this.driver
     releaseControls(p)
     // Line up each exercise so a wide drift can't spoil the next jump.
@@ -138,7 +207,7 @@ export class Tutorial extends Race {
       p.inventory.length = 0
       if (this.lesson.event === 'fire') p.ammo = Math.max(p.ammo, 1)
       p.cooldown = 0
-      this.racers[1] = newDriver(target, 0, p.d + 42, this.speedFactor)
+      this.racers[1] = newDriver({ ...target, cruiseScale: this.cruiseScale }, 0, p.d + 42, this.speedFactor)
       this.racers[1].v = topSpeed(p)
     }
     // Includes the exact airborne state at the start of the slam lesson.
@@ -164,13 +233,7 @@ export class Tutorial extends Race {
       this.shots.length = this.slicks.length = 0
       this.retry = false
     }
-    this.paused = false
-    this.elapsed = 0
-    this.input(0)
-  }
-
-  input(keys) {
-    if (!this.paused) setKeys(this.driver, this.lesson.manual ? keys : keys | KEY.GAS)
+    super.resume()
   }
 
   get jumpNow() {
@@ -181,7 +244,7 @@ export class Tutorial extends Race {
   get hint() {
     const p = this.driver
     if (this.lesson.manual && this.passed) return 'Keep holding [gas]'
-    if (this.passed) return this.index === this.count - 1 ? 'Cross the finish line' : this.lesson.title
+    if (this.passed) return this.index === lessons.length - 1 ? 'Cross the finish line' : this.lesson.title
     if (this.jumpNow) return 'Jump now [jump]'
     if (this.lesson.obstacle && p.jump) return 'Airborne'
     if (this.lesson.event === 'drift' && p.drift) return driftStage(p.drift) ? 'Release [drift]' : 'Keep holding [drift]'
@@ -205,22 +268,36 @@ export class Tutorial extends Race {
     if (p.d < lesson.end) return
     if (!this.passed) {
       this.paused = this.retry = true
-    } else if (this.index < this.count - 1) this.nextLesson()
+    } else if (this.index < lessons.length - 1) this.nextLesson()
+  }
+}
+
+// Use a fresh grid and the normal CPU and item rules. The scripted target
+// and the guided lane's forced rewards stay behind on the previous track.
+export class PracticeRace extends LocalRace {
+  constructor(random = Math.random) {
+    const bots = [0, 2, 3].map((rival, i) => {
+      const { name, jet, buffer } = rivals[rival]
+      return { id: -i - 1, bot: true, difficulty: 0, car: 0, rival, name, jet, buffer }
+    })
+    super(practiceOval(), [player, ...bots], random)
+    this.index = lessons.length
+    this.lesson = {
+      title: 'Practice race', icon: 'flag', manual: true,
+      text: 'Race three Easy CPUs for two laps. Hold [gas] to accelerate. Steer [right] through both turns. Collect boxes, shields and O₂ on the straights. Finish in any place.',
+    }
   }
 
-  displayTime() { return this.time * 1000 }
-
-  animate(now, dt) {
-    if (!this.paused) {
-      // Slow only the short jump and slam windows.
-      const gap = this.lesson.obstacle - this.driver.d
-      const slow = (gap > 0 && gap < 32) || (this.driver.ramp && !this.driver.slamHeight)
-      this.elapsed += dt * (slow ? 0.3 : 1)
-      while (this.elapsed >= STEP && !this.paused) {
-        this.elapsed -= STEP
-        this.step()
-      }
+  step() {
+    if (this.paused) return
+    super.step()
+    // Let a learner take as long as needed, even if a CPU finishes first.
+    this.endAt = Infinity
+    if (this.driver.finish && this.time - this.driver.finish >= FINISH_FLIGHT) {
+      this.place = [...this.racers].sort(rank).indexOf(this.driver) + 1
+      this.paused = true
+      this.index = this.count
+      this.lesson = undefined
     }
-    return this.driver
   }
 }

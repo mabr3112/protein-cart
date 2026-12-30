@@ -147,7 +147,7 @@ test('Sixteen playable protein racers use distinct meshes and gear', () => {
   for (const field of ['name', 'id', 'color']) assert.equal(new Set(rivals.map(r => r[field])).size, rivals.length)
   assert.equal(new Set(rivals.map(r => r.jet + '/' + r.buffer)).size, rivals.length)
   for (const [index, r] of rivals.entries()) {
-    assert.ok(cars[r.car] && jets[r.jet] && buffers[r.buffer])
+    assert.ok(r.car === undefined && jets[r.jet] && buffers[r.buffer])
     const blob = readFileSync(new URL('../public/assets/rivals/' + r.id + '.bin', import.meta.url))
     const n = blob.readUInt16LE()
     assert.equal(blob.readUInt16LE(2), 2)
@@ -183,7 +183,7 @@ test('Humans select any fold and keep their gear. The CPU grid rotates without d
     host.press('custom', { rival: i })
     const [driver] = room.state().seats
     assert.equal(racerModel(driver), rival)
-    assert.equal(driver.car, rival.car)
+    assert.equal(driver.car, 0)
     assert.equal(driver.jet, 3)
     assert.equal(driver.buffer, 1)
     assert.ok(!room.state().botGrid.includes(i))
@@ -206,8 +206,8 @@ test('Humans select any fold and keep their gear. The CPU grid rotates without d
     host.press('again')
   }
   assert.equal(seen.size, rivals.length - 1)
-  host.press('custom', { car: 3 })
-  assert.equal(racerModel(host.player), cars[3])
+  host.press('custom', { car: 0 })
+  assert.equal(racerModel(host.player), cars[0])
 })
 
 test('All 16 CPU racers finish standard courses at 60 Hz in full grids', () => {
@@ -310,4 +310,43 @@ test('Equal totals are resolved by the latest finish in a custom series', () => 
   finish(room, [1, 0], 2000)
   assert.deepEqual(Object.values(room.points), [3, 3])
   assert.deepEqual(room.standings.map(p => [p.name, p.change]), [['GFP', 1], ['Ada', -1]])
+})
+
+test('Team tournament is host-only, uses a fixed grid and keeps earned points across heats and departures', () => {
+  const room = new Room('test')
+  const host = join(room, 'Nova'), guest = join(room, 'Orbit')
+  guest.press('setup', { teamMode: true })
+  host.press('setup', { teamMode: 'false' })
+  assert.equal(room.state().teamMode, false)
+  host.press('queue', { action: 'add', index: 1 })
+  guest.press('ready', { ready: true })
+  host.press('setup', { teamMode: true, bots: 3 })
+  assert.equal(guest.received.room.teamMode, true)
+  assert.deepEqual(room.state().seats.map(s => s.team), [0, 1])
+  assert.equal(guest.player.ready, false)
+  guest.press('ready', { ready: true })
+  host.press('start')
+  assert.deepEqual(room.state().lineup.map(p => p.team), [0, 1, 0, 1, 0])
+  host.press('setup', { teamMode: false })
+  assert.ok(room.teamMode)
+  for (const [i, p] of room.race.racers.entries()) p.finish = i < 4 ? 40 + i : 0
+  room.race.time = room.race.endAt = 350
+  room.step(10)
+  const first = structuredClone(room.state().teamScores)
+  assert.deepEqual(first, [{ size: 3, points: 8 }, { size: 2, points: 6 }])
+  guest.press('leave')
+  host.press('again')
+  assert.deepEqual(room.state().lineup.map(p => p.team), [0, 0, 1, 0])
+  for (const [i, p] of room.race.racers.entries()) p.finish = 50 + i
+  room.race.time = 60
+  room.step(20)
+  assert.deepEqual(room.state().teamScores, [{ size: 3, points: 16 }, { size: 2, points: 8 }])
+  host.press('again')
+  assert.equal(room.phase, 'lobby')
+  host.press('setup', { bots: 0 })
+  host.press('start')
+  assert.equal(room.phase, 'lobby')
+  host.press('setup', { bots: 1 })
+  host.press('start')
+  assert.deepEqual(room.teamScores, [{ size: 1, points: 0 }, { size: 1, points: 0 }])
 })

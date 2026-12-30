@@ -1,5 +1,7 @@
 # 07 · Orchid Flood
 
+Distances below use the mean spacing between residues on Lysozyme Sprint.
+
 **`orchid-flood` · Jungle · Flooded canopy** · [Shared art direction and integration](README.md)
 
 A drowned forest reaches above the clouds. Just the pointed roofs of the old valley towers break the water. A pale orchid has grown around one roof, large enough to put the tower itself in shadow.
@@ -27,5 +29,5 @@ Frame the big flower against deep leaves and give the central opening room for t
 
 - Under boost, leaves should hold their shape without glittering or sweeping across the camera. Check the undersides of exposed roots on tight loops.
 - Check that only alternate eligible claw sites are active each race. A pack of trailing drivers should see the same sites as the leader.
-- Check the mound and the fully grown claw from both edges of a cyan ramp. Its lane stays clear from 60 m before the wedge to 160 m past takeoff. The claw can still swat a driver passing down the side.
+- Check the mound and the fully grown claw from both edges of a cyan ramp. Its lane stays clear from 1.63 residues before the wedge to 4.36 residues past takeoff. The claw can still swat a driver passing down the side.
 - Check the red and gold rows on a β-sheet, then ATP and a lipid on open loops. ATP should be the only bright branching green object. The purple slick should stay visible against the road. In the mirror, the dark canopy should frame the pursuer.

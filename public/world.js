@@ -1,3 +1,4 @@
+import { teams } from './circuits.js'
 import * as T from 'three'
 import { glow, illuminate, radialTexture, rng } from './art.js'
 import { Sky, Landscape, outcrops, environments } from './scenery.js'
@@ -142,7 +143,9 @@ export class World {
       const shadow = new T.Mesh(shadeGeo, shadeMat)
       const label = document.createElement('span')
       label.className = 'tag'
-      label.textContent = entry.name
+      const team = teams[entry.team]
+      label.textContent = team ? team.name + ' · ' + entry.name : entry.name
+      if (team) label.style.color = team.color
       label.hidden = true
       labels.append(label)
       this.scene.add(model, shadow)

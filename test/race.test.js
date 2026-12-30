@@ -13,14 +13,9 @@ const tracks = courses.map((c, i) => new Track(i))
 const first = tracks[0]
 const entry = { id: 1, car: 0, jet: 0, name: 'Test' }
 
-test('The six parent designs have a complete art file and monotonic stats', async () => {
-  assert.deepEqual(cars.map(c => c.id), ['RAD29', 'RAD35', 'RAD30', 'RAD26', 'RAD34', 'RAD32'])
-  for (const [i, c] of cars.entries()) {
-    if (i) assert.ok(cars[i - 1].kcat / cars[i - 1].km > c.kcat / c.km)
-    for (const other of cars) {
-      assert.equal(Math.sign(c.kcat - other.kcat), Math.sign(c.top - other.top))
-      assert.equal(Math.sign(c.km - other.km), Math.sign(other.launch - c.launch))
-    }
+test('RAD35 is the only RAD racer and has a complete art file', async () => {
+  assert.deepEqual(cars.map(c => c.id), ['RAD35'])
+  for (const c of cars) {
     const buf = await readFile(new URL('../public/assets/' + c.id + '.bin', import.meta.url))
     const n = buf.readUInt16LE()
     assert.ok(n > 100)
@@ -112,14 +107,14 @@ for (const track of tracks) {
     for (const [i, trait] of [...track.course.traits].entries()) {
       const row = rewards.filter(o => o.ca === i + 1)
       const ragged = track.raggedHelices.some(h => i + 1 >= h.first && i + 1 <= h.last)
-      const kinds = ragged ? ('STNQY'.includes(trait) ? ['sugar'] : []) :
+      const kinds = ragged ? ('STNQY'.includes(trait) ? ['sugar', 'sugar'] : []) :
         trait === 'E' ? ['oxygen', 'oxygen', 'oxygen'] : trait === 'D' ? ['oxygen', 'oxygen'] :
-        trait === 'T' ? ['sugar'] : trait === 'I' ? ['lipidPickup'] : 'VL'.includes(trait) ? ['lipid'] : []
+        trait === 'T' ? ['sugar', 'sugar'] : trait === 'I' ? ['lipidPickup'] : 'VL'.includes(trait) ? ['lipid'] : []
       assert.deepEqual(row.map(o => o.kind), kinds, trait + (i + 1))
       for (const [lane, o] of row.entries()) {
         assert.equal(o.d, track.residues[i])
         assert.ok(Math.abs(o.x - track.sample(o.d, 'offset')) < track.sample(o.d, 'span'))
-        if (lane) assert.ok(o.x - row[lane - 1].x > o.halfWidth + row[lane - 1].halfWidth)
+        if (lane) assert.ok(o.x - row[lane - 1].x + 1e-8 >= o.halfWidth + row[lane - 1].halfWidth)
         if (o.kind === 'lipid') {
           assert.ok(o.halfWidth >= 2.7)
           const pad = track.pads.find(p => p.ca === o.ca)
@@ -142,7 +137,7 @@ for (const track of tracks) {
 
   test(track.course.pdb + ' supports a full starting grid', () => {
     const race = new Race(track, Array.from({ length: MAX_PLAYERS }, (_, i) => ({
-      ...entry, id: i ? -i : 1, car: i % 6, bot: !!i,
+      ...entry, id: i ? -i : 1, car: 0, rival: i ? i - 1 : undefined, bot: !!i,
     })), rng(42))
     assert.ok(gridStartIndex(track) * track.step < race.racers.at(-1).d)
     for (let n = 0; n < 60 * 190 && !race.done; n++) {
@@ -364,11 +359,11 @@ test('Helix cues lead to the exit lane all the way around both surfaces', () => 
     assert.equal(track.exitGuide(start - 1, 0), null)
     assert.deepEqual(track.exitGuide(end, 0), { direction: 'ahead', distance: 0 })
     assert.equal(track.exitGuide(end + helix.exit, 0), null)
-    assert.deepEqual(track.exitGuide(start + 1, 0), { direction: 'ahead', distance: Math.ceil(end - start - 1) })
+    assert.deepEqual(track.exitGuide(start + 1, 0), { direction: 'ahead', distance: track.residueDistance(start + 1, end) })
     for (const distance of [0.1, 9.2, 24]) {
       const d = end - distance
       assert.equal(track.exitGuide(d, -1.5).direction, 'ahead')
-      assert.equal(track.exitGuide(d, 1.5).distance, Math.ceil(distance))
+      assertClose(track.exitGuide(d, 1.5).distance, track.residueDistance(d, end))
       assert.equal(track.exitGuide(d, -5).direction, 'right')
       assert.equal(track.exitGuide(d, 5).direction, 'left')
       assert.equal(track.exitGuide(d, radius * Math.PI - 0.1).direction, 'left')
@@ -622,4 +617,34 @@ test('A boost bump transfers a strong sideways impulse only once, including acro
   }
   assert.ok(run(1) > run(0) + 1.8)
   assert.ok(run(1, true) > 2.5)
+})
+
+test('A pass through the middle takes one molecule. The other lane stays live and each respawns after three seconds', () => {
+  for (const kind of ['sugar', 'atp']) {
+    const race = new Race(first, [entry, { ...entry, id: 2 }])
+    const [a, b] = race.racers
+    const site = first.items.find(o => o.kind === kind)
+    const pair = first.items.filter(o => o.kind === kind && o.d === site.d)
+    assert.equal(pair.length, 2)
+    const take = (p, x) => {
+      Object.assign(p, { d: site.d, x, charge: 0 })
+      race.collect(p, site.d - 0.1)
+    }
+    race.time = 10
+    take(a, (pair[0].x + pair[1].x) / 2)
+    assert.equal(race.hidden.size, 1)
+    const available = pair.find(o => !race.hidden.has(o.id))
+    assert.ok(available)
+    a.d = 0
+    tick(race, 30)
+    take(b, available.x)
+    assert.equal(race.hidden.size, 2)
+    b.d = 10
+    tick(race, 149)
+    assert.equal(race.hidden.size, 2)
+    race.step()
+    assert.deepEqual([...race.hidden.keys()], [available.id])
+    tick(race, 30)
+    assert.equal(race.hidden.size, 0)
+  }
 })

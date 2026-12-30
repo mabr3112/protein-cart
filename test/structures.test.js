@@ -190,12 +190,12 @@ test('PDB and mmCIF agree on side-chain pickups in both track variants', () => {
   assert.deepEqual(sites('lipid'), [3, 4])
   assert.deepEqual(sites('lipidPickup'), [5])
   assert.deepEqual(sites('oxygen'), [6, 6, 6, 8, 8])
-  assert.deepEqual(sites('sugar'), [11])
+  assert.deepEqual(sites('sugar'), [11, 11])
   assert.deepEqual(sites('sulfur'), [15])
   const [c, d] = recipes.map(course => importedTrack(course, 'ragged'))
   assert.deepEqual(c.items, d.items)
   assert.deepEqual(c.raggedHelices[0].goods.map(item => [item.ca, item.kind]), [
-    [4, 'shield'], [7, 'sugar'], [9, 'sugar'], [10, 'sugar'], [11, 'sugar'], [12, 'sugar'],
+    [4, 'shield'], ...[7, 9, 10, 11, 12].flatMap(ca => [[ca, 'sugar'], [ca, 'sugar']]),
   ])
   assert.deepEqual(c.items.filter(item => item.kind === 'lipid').map(item => item.ca), [3])
 })

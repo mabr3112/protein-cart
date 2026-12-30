@@ -12,7 +12,7 @@ export const bases = {
 export const residueBase = { A: 'A', Y: 'A', T: 'T', S: 'T', G: 'G', M: 'G', N: 'C', Q: 'C' }
 
 // Keep the row together on the wider intact rim beside a slide prize.
-// On ordinary threonines leave the sugar in its original lane.
+// On ordinary threonines reserve both lanes of the sugar pair.
 export function baseRow(items, track, ca, d, residue, roll, sugar) {
   const base = residueBase[residue]
   if (!base) return
@@ -28,8 +28,8 @@ export function baseRow(items, track, ca, d, residue, roll, sugar) {
     if (cut.side < 0) left += loss
     else right -= loss
   } else if (sugar !== undefined) {
-    if (sugar > offset) right = sugar - 2
-    else left = sugar + 2
+    if (sugar > offset) right = sugar - 4.5
+    else left = sugar + 4.5
   }
   const pitch = Math.min(4.8, (right - left) * 0.32)
   const center = Math.max(left + 1.5 * pitch, Math.min(right - 1.5 * pitch, offset + roll * 3.8))

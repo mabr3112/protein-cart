@@ -14,9 +14,9 @@ const { values } = parseArgs({ options: {
   bridge: { type: 'boolean' }, overwrite: { type: 'boolean' }, help: { type: 'boolean' },
 } })
 if (values.help || !values.theme || !/\.jpe?g$/i.test(values.output || '')) {
-  console.log('node tools/preview-theme.js --theme ID --output FILE.jpg [--bridge] [--circuit-at METRES] [--overwrite]')
+  console.log('node tools/preview-theme.js --theme ID --output FILE.jpg [--bridge] [--circuit-at RESIDUE] [--overwrite]')
   console.log('Use --bridge for the disulfide circuit. Its default view approaches the lap gate.')
-  console.log('Use --circuit-at for a single view on the standard circuit. Default: eight matching views on the classics.')
+  console.log('Use --circuit-at with a residue number for a single view. Zero is the start. The default shows eight views of the classics.')
   console.log('Available themes', themes.map(t => t.id).join(', '))
   process.exit(values.help ? 0 : 1)
 }
@@ -37,10 +37,15 @@ const classicViews = [
 function circuitView(position) {
   const course = courses.findIndex(c => c.theme === theme.id && !!c.route === !!values.bridge)
   const track = new Track(course)
-  const d = position === undefined ? track.length - 34 : Number(position)
-  if (position?.trim() === '' || !Number.isFinite(d) || d < 0 || d > track.length) {
-    throw Error('Choose a distance from 0 to ' + Math.floor(track.length) + ' m on ' + track.course.name)
+  if (position === undefined) return { course, d: track.length - 34 }
+  const residue = Number(position)
+  if (!position.trim() || !Number.isFinite(residue) || residue < 0 || residue > track.residues.length) {
+    throw Error('Choose a residue from 1 to ' + track.residues.length + ' on ' + track.course.name + ', or 0 for the start')
   }
+  // The HUD counts residues from one. Interpolate within the actual interval.
+  const sites = [0, ...track.residues]
+  const i = Math.floor(residue)
+  const d = sites[i] + (residue - i) * (sites[Math.ceil(residue)] - sites[i])
   return { course, d }
 }
 
@@ -100,7 +105,7 @@ async function setup({ theme, indices }) {
     if (d && !$('launchHint').hidden) throw Error('Stale countdown on mid-race view')
     await document.fonts.ready
     const { calls, triangles } = renderer.info.render
-    return { calls, triangles }
+    return { residue: d ? world.track.residue(d) : 0, calls, triangles }
   }
 }
 
@@ -122,7 +127,7 @@ try {
     await page.setViewportSize(single ? { width: 1600, height: 900 } :
       view.portrait ? { width: 390, height: 814 } : { width: 960, height: 540 })
     const stats = await page.evaluate(([v, n]) => window.drawView(v, n), [view, frame])
-    console.log(theme.name, courses[view.course].pdb, view.d + ' m', stats)
+    console.log(theme.name, courses[view.course].pdb, stats)
     if (single) break
     const shot = await page.screenshot({ animations: 'disabled' })
     images.push('<img src="data:image/png;base64,' + shot.toString('base64') + '">')

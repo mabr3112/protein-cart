@@ -9,7 +9,7 @@ import { addIceWalls, icebergs, iceRamp, ORBIT_SECTOR } from './ice.js'
 import { stationLayout, stationPads } from './vesper.js'
 import { polysomeLayout } from './polysome.js'
 import { baseRow } from './polymerase.js'
-import { placeBoxes } from './items.js'
+import { energyPair, placeBoxes } from './items.js'
 import { DEFAULT_LAPS } from './disulfides.js'
 import { addElements } from './track-elements.js'
 import { RADIUS, ROAD_SCALE, TAU, TRACK_WIDTH, clamp, skipSite, smooth, wrap } from './track-math.js'
@@ -290,7 +290,7 @@ export class Track {
         this.frames[i % count].bridge = bridge
       }
     }
-    shapeRoad(this)
+    shapeRoad(this, trial?.flat)
     integrateTurns(this.frames)
     // Review scenes can audition the other surface. Race recipes only
     // carry a theme, so all peers derive the same layout.
@@ -399,10 +399,10 @@ export class Track {
     d = this.local(d)
     const f = this.section(d), h = f.helix
     if (!h || d < h.start || d >= h.end + h.exit) return null
-    const distance = Math.max(0, Math.ceil(h.end - d))
+    const distance = Math.max(0, this.residueDistance(d, h.end))
     const dx = f.tube === 1 ? wrap(-x, h.radius) : f.offset - x
     const direction = Math.abs(dx) <= exitLane(f) ? 'ahead' : dx < 0 ? 'left' : 'right'
-    if (this.level.strictExit && distance <= EXIT_APPROACH && Math.abs(dx) > f.exitSpan) {
+    if (this.level.strictExit && h.end - d <= EXIT_APPROACH && Math.abs(dx) > f.exitSpan) {
       return { distance, direction, unsafe: true }
     }
     return { distance, direction }
@@ -521,6 +521,26 @@ export class Track {
     return a + 1
   }
 
+  get raceResidues() { return this.residues.length * this.laps }
+
+  // Interpolate between actual Cα sites. The closing bridge is one interval,
+  // split at the gate. Extend the end spacings onto a sprint's grid and tail.
+  residuePosition(d) {
+    const sites = this.residues, n = sites.length
+    const local = this.local(d), lap = this.lapIndex(d)
+    if (this.closed && (local < sites[0] || local >= sites[n - 1])) {
+      const gap = this.length + sites[0] - sites[n - 1]
+      const untilFirst = sites[0] - local
+      return lap * n + (local < sites[0] ? -untilFirst / gap : n - (untilFirst + this.length) / gap)
+    }
+    const i = Math.min(this.residue(d), n - 1) - 1
+    return lap * n + i + (local - sites[i]) / (sites[i + 1] - sites[i])
+  }
+
+  residueDistance(from, to) {
+    return this.residuePosition(to) - this.residuePosition(from)
+  }
+
   // Helices are compressed relative to loops. In a race use the local
   // Cα interval, extending the end intervals onto the start and finish.
   // The garage uses the mean spacing along the selected backbone.
@@ -553,7 +573,7 @@ function measureBends({ frames, closed, step }) {
 
 // A glycine shifts the pavement under the kart. Driver and projectile x
 // coordinates stay in the original ribbon frame, even in a narrow chicane.
-function shapeRoad(track) {
+function shapeRoad(track, flat) {
   const { course, frames, step, residues } = track
   let side = 1, helix = 0
   for (let i = 0; i < course.traits?.length; i++) {
@@ -601,7 +621,9 @@ function shapeRoad(track) {
   }
   tiltLoops(track, roll)
   for (const f of frames) {
-    const angle = roll + f.bank
+    // Keep the practice oval horizontal. Auto-orienting a planar circuit
+    // would rotate both turns into vertical loops.
+    const angle = flat ? 0 : roll + f.bank
     f.right.applyAxisAngle(f.forward, angle)
     f.up.applyAxisAngle(f.forward, angle)
     const side = f.bend * Math.cos(angle) - f.rise * Math.sin(angle)
@@ -799,7 +821,7 @@ function oxygenRow(items, track, d, ca, count, roll, sugarX) {
       spacing = Math.min(spacing, (edge + room) / (count - 1))
     } else if (sugarX !== undefined) {
       center = sugarX
-      spacing = Math.min(9.7, 2 * (room - Math.abs(center - offset)))
+      spacing = Math.min(17, 2 * room)
     }
   }
   const radius = Math.min(2.35, spacing * 0.495)
@@ -837,8 +859,7 @@ function atpShowers(track, items, gaps) {
     next = d + 360
     if (skipSite(sites++, 0.3)) continue
     const center = track.sample(d, 'offset'), span = track.sample(d, 'span')
-    const lanes = span >= 11 ? [-7, 0, 7] : span >= 7 ? [-3.6, 3.6] : [0]
-    for (const x of lanes) items.push({ d, x: center + x, kind: 'atp', halfWidth: 3.25, rain: true })
+    energyPair(items, { d, x: center, kind: 'atp', rain: true }, center, span)
   }
 }
 
@@ -876,7 +897,9 @@ function placeItems(track) {
   let sugars
   if (track.theme.caldera) {
     track.lavaSites = lavaSites(track, items)
-    sugars = new Map(items.filter(o => o.kind === 'sugar').map(o => [o.ca, o.x]))
+    // Keep the oxygen row clear of the midpoint of each ragged sugar pair.
+    sugars = new Map()
+    for (const o of items) if (o.kind === 'sugar') sugars.set(o.ca, (sugars.get(o.ca) ?? 0) + o.x / 2)
   }
   const random = rng(seed)
   const showers = track.theme.atpRain ? [] : null
@@ -925,13 +948,16 @@ function placeItems(track) {
       items.push({ d, ca, kind: 'lipid', x, halfWidth: LIPID_RADIUS })
       items.push({ d, ca, kind: 'shield', x, halfWidth: 3.9 })
     } else if (anchor && (track.polysome ? 'ST'.includes(trait) : !helix.inside && 'STYNQ'.includes(trait))) {
-      for (const x of [-6.5, 0, 6.5]) items.push({ d, ca, kind: 'sugar', x, halfWidth: 3 })
+      energyPair(items, { d, ca, kind: 'sugar', x: offset }, offset, span)
     } else if (trait === 'T' && portal) {
-      items.push({ d, ca, kind: 'sugar', x: offset, halfWidth: 3, overGap: true })
+      energyPair(items, { d, ca, kind: 'sugar', x: offset, overGap: true }, offset, span)
     } else if (trait === 'T' || trait === 'I') {
       const x = offset + roll * Math.min(span - 1.28, pad ? 5 : 2.6)
-      items.push({ d, ca, kind: trait === 'T' ? 'sugar' : 'lipidPickup', x, halfWidth: trait === 'T' ? 3 : 2.3 })
-      if (trait === 'T') sugarX = x
+      if (trait === 'T') {
+        // Caldera flanks the two sugars with oxygen on both sides.
+        sugarX = energyPair(items, { d, ca, kind: 'sugar', x: track.theme.caldera ? offset : x },
+          offset, track.theme.caldera ? span * 0.55 : span)
+      } else items.push({ d, ca, kind: 'lipidPickup', x, halfWidth: 2.3 })
     }
 
     if (track.theme.polymerase) baseRow(items, track, ca, d, traits[i], roll, sugarX)
@@ -966,7 +992,7 @@ function placeItems(track) {
     if (road.tube) continue
     if (mid >= nextATP) {
       const x = track.sample(mid, 'offset') + (random() * 2 - 1) * Math.min(3, track.sample(mid, 'span') - 1.5)
-      if (!road.slide) items.push({ d: mid, x, kind: 'atp', halfWidth: 3.25 })
+      if (!road.slide) energyPair(items, { d: mid, x, kind: 'atp' }, track.sample(mid, 'offset'), track.sample(mid, 'span'))
       nextATP = mid + 420 + random() * 260
     } else if (showers && !road.slide && !road.bridge) showers.push(mid)
   }

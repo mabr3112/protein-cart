@@ -23,7 +23,7 @@ function meter(name, text, amount) {
   $(name + 'Bar').style.width = Math.min(100, 100 * amount) + '%'
 }
 
-export function showEquipment(picked, track, speedFactor) {
+export function showEquipment(picked, track, speedFactor, cruise) {
   const car = racerModel(picked), jet = jets[picked.jet], buffer = buffers[picked.buffer]
   const mass = racerMass(picked)
   const massLabel = mass.toFixed(2) + ' Race-Dalton'
@@ -39,9 +39,8 @@ export function showEquipment(picked, track, speedFactor) {
   const accel = car.launch * jet.acceleration
   const handling = jet.handling * car.handling
   $('kcatStat').textContent = rad ? 'kcat ' + Number(car.kcat.toPrecision(3)) + ' s⁻¹' : ''
-  meter('speed', track.residuesPerSecond(car.top * jet.speed * speedFactor).toFixed(rad ? 2 : 1) + ' res/s', 0.4 + 0.6 * speed)
-  meter('accel', !rad ? (accel * speedFactor).toFixed(1) + ' m/s²' :
-    'KM ' + Number(car.km.toPrecision(3)) + ' µM', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
+  meter('speed', track.residuesPerSecond(car.top * jet.speed * speedFactor * cruise).toFixed(2) + ' res/s', 0.4 + 0.6 * speed)
+  meter('accel', track.residuesPerSecond(accel * speedFactor).toFixed(2) + ' res/s²', 0.55 + 0.45 * (accel - minLaunch) / (maxLaunch - minLaunch))
   meter('mass', massLabel, mass / maxMass)
   const gauge = $('massGauge')
   gauge.title = $('massRating').title = 'Racer and jets combined. Heavier karts get pushed less. You keep ' +
@@ -63,8 +62,8 @@ export function showEquipment(picked, track, speedFactor) {
   meter('handling', Math.round(100 * handling) + '%', handling / (1.12 * Math.max(...jets.map(j => j.handling))))
   for (const id of ['chooseBuffer', 'flask']) $(id).setAttribute('aria-label', 'Change buffer · ' + buffer.name)
   $('bufferStats').style.setProperty('--tint', buffer.color)
-  const strength = bufferStrength(picked)
-  const thrust = '+' + Number((strength * speedFactor).toFixed(1)) + ' m/s'
+  const strength = bufferStrength(picked) - car.top * jet.speed * (cruise - 1)
+  const thrust = '+' + track.residuesPerSecond(strength * speedFactor).toFixed(2) + ' res/s'
   meter('strength', thrust, strength / maxStrength)
   $('bufferEffect').textContent = thrust + ' for ' + buffer.duration + ' s · ' + buffer.bars + ' bars'
   meter('duration', buffer.duration + ' s', buffer.duration / Math.max(...buffers.map(b => b.duration)))
@@ -105,6 +104,9 @@ export class Lobby {
     $('trackDifficulty').replaceChildren(levels.pop(), ...levels)
     $('trackDifficulty').onchange = () => send('setup', { trackDifficulty: Number($('trackDifficulty').value) })
     $('raceSpeed').replaceChildren(...raceSpeeds.map(({ name }, i) => new Option(name, i)))
+    const speeds = raceSpeeds.map(({ name, factor, cruise }) => name + ' ' + percent(factor * cruise)).join(' · ')
+    $('paceGuide').textContent = speeds
+    $('raceSpeed').title = 'Cruising speed for all racers · ' + speeds
     $('raceSpeed').onchange = () => send('setup', { raceSpeed: Number($('raceSpeed').value) })
     $('laps').replaceChildren(...Array.from({ length: MAX_LAPS }, (_, i) =>
       new Option(i ? (i + 1) + ' laps' : '1 lap', i + 1)))

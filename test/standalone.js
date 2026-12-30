@@ -24,7 +24,7 @@ export async function checkHost(binary, args = []) {
     ])
     const url = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
     assert.ok(url, line)
-    for (const path of ['/', '/lib/body.woff2', '/lib/three.module.min.js', '/assets/RAD29.bin', '/invite.svg']) {
+    for (const path of ['/', '/lib/body.woff2', '/lib/three.module.min.js', '/assets/RAD35.bin', '/invite.svg']) {
       const file = await fetch(url + path)
       assert.equal(file.status, 200, path)
       if (path === '/') {

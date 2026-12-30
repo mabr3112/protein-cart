@@ -49,7 +49,7 @@ try {
     assert.equal(await page.inputValue('#bots'), '10')
     assert.ok(await page.isVisible('#chatText') && await page.isVisible('#settings'))
     assert.deepEqual((await page.locator('#seats .seat small').allTextContents()).sort(), ['Choosing', 'Host'])
-    assert.deepEqual((await page.locator('#seats .seat span').allTextContents()).sort(), ['RAD29', 'RAD35'])
+    assert.deepEqual((await page.locator('#seats .seat span').allTextContents()).sort(), ['RAD35', 'RAD35'])
   }
   // A room update must leave the guest's unfinished name and focus intact.
   await b.fill('#name', 'Comet')
@@ -249,8 +249,64 @@ try {
   assert.equal(room.queue[0].name, 'Short sprint')
   assert.equal(room.track.theme.id, 'glass-tide')
   assert.equal(room.queue.length, 2)
+
+  // Two real clients share the team toggle and race controls. Jump the
+  // server clock across the wait, leaving every transition live.
+  await a.selectOption('#course', '0')
+  await a.selectOption('#bots', '2')
+  assert.ok(await b.isDisabled('#teamMode'))
+  await a.click('#teamMode')
+  await Promise.all([a, b].map(page => page.waitForSelector('#teamMode[aria-checked=true]')))
+  assert.equal(await a.textContent('#ownSeat span'), 'Helix')
+  assert.equal(await b.textContent('#ownSeat span'), 'Sheet')
+  await start(a, b)
+  const race = room.race
+  const [host, guest, cpu] = race.racers
+  race.time = 60
+  const cross = async p => {
+    Object.assign(p, { d: room.track.raceLength - 0.1, x: 0, v: 50 })
+    await waitForRoom(() => p.finish, 'finish line')
+  }
+  await cross(cpu)
+  await a.waitForSelector('#race:not(.inFlight)')
+  assert.ok(await a.isHidden('#raceDeadline') && await b.isHidden('#skipWait'))
+  race.time = race.endAt - 30
+  await a.waitForSelector('#raceDeadline:visible')
+  await b.click('#cancelDeadline')
+  await a.waitForSelector('#raceDeadline', { state: 'hidden' })
+  assert.equal(race.endAt, Infinity)
+  await cross(host)
+  assert.ok(await a.isHidden('#skipWait'))
+  await cross(guest)
+  await b.click('#skipWait')
+  for (const page of [a, b]) {
+    await page.waitForSelector('#teamScores:visible')
+    assert.match(await page.textContent('#endReason'), /CPU wait skipped/)
+    assert.equal(await page.textContent('#finishTitle'), 'Team Helix leads')
+    assert.deepEqual(await page.locator('#teamScores strong').allTextContents(), ['Helix · 3.5', 'Sheet · 1'])
+    assert.equal(await page.locator('.result').count(), 4)
+  }
+  await Promise.all([a, b].map(p => p.click('#again')))
+  await Promise.all([a, b].map(p => p.waitForSelector('#race:visible')))
+  const final = room.race
+  assert.equal(await b.textContent('#heat'), 'Sheet · Race 2 / 2')
+  final.time = 60
+  final.racers[2].stun = 30 // Keep the remaining CPU clear of the finish.
+  await cross(final.racers[1])
+  await cross(final.racers[3])
+  final.time = final.endAt - 0.01
+  for (const page of [a, b]) {
+    await page.waitForSelector('#results.finale:visible')
+    assert.match(await page.textContent('#endReason'), /Five minutes since the first finish/)
+    assert.equal(await page.textContent('#finishTitle'), 'Team Sheet wins!')
+    assert.deepEqual(await page.locator('#teamScores strong').allTextContents(), ['Helix · 3.5', 'Sheet · 4.5'])
+    assert.equal(await page.textContent('#champion'), guest.name)
+    await page.waitForFunction(() => document.querySelectorAll('#medallists .medal').length === 2)
+  }
+  await Promise.all([a, b].map(p => p.click('#again')))
+  await a.waitForSelector('#lobby:visible')
   assert.deepEqual(errors, [])
-  console.log('Two playable heats, custom controls, Esc, different skies, reconnection, points and replay passed.')
+  console.log('Two playable heats, reconnection, replay, team lead change, deadline controls and team podium passed.')
 } finally {
   await browser?.close()
   game.close()

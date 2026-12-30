@@ -1,5 +1,7 @@
 # 14 · Shadow of M87
 
+Distances below use the mean spacing between residues on Lysozyme Sprint.
+
 **`shadow-of-m87` · Space · Black hole** · [Shared art direction and integration](README.md)
 
 The road has gone dark. The only light comes from a thick, uneven ring of orange fire around an immense shadow. A broken instrument hangs in the darkness across from it.
@@ -36,9 +38,9 @@ Only the spherical core is solid black. Beveled ribbons of plasma orbit it at di
 
 Select **3D view** in the comparison and drag around a parked singularity. Check that the near edge crosses the core, the far edge disappears behind it and the lower arc clears the road. Press **Esc** to return to the chase camera.
 
-Adaptin Arc has 51 black holes, Pectate Spiral has 42 and Transferrin Twin has 13 per lap. The game places extra holes in open stretches of β-sheet, keeping at least 68 m between centers and leaving slide jumps clear.
+Adaptin Arc has 51 black holes, Pectate Spiral has 42 and Transferrin Twin has 13 per lap. The game places extra holes in open stretches of β-sheet, keeping at least 1.85 residues between centers and leaving slide jumps clear.
 
-Each [field](../../public/m87.js) reaches 72 m. The outer pull stays weak and adds to neighboring fields. Most of the force builds in the last few meters. A hull that passes within 2.73 m of the center spirals inward. The [suction sound](../../public/assets/effects/m87-infall.mp3) drops in pitch and cuts off as the ship disappears. The ship reappears in a safe lane after the same 1.82 seconds as a mega hit. Races run at normal speed while [`tidalClock`](../../public/themes.js) is off. The comparison still lets you change speed by hand.
+Each [field](../../public/m87.js) reaches 1.96 residues. The outer pull stays weak and adds to neighboring fields. The pull grows strongest close to the center. A hull that passes within 0.074 residues of the center spirals inward. The [suction sound](../../public/assets/effects/m87-infall.mp3) drops in pitch and cuts off as the ship disappears. The ship reappears in a safe lane after the same 1.82 seconds as a mega hit. Races run at normal speed while [`tidalClock`](../../public/themes.js) is off. The comparison still lets you change speed by hand.
 
 Use seed 114. The portrait crop starts at `portraitFocus: 0.73` and `portraitHeight: 0.37` to fit the lower arc between the mirror and the road. Compare the [panorama](../../public/assets/shadow-of-m87.webp), [bare paving](../../public/assets/shadow-of-m87-road.webp) and [radio telescope geometry](../../public/environments/shadow-of-m87.js) with the in-game frame above. [Redshift](../../public/scores/shadow-of-m87.js) puts a half-time bass line against a 148 BPM pulse.
 

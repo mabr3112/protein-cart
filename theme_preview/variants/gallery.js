@@ -6,7 +6,8 @@ const themes = [
   { id: 'orchid-flood', name: 'Orchid Flood', accent: '#ffadd8' },
 ]
 const grades = [20, 30, 40]
-const drops = [90, 132, 171]
+// Vertical drop at the mean residue spacing on the demonstration road.
+const drops = [1.77, 2.59, 3.35]
 const query = new URLSearchParams(location.search)
 let theme = themes.find(t => t.id === query.get('theme')) || themes[0]
 let grade = grades.find(n => n === Number(query.get('grade'))) || 40
@@ -86,7 +87,7 @@ function show() {
   $('element').textContent = label
   $('slopes').hidden = !slide
   $('source').textContent = slide ? '1GFL · A · 92–100' : '1Z4R · A · 18–36'
-  $('landmark').textContent = slide ? drops[grades.indexOf(grade)] + ' m drop' : '5 turns · 70 panels'
+  $('landmark').textContent = slide ? drops[grades.indexOf(grade)] + ' res drop' : '5 turns · 70 panels'
   $('how').textContent = slide
     ? 'Jump for a box over the large gap and a shield over the small one.'
     : 'Jump through the O₂ to avoid losing 20% speed. The two spikes on each turn move one panel per second.'
@@ -106,7 +107,7 @@ function show() {
     swatch.firstChild.src = photo(t.id, variant, 'deck')
     swatch.setAttribute('aria-pressed', theme === t)
     example.firstChild.src = slide ? photo(theme.id, grades[i], 'profile') : photo(t.id, 'ragged', 'chase')
-    example.lastChild.textContent = slide ? grades[i] + '% · ' + drops[i] + ' m' : t.name
+    example.lastChild.textContent = slide ? grades[i] + '% · ' + drops[i] + ' res' : t.name
     example.setAttribute('aria-pressed', slide ? grade === grades[i] : theme === t)
   })
   $('still').hidden = movie

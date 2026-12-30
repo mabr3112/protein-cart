@@ -6,7 +6,7 @@ Under CPU pressure, building new road sections caused intermittent drops across 
 
 ## Hitches during a crowded drive
 
-The stress test follows the same 12 karts at 65 m/s for 32 seconds of Fibronectin Run, through its first slide. It includes a mega-shot and a regular shot from the start. Chrome applies a 3× CPU slowdown to the game tab while GPU compositing stays on. Centrifuge and sulfur stay off. The table shows one instrumented run per version.
+The stress test follows the same 12 karts at about 1.22 res/s on average for 32 seconds of Fibronectin Run, through its first slide. It includes a mega-shot and a regular shot from the start. Chrome applies a 3× CPU slowdown to the game tab while GPU compositing stays on. Centrifuge and sulfur stay off. The table shows one instrumented run per version.
 
 | Version | Mean fps | Worst interval | Intervals ≥25 ms | Longest road update |
 | --- | ---: | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ All three runs stayed at 1920 × 1080. The original average hid stalls lasting u
 
 ## Same traffic, different effects
 
-The replay moves 12 karts through the same part of Lysozyme Sprint at 57 m/s with boosts, two shots, the mirror and the HUD. Each condition gets half a second to settle and five seconds of measurement. The test drives kart positions directly in a temporary room to isolate rendering from CPU driver decisions.
+The replay moves 12 karts through the same part of Lysozyme Sprint at about 1.55 res/s on average with boosts, two shots, the mirror and the HUD. Each condition gets half a second to settle and five seconds of measurement. The test drives kart positions directly in a temporary room to isolate rendering from CPU driver decisions.
 
 With `--readback`, WebGL still runs on the NVIDIA GPU while Chrome combines the game canvas and the HUD in software. The game can lower the canvas resolution automatically. These are the dimensions at the end of each window.
 
@@ -51,7 +51,7 @@ With forced software compositing at 150% scaling, frame rates varied even withou
 
 ## Live driving
 
-The final **19.67 km Fibronectin Run** with 11 CPU opponents, boosts, shots and items averaged **60.0 fps** with GPU compositing enabled and no artificial CPU slowdown. Across 71 measurement windows, the canvas stayed at 1920 × 1080. The p95 was 16.7 ms and the p99 was 16.8 ms. One of 21,076 measured intervals reached 25 ms or longer, peaking at 33.3 ms. This was a local headless Chrome run at 60 Hz. Higher refresh rates and the player's exact browser session remain untested.
+The final **368-residue Fibronectin Run** with 11 CPU opponents, boosts, shots and items averaged **60.0 fps** with GPU compositing enabled and no artificial CPU slowdown. Across 71 measurement windows, the canvas stayed at 1920 × 1080. The p95 was 16.7 ms and the p99 was 16.8 ms. One of 21,076 measured intervals reached 25 ms or longer, peaking at 33.3 ms. This was a local headless Chrome run at 60 Hz. Higher refresh rates and the player's exact browser session remain untested.
 
 Two 75-second runs with 11 CPU opponents used real keyboard input for steering, jumping, boosts, shots and items, with software compositing. Item encounters varied between runs, so the fixed replay above is the closer comparison.
 
@@ -67,7 +67,7 @@ Before the changes, the 99th percentile was 1.11 ms for a server tick, 3.7 ms fo
 
 The road now shares the two common corners of each textured tile and skips normals for unlit materials. When a fold brings several distant sections into range, the renderer builds up to 22 rows at a time. It attaches complete sections, keeping draw calls unchanged. Nearby sections, the initial grid and large jumps in camera position still load immediately.
 
-The following CPU measurements come from one pass over each course, calling `Road.update` every two metres without rendering. They measure peak time inside that function alone. Garbage collection and machine load affect the maximum.
+The following CPU measurements come from one pass over each course without rendering. Calls to `Road.update` used a fixed step equivalent to about 0.05 residues at the mean spacing on Lysozyme Sprint. The table shows peak time inside that function alone. Garbage collection and machine load affect the maximum.
 
 | Course | Longest update before | Longest update after |
 | --- | ---: | ---: |

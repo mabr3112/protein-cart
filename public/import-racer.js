@@ -14,7 +14,7 @@ export class RacerImporter {
     this.menu = menu
     this.speedFactor = 1
     $('racerPrivacy').textContent = solo ? 'Your file and racer stay in this tab.' :
-      'Files stay local. The room sees your label, Cα shape, helix/sheet pattern, pose and colors.'
+      'Files stay local. Everyone in this lobby can use your label, Cα shape, helix/sheet pattern, pose and colors until the host removes the racer.'
     $('racerLookup').onsubmit = e => {
       e.preventDefault()
       const id = $('racerPdbId').value.trim().toUpperCase()
@@ -217,12 +217,13 @@ export class RacerImporter {
     $('racerSource').textContent = engine.name + ' jets · ' + Math.round(refillSeconds(p)) + 's refill' + (this.data ? ' · ' + source : '')
   }
 
-  updateSpeed(track = this.track, factor = this.speedFactor) {
+  updateSpeed(track = this.track, factor = this.speedFactor, cruise = this.cruise) {
     this.track = track
     this.speedFactor = factor
+    this.cruise = cruise
     if (!this.active || !this.draft) return
     const engine = jets[this.picked.jet]
-    $('racerSpeed').textContent = track.residuesPerSecond(this.draft.top * engine.speed * factor).toFixed(1) + ' res/s'
-    $('racerAccel').textContent = (this.draft.launch * engine.acceleration * factor).toFixed(1) + ' m/s²'
+    $('racerSpeed').textContent = track.residuesPerSecond(this.draft.top * engine.speed * factor * cruise).toFixed(2) + ' res/s'
+    $('racerAccel').textContent = track.residuesPerSecond(this.draft.launch * engine.acceleration * factor).toFixed(2) + ' res/s²'
   }
 }

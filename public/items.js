@@ -3,7 +3,7 @@ import { residueBase } from './polymerase.js'
 
 export const MAX_AMMO = 3
 // Scale both ends of the swept hitbox and the visible fireball together.
-// The shooter's 12 m safety radius is independent of the projectile.
+// The shooter's safety radius is independent of the projectile.
 export const MEGA_SCALE = 0.8
 export const MEGA_HITBOX = {
   reach: 2.1 * MEGA_SCALE, tail: 1.2 * MEGA_SCALE,
@@ -12,6 +12,7 @@ export const MEGA_HITBOX = {
 export const BOX_START = 10
 export const PICKUP_RANGE = 210
 export const BOX_RESPAWN = 2
+export const ENERGY_RESPAWN = 3
 export const TELE_HOVER = 1.5
 export const TELE_WINDOW = 0.1
 export const TELE_DIVE = 0.3
@@ -27,6 +28,16 @@ export const SULFUR_TIME = 5
 export const GRAVITY_TIME = 8
 export const GRAVITY_FACTOR = 1.6
 export const SHOT_SPEEDS = { oxygen: 155, mega: 99.2, insulin: 148, tele: 210 }
+export const shieldDuration = weak => weak ? 5 : 10
+
+// Keep both pickups inside the available lane, even on a pinched ribbon.
+export function energyPair(items, item, center, span) {
+  const halfWidth = Math.min(item.kind === 'atp' ? 3.25 : 3, span * 0.48)
+  const reach = span - 2 * halfWidth
+  const x = Math.max(center - reach, Math.min(center + reach, item.x))
+  for (const sign of [-1, 1]) items.push({ ...item, x: x + sign * halfWidth, halfWidth })
+  return x
+}
 
 // Each column totals 100 before filtering. The front defends, the pack
 // trades shots and the back gets fuel. Interpolate through the middle.
@@ -40,9 +51,9 @@ export const rewards = {
   mega:    { name: 'Mega shot', color: '#ff9846', front: 3, middle: 5, back: 1 },
   insulin: { name: 'Insulin', color: '#ff86d3', front: 0, middle: 11, back: 1 },
   c14:     { name: 'C14', color: '#ffdb52', front: 0, middle: 7, back: 2 },
-  tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 24 },
+  tank:    { name: 'Full tank', color: '#ffd656', front: 0, middle: 10, back: 26 },
   iptg:    { name: 'IPTG', color: '#c9a0ff', front: 0, middle: 8, back: 17 },
-  gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, middle: 9, back: 3 },
+  gravity: { name: 'Centrifuge', color: '#c4a4ff', front: 0, middle: 9, back: 1 },
   glycine: { name: 'Glycine – backbone only', color: '#63fff5', front: 0, middle: 0, back: 5, comeback: true },
   tele:    { name: 'Telepathic shot', color: '#69bbff', front: 0, middle: 0, back: 5, comeback: true },
   super:   { name: 'Super boost', color: '#ffeb92', front: 0, middle: 0, back: 14, comeback: true },
@@ -64,9 +75,12 @@ export function rollReward(racers, p, random, tankFull = false, fullRails = fals
   for (const [kind, { front, middle, back, comeback: rare }] of Object.entries(rewards)) {
     if (kind === 'heme' && p.ammo >= MAX_AMMO) continue
     if (kind === 'glycine' && fullRails) continue
-    if ((rare && !comeback) || (kind === 'sugar' && tankFull) || (!target && (kind === 'tele' || kind === 'c14'))) continue
-    const weight = position <= 0.5 ? front + (middle - front) * position * 2
+    if ((kind === 'sugar' && tankFull) || (!target && (kind === 'tele' || kind === 'c14'))) continue
+    let weight = position <= 0.5 ? front + (middle - front) * position * 2
       : middle + (back - middle) * (position * 2 - 1)
+    if (rare && !comeback) weight = 0
+    // A rough race can earn rails at any rank, even in a solo time trial.
+    if (kind === 'glycine') weight += 3 * p.stats.falls
     if (!weight) continue
     total += weight
     pool.push([kind, total])

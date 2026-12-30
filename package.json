@@ -1,6 +1,6 @@
 {
   "name": "protein-cart",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,9 @@
   },
   "scripts": {
     "start": "node server.js --dev",
+    "desktop": "npm --prefix desktop start --",
+    "install:desktop": "node desktop/install.mjs",
+    "test:desktop": "node desktop/test.mjs",
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.js",
     "test:tutorial": "node test/tutorial.js",

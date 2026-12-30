@@ -311,7 +311,7 @@ export class CourseImporter {
     this.preview = new Overview(track)
     this.previewSource = source
     $('previewPdb').textContent = course.pdb
-    $('courseLength').textContent = (track.raceLength / 1000).toFixed(2) + ' km'
+    $('courseLength').textContent = track.raceResidues + ' residues'
     $('courseStats').textContent = course.ca.length + ' Cα · ' + (track.closed ? track.lapLabel : track.pads.length + ' pads')
     const slides = track.slides.length, ragged = track.raggedHelices.length
     $('courseElement').textContent = slides ? slides + (slides === 1 ? ' β-slide' : ' β-slides') :
@@ -360,7 +360,7 @@ export class CourseImporter {
     $('longCircuit').hidden = !track.closed || course.ca.length <= MAX_CIRCUIT
     $('longCircuit').textContent = 'Over 200 residues. This circuit will be very, very long. You can reduce the lap count in the lobby.'
     const h = course.helices.length, s = course.sheets.length
-    $('courseSource').textContent = track.closed ? (track.length / 1000).toFixed(2) + ' km per lap · ' +
+    $('courseSource').textContent = track.closed ? track.residues.length + ' residues per lap · ' +
       course.route.length + (course.route.length === 1 ? ' bridge' : ' bridges') :
       source || h + (h === 1 ? ' helix' : ' helices') + ' · ' + s + (s === 1 ? ' sheet' : ' sheets')
   }
@@ -467,7 +467,7 @@ export class CourseImporter {
       } else {
         name = this.data.pdb + ' Sprint'
         $('rangeHelp').textContent = 'Full chain by default. Positions start at the first Cα.' +
-          (chain.bridges.length ? ' Choose a circuit above to race laps.' : ' No same-chain disulfides 25 or more positions apart.')
+          (chain.bridges.length ? ' Choose a circuit above to race laps.' : ' No same-chain disulfides 25 or more residues apart.')
         course = courseFromChain(this.data.pdb, chain, first, last)
       }
       if ($('customName').value === this.autoName) $('customName').value = this.autoName = name

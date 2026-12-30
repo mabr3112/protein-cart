@@ -52,7 +52,7 @@ try {
     window.hud.inventory({ ...p, followTime: 0.5 })
   })
   assert.equal(await page.textContent('#windLabel'), 'Windschatten')
-  assert.equal(await page.locator('#wind').evaluate(el => el.style.getPropertyValue('--fill')), '0.5')
+  assert.equal(await page.locator('#wind').evaluate(el => el.style.getPropertyValue('--remaining')), '0.5')
   await page.evaluate(() => {
     const p = window.hud.race.racers[0]
     window.hud.inventory({ ...p, draft: 1.5 })
@@ -108,7 +108,7 @@ try {
   close((await box('#itemReel svg:last-child')).y, (await box('.rollWindow')).y + 1)
   await page.evaluate(() => {
     const p = hud.race.racers[0]
-    hud.inventory({ ...p, glycine: 4.5, testosterone: 9.5, iptg: 6, auto: 5, sulfur: 3, gravity: 4, kick: 1, shieldBoost: 1.5 })
+    hud.inventory({ ...p, barrier: 3, blocks: 1, weak: true, glycine: 4.5, testosterone: 9.5, iptg: 6, auto: 5, sulfur: 3, gravity: 4, kick: 1, shieldBoost: 1.5 })
     hud.roll('glycine')
   })
   assert.equal(await page.textContent('#rollName'), 'Glycine – backbone only')
@@ -118,6 +118,11 @@ try {
   assert.equal(await page.locator('#testosteroneTime').evaluate(el => el.style.getPropertyValue('--remaining')), '0.95')
   assert.equal(await page.textContent('#shieldBoostTime b'), '+10% · 2s')
   assert.equal(await page.locator('#timers span:visible').count(), 8)
+  assert.equal(await page.locator('#shieldTime').evaluate(el => el.style.getPropertyValue('--remaining')), '0.6')
+  for (const selector of ['#glycineTime', '#shieldTime']) assert.ok(await page.locator(selector).evaluate(el => {
+    const fill = getComputedStyle(el, '::before')
+    return Math.abs(parseFloat(fill.height) - el.clientHeight) < 1 && fill.transform !== 'none' && getComputedStyle(el.querySelector('b')).color === 'rgb(255, 255, 255)'
+  }))
   assert.ok(await page.isVisible('#effectStrip #shieldTime'))
   for (const [width, height] of [[1600, 900], [844, 390], [568, 320], [390, 844]]) {
     await page.setViewportSize({ width, height })
@@ -302,10 +307,18 @@ try {
     const { ClientRace, Hud } = await import('./client-race.js')
     const { collectBase } = await import('./polymerase.js')
     const track = new Track(courses.findIndex(c => c.theme === 'polymerase-drift'))
-    const entries = [{ car: 0, jet: 0, buffer: 0, id: 1, name: 'Astra' }]
+    const entries = [{ car: 0, jet: 0, buffer: 0, id: 1, name: 'Astra' },
+      { car: 0, jet: 0, buffer: 0, id: -1, name: 'CPU', bot: true }]
     const race = new Race(track, entries)
     const client = new ClientRace(track, entries, 1)
     const guide = new Hud(client, window.hud.sound)
+    window.drawDeadline = remaining => {
+      race.racers[0].finish = 12
+      race.endAt = 312
+      race.time = race.endAt - remaining
+      client.receive(race.snapshot(), race.time * 1000)
+      guide.draw(client.racers[1], race.time * 1000)
+    }
     const start = race.time
     window.drawGuide = elapsed => {
       race.time = start + elapsed
@@ -327,6 +340,22 @@ try {
   await page.evaluate(() => window.drawGuide(20))
   assert.equal(await page.locator('#baseTimers span:visible').count(), 4)
   assert.equal(await page.textContent('#timerA b'), '×2 · 5s')
+
+  await page.evaluate(() => window.drawDeadline(30.1))
+  assert.ok(await page.isHidden('#raceDeadline') && await page.isVisible('#skipWait'))
+  await page.evaluate(() => window.drawDeadline(30))
+  assert.equal(await page.textContent('#deadlineSeconds'), '30s')
+  for (const [width, height] of [[568, 320], [320, 568], [1366, 768]]) {
+    await page.setViewportSize({ width, height })
+    const banner = await box('#raceDeadline'), skip = await box('#skipWait')
+    assert.ok(skip.y > banner.y + banner.height && skip.y + skip.height <= height)
+    for (const selector of ['#cancelDeadline', '#skipWait']) {
+      assert.ok(await page.locator(selector).evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return document.elementFromPoint(x + width / 2, y + height / 2) === button
+      }), selector + ' stays clickable at ' + width + '×' + height)
+    }
+  }
 
   const renders = await page.evaluate(async () => {
     const sound = window.sound

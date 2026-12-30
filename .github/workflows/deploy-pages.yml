@@ -38,14 +38,16 @@ jobs:
           fi
       - uses: actions/deploy-pages@v5
         id: deployment
-      - name: Verify the public solo link and offline manifest
+      - name: Verify both public solo links and the offline manifest
         env:
           SITE: ${{ steps.deployment.outputs.page_url }}
           EXPECTED: ${{ inputs.site_hash }}
         shell: bash
         run: |
           for attempt in {1..20}; do
-            if curl -fsSL --max-time 15 "${SITE%/}/?play" -o index.html &&
+            if curl -fsSL --max-time 15 "${SITE%/}/" -o root.html &&
+               curl -fsSL --max-time 15 "${SITE%/}/?play" -o index.html &&
+               cmp -s root.html index.html &&
                curl -fsSL --max-time 15 "${SITE%/}/offline.js" -o offline.js &&
                [[ "$(cat index.html offline.js | sha256sum | cut -d' ' -f1)" == "$EXPECTED" ]]; then
               echo "The live game matches the tested build."
@@ -53,5 +55,5 @@ jobs:
             fi
             sleep 10
           done
-          echo "::error::The public solo link or offline manifest still differs from the tested build."
+          echo "::error::A public solo link or offline manifest still differs from the tested build."
           exit 1

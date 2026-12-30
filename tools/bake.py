@@ -115,19 +115,12 @@ def encode_model(xyz, indices, sections, details=(), bonds=()):
 
 
 def lineup(root):
-    """Read the six most efficient parent designs from the figure data."""
+    """Keep RAD35 as the sole design in the garage."""
     with (root / 'rad_names_mapping.csv').open() as f:
-        names = {int(row['rad_idx']): row['description'] for row in csv.DictReader(f)}
-    fits = []
-    for path in (root / 'experiments/rad/figure3_kinetic_data').glob('RAD*_mm_fit.json'):
-        number = int(path.name.split('_')[0][3:])
-        fit = json.loads(path.read_text())
-        fits.append(dict(id=f'RAD{number}', kcat=fit['vmax_fit'], km=fit['km_fit'] * 1000))
-    if len(fits) < 6:
-        raise ValueError('Missing kinetic fits')
-    for stat in sorted(fits, key=lambda x: -x['kcat'] / x['km'])[:6]:
-        model = names[int(stat['id'][3:])]
-        yield stat, root / 'manuscript/data/design_models' / (model + '.pdb')
+        model = next(row['description'] for row in csv.DictReader(f) if int(row['rad_idx']) == 35)
+    fit = json.loads((root / 'experiments/rad/figure3_kinetic_data/RAD35_mm_fit.json').read_text())
+    stat = dict(id='RAD35', kcat=fit['vmax_fit'], km=fit['km_fit'] * 1000)
+    yield stat, root / 'manuscript/data/design_models' / (model + '.pdb')
 
 
 def main():

@@ -1,4 +1,5 @@
 import { rng } from './random.js'
+import { energyPair } from './items.js'
 import { clamp, smooth, TAU, wrap } from './track-math.js'
 
 // Eleven brass panels per quadrant, then one open panel.
@@ -47,12 +48,10 @@ export function icebergs(track, items, seed) {
       const x = center + side * span * (bank ? 0.6 : 0.22)
       const variant = (start + sites.length) % BERG_SHAPES
       sites.push({ kind: 'iceberg', ca, d, x, halfWidth, depth: 0.52 * halfWidth, variant, side })
-      // Mark both routes. If the peak reaches the rail, put both sugars
-      // in the single opening, one near the centre and one farther out.
-      for (const lane of bank ? [0.08, 0.69] : [0.59, -0.81]) {
-        items.push({ kind: 'sugar', iceSugar: true, ca, d, x: center - side * lane * span,
-          halfWidth: Math.min(3, (lane < 0 ? 0.17 : 0.24) * span) })
-      }
+      // Keep the pair together on the wider bank, clear of the peak.
+      const room = (span + Math.abs(x - center) - halfWidth) / 2
+      const lane = center - side * (span - room)
+      energyPair(items, { kind: 'sugar', iceSugar: true, ca, d, x: lane }, lane, room)
     }
   }
   return sites
@@ -128,8 +127,7 @@ export function iceLane(race, p, goal, clearance = 3) {
     const dx = relative(site, p.x - site.x)
     if (Math.abs(dx) >= space && Math.abs(relative(site, goal - site.x)) >= space) continue
     if (!site.radius) {
-      // Drivers already on the narrow side can stay there. Steer toward
-      // that sugar instead of sending them back through the obstacle.
+      // Drivers already on the narrow side can stay there.
       const span = race.track.sample(site.d, 'span')
       const center = race.track.sample(site.d, 'offset')
       if (dx * site.side >= site.halfWidth && Math.abs(site.x - center) < 0.4 * span) {

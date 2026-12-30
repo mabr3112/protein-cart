@@ -29,7 +29,7 @@ const views = {
   translation: ['Yeast 80S  /  9R9O', 'The ribosome reads mRNA from 5′ to 3′, adding one residue per codon. Drag to rotate.'],
   sheet: ['Ras Relay  /  β-sheet', 'Shoot the pink lysozyme for sugar. Fire when the button glows.'],
   crest: ['Ras Relay  /  Ragged helix', 'Ribosomes follow the gold mRNA along the crest. A collision costs the same as a spike.'],
-  tunnel: ['Ras Relay  /  Inside helix', 'Two ribosomes circle each mRNA loop half a turn apart. Look for three sugars at each serine and threonine.'],
+  tunnel: ['Ras Relay  /  Inside helix', 'Two ribosomes circle each mRNA loop half a turn apart. Look for two sugars at each serine and threonine.'],
 }
 const section = {
   sheet: { start: track.polysome.sheets[2].d - 67, end: track.polysome.sheets[2].d + 67, time: 4.65 },

@@ -10,9 +10,9 @@ The trials use the game's WebGL renderer, kart and 60 Hz simulation. The three c
 
 ## β-slide
 
-The sample uses residues 92–100 of GFP Glow (1GFL, chain A). The selected grade is **40%**, a maximum drop of 40 units per 100 units of horizontal travel. The slope eases in, holds steady and levels out before the original exit bend. The gallery keeps all three settings. At 20%, 30% and 40%, the total drops are about 90, 132 and 171 game meters.
+The sample uses residues 92–100 of GFP Glow (1GFL, chain A). The selected grade is **40%**, a maximum drop of 40 units per 100 units of horizontal travel. The slope eases in, holds steady and levels out before the original exit bend. The gallery keeps all three settings. At 20%, 30% and 40%, the total drops are about 1.77, 2.59 and 3.35 residues, using the mean spacing on the sample road.
 
-The candidate selector looks for a sheet with at least 92 m of road, clear of cylinders and disulfide bridges, followed by at least 15° of steering over 72 m. It avoids entries sharper than 60° and aims for one qualifying sheet per 75 residues. The trial isolates one such stretch with a short approach and exit.
+The candidate selector looks for a sheet with at least 1.8 residues of road at that spacing, clear of cylinders and disulfide bridges, followed by at least 15° of steering over 1.4 residues. It avoids entries sharper than 60° and aims for one qualifying sheet per 75 residues. The trial isolates one such stretch with a short approach and exit.
 
 - The road widens by 15%. Speed rises by 38% and steering and drift control drop by half. The nose tilts 6.5° above level on the 40% grade. The skids leave fading contact traces.
 - Boosts add 80% of their usual extra speed and acceleration. The slide trial starts with three O₂ rounds and one mega shot. Press **1** to shoot O₂ and **2** to use an item, even while jumping.

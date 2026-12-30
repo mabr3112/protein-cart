@@ -215,7 +215,7 @@ test('Mitochondrion skips 30% of whole ATP showers without moving regular reward
     const rain = t.items.filter(o => o.rain)
     const rows = new Set(rain.map(o => o.d))
     assert.equal(rows.size, originalRows[i] - Math.round(originalRows[i] * 0.3))
-    assert.equal(rain.length, 3 * rows.size)
+    assert.equal(rain.length, 2 * rows.size)
     for (const o of rain) {
       const surface = t.section(o.d)
       assert.equal(o.kind, 'atp')

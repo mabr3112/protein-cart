@@ -146,7 +146,8 @@ test('Item box draws favor defense up front, combat in the pack and speed at the
   assert.equal(mid.shield + mid.single + mid.triple + mid.testosterone, 320)
   assert.equal(mid.insulin + mid.heme + mid.mega + mid.gravity + mid.c14, 380)
   assert.deepEqual([front.mega, mid.mega, back.mega], [30, 50, 10])
-  assert.equal(back.sugar + back.tank + back.iptg + back.super + back.testosterone, 780)
+  assert.equal(back.sugar + back.tank + back.iptg + back.super + back.testosterone, 800)
+  assert.equal(back.gravity, 10)
   assert.ok(back.tank > draws(field[1]).tank && draws(field[1]).tank > mid.tank)
   assert.equal(draws(field[0], true).sugar, undefined)
   for (const p of field.slice(1)) p.finish = 20
@@ -589,6 +590,7 @@ test('The telepathic shot clears other racers, hovers 90 ticks and accepts six f
     }
     assert.ok(!race.shots.length && !between.stun && !p.stun)
     assert.equal(leader.stun, when !== null && when >= 0 && when < 6 ? 0 : TELE_STUN)
+    assert.equal(leader.stats.lastTeleHit, leader.stun ? race.time : null)
     assert.equal(leader.blocks, 3)
   }
 })
@@ -943,4 +945,30 @@ test('Changing gravity mid-jump preserves height and never counts as another jum
   tick(race)
   assert.ok(!target.gravity && jumpHeight(target) > height)
   assert.equal(race.events.filter(([kind]) => kind === 'jump').length, 1)
+})
+
+test('Each fall increases Glycine odds at any rank without granting other comeback items or overriding Boomer', () => {
+  const race = start(4)
+  const [last, , second, first] = race.racers
+  first.d += 400
+  for (const p of [first, second, last]) {
+    const count = (fullRails = false) => {
+      let n = 0
+      for (let i = 0; i < 1000; i++) {
+        const reward = rollReward(race.racers, p, () => (i + 0.5) / 1000, false, fullRails)
+        if (reward === 'glycine') n++
+        if (p === first) assert.ok(!['tele', 'super'].includes(reward))
+      }
+      return n
+    }
+    let previous = count()
+    assert.equal(previous, p === last ? 50 : 0)
+    for (let falls = 1; falls <= 7; falls++) {
+      p.stats.falls = falls
+      const next = count()
+      assert.ok(next > previous)
+      previous = next
+    }
+    assert.equal(count(true), 0)
+  }
 })

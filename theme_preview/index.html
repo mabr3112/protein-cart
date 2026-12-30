@@ -327,29 +327,29 @@ const notes = [
   'Human DNA polymerase δ and PCNA grip the DNA on the left. The larger helix on the right shows the two grooves of B-DNA.',
 ]
 const circuits = [
-  ['Dot5 Dash', '2A4V', 'A', 156, 1460, 'Dot5 helps protect the yeast cell nucleus from reactive peroxides.'],
-  ['Tudor Ridge', '3NTK', 'A', 169, 285, 'Fruit flies need Tudor to form the cells that give rise to eggs and sperm.'],
-  ['OBP Iceway', '3FIQ', 'B', 157, 6607, 'Rat odorant-binding protein 1F holds scent molecules in a pocket.'],
-  ['Mog1 Junction', '1EQ6', 'A', 189, 8230, 'In yeast, Mog1 binds to Ran to help proteins enter the cell nucleus.'],
-  ['ITPase Run', '2CAR', 'A', 196, 3340, 'Human ITPase breaks down faulty building blocks of DNA and RNA.'],
-  ['Inositol Cyclone', '2BJI', 'A', 274, 5288, 'Inositol monophosphatase recycles a molecule cells use to relay signals.'],
-  ['Fibrillin Arc', '9JWR', 'A', 197, 120, 'Rice plants use fibrillin 5 to make an electron carrier for photosynthesis.'],
-  ['Glyoxalase Gorge', '1XM8', 'A', 254, 8814, 'Glyoxalase II helps plants clear a toxic by-product of sugar metabolism.'],
-  ['Starch Cascade', '4PYH', 'A', 293, 10566, 'DSP4 removes phosphate from starch so leaves can use it at night.'],
-  ['Reductase Rush', '1I7P', 'A', 272, 4841, 'This reductase passes electrons from NADH to cytochrome b5.'],
-  ['GCN5 Spiral', '1Z4R', 'A', 163, 3175, 'GCN5 adds acetyl groups to the histones DNA wraps around.'],
-  ['Arf2 Express', '1MR3', 'F', 177, 468, 'Arf2 helps yeast cells form tiny cargo carriers at the Golgi apparatus.'],
-  ['Atg7 Afterglow', '3T7F', 'A', 291, 6820, 'Atg7 helps yeast cells recycle their own parts through autophagy.'],
-  ['PCNA Climb', '3GPN', 'A', 253, 5880, 'Three PCNA subunits usually form a ring that slides along DNA.'],
+  ['Dot5 Dash', '2A4V', 'A', 156, 32, 'Dot5 helps protect the yeast cell nucleus from reactive peroxides.'],
+  ['Tudor Ridge', '3NTK', 'A', 169, 4, 'Fruit flies need Tudor to form the cells that give rise to eggs and sperm.'],
+  ['OBP Iceway', '3FIQ', 'B', 157, 140, 'Rat odorant-binding protein 1F holds scent molecules in a pocket.'],
+  ['Mog1 Junction', '1EQ6', 'A', 189, 182, 'In yeast, Mog1 binds to Ran to help proteins enter the cell nucleus.'],
+  ['ITPase Run', '2CAR', 'A', 196, 82, 'Human ITPase breaks down faulty building blocks of DNA and RNA.'],
+  ['Inositol Cyclone', '2BJI', 'A', 274, 132, 'Inositol monophosphatase recycles a molecule cells use to relay signals.'],
+  ['Fibrillin Arc', '9JWR', 'A', 197, 1, 'Rice plants use fibrillin 5 to make an electron carrier for photosynthesis.'],
+  ['Glyoxalase Gorge', '1XM8', 'A', 254, 223, 'Glyoxalase II helps plants clear a toxic by-product of sugar metabolism.'],
+  ['Starch Cascade', '4PYH', 'A', 293, 256, 'DSP4 removes phosphate from starch so leaves can use it at night.'],
+  ['Reductase Rush', '1I7P', 'A', 272, 96, 'This reductase passes electrons from NADH to cytochrome b5.'],
+  ['GCN5 Spiral', '1Z4R', 'A', 163, 78, 'GCN5 adds acetyl groups to the histones DNA wraps around.'],
+  ['Arf2 Express', '1MR3', 'F', 177, 10, 'Arf2 helps yeast cells form tiny cargo carriers at the Golgi apparatus.'],
+  ['Atg7 Afterglow', '3T7F', 'A', 291, 153, 'Atg7 helps yeast cells recycle their own parts through autophagy.'],
+  ['PCNA Climb', '3GPN', 'A', 253, 122, 'Three PCNA subunits usually form a ring that slides along DNA.'],
 ]
 const views = [
   ['circuit', 'Circuit'],
   ['grid', 'Grid', 'Lysozyme Sprint · Start'],
-  ['sheet', 'β-sheet', 'Lysozyme Sprint · 1,472 m'],
-  ['outside', 'Helix', 'Lysozyme Sprint · 380 m'],
-  ['inside', 'Tunnel', 'Lysozyme Sprint · 1,183 m'],
-  ['atp', 'ATP', 'T4 Overdrive · 440 m'],
-  ['rise', 'Rise', 'T4 Overdrive · 548 m'],
+  ['sheet', 'β-sheet', 'Lysozyme Sprint · Residue 42'],
+  ['outside', 'Helix', 'Lysozyme Sprint · Residue 7'],
+  ['inside', 'Tunnel', 'Lysozyme Sprint · Residue 35'],
+  ['atp', 'ATP', 'T4 Overdrive · Residue 12'],
+  ['rise', 'Rise', 'T4 Overdrive · Residue 14'],
   ['phones', 'Phones', 'Lysozyme Sprint & T4 Overdrive'],
 ]
 </script>
@@ -389,12 +389,12 @@ function view(index) {
   frame = (index + views.length) % views.length
   const [key, title, angle] = views[frame]
   const [id, name] = themes[selected]
-  const [route, pdb, chain, count, meters, note] = circuits[selected]
+  const [route, pdb, chain, count, residue, note] = circuits[selected]
   const circuit = key === 'circuit'
   const phones = key === 'phones'
   const caption = circuit ? route + ' · ' + pdb + ' · ' + chain : angle
   $('#course').textContent = caption
-  $('#note').textContent = circuit ? count + ' residues · ' + meters.toLocaleString('en') + ' m into the race. ' + note : notes[selected]
+  $('#note').textContent = circuit ? 'Residue ' + residue + ' of ' + count + ' · ' + note : notes[selected]
   $('#stage').classList.toggle('phones', phones)
   $('#stage').classList.toggle('circuit', circuit)
   const [a, b] = document.querySelectorAll('.frame img')

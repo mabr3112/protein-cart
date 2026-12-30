@@ -1,23 +1,23 @@
 # Grand Prix and course libraries
 
-Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#random-cup) in the lobby. Switch between **Standard**, **Wild folds** and **Disulfides** to change all four proteins in the selected cup. Each set visits all 16 themes once, in the same order. The 48 courses use different PDB entries. Distances below assume three laps for circuits. Everyone can browse the rotating previews. The host chooses **Use** to replace the current order or **Keep first race only** to return to a single race.
+Open **Grand Prix** between **Single Race** and [**Random Cup**](../README.md#random-cup) in the lobby. Switch between **Standard**, **Disulfides** and **Wild Folds** to change all four proteins in the selected cup. Each set visits all 16 themes once, in the same order. The 48 courses use different PDB entries. Distances below assume three laps for circuits. Everyone can browse the rotating previews. The host chooses **Use** to replace the current order or **Keep first race only** to return to a single race.
 
-| Set | Cup | First | Second | Third | Fourth | km |
+| Set | Cup | First | Second | Third | Fourth | Residues |
 | --- | --- | --- | --- | --- | --- | ---: |
-| Standard | Lantern Cup | Dot5 Dash | OBP Iceway | Tudor Ridge | Glyoxalase Gorge | 30.85 |
-| Standard | Orbit Cup | Mog1 Junction | ATP Synthase Spin | Fibrillin Arc | Inositol Cyclone | 36.08 |
-| Standard | Helix Cup | GCN5 Spiral | Arf2 Express | Reductase Rush | PCNA Climb | 38.49 |
-| Standard | Prism Cup | Starch Cascade | Ras Relay | Adaptin Arc | Atg7 Afterglow | 43.37 |
-| Wild folds | Lantern Cup | Myoglobin Run | Ferritin Vault | Tsr Hairpin | Tropomyosin Spire | 23.50 |
-| Wild folds | Orbit Cup | Milk Run | ADP/ATP Exchange | Crystallin Lens | Papain Slalom | 33.03 |
-| Wild folds | Helix Cup | TIM Barrel | OmpA Ramparts | GFP Glow | Carbonic Curves | 43.30 |
-| Wild folds | Prism Cup | Porin Passage | Transducin Wheel | Pectate Spiral | Fibronectin Run | 68.33 |
-| Disulfides | Lantern Cup | Crambin Crescent | Albumin Arch | Lipase Crossing | Barley Braids | 18.49 |
-| Disulfides | Orbit Cup | Ovalbumin Oval | Oxidase Circuit | BPTI Eclipse | RNase Triple Twist | 25.62 |
-| Disulfides | Helix Cup | Peroxidase Tide | Antibody Alley | Elastase Switchback | Copper Coil | 42.55 |
-| Disulfides | Prism Cup | Lactalbumin Links | Trypsin Turnpike | Transferrin Twin | Thaumatin Halo | 72.24 |
+| Standard | Lantern Cup | Dot5 Dash | OBP Iceway | Tudor Ridge | Glyoxalase Gorge | 736 |
+| Standard | Orbit Cup | Mog1 Junction | ATP Synthase Spin | Fibrillin Arc | Inositol Cyclone | 860 |
+| Standard | Helix Cup | GCN5 Spiral | Arf2 Express | Reductase Rush | PCNA Climb | 865 |
+| Standard | Prism Cup | Starch Cascade | Ras Relay | Adaptin Arc | Atg7 Afterglow | 987 |
+| Disulfides | Lantern Cup | Crambin Crescent | Albumin Arch | Lipase Crossing | Barley Braids | 513 |
+| Disulfides | Orbit Cup | Ovalbumin Oval | Oxidase Circuit | BPTI Eclipse | RNase Triple Twist | 579 |
+| Disulfides | Helix Cup | Peroxidase Tide | Antibody Alley | Elastase Switchback | Copper Coil | 975 |
+| Disulfides | Prism Cup | Lactalbumin Links | Trypsin Turnpike | Transferrin Twin | Thaumatin Halo | 1713 |
+| Wild Folds | Lantern Cup | Myoglobin Run | Ferritin Vault | Tsr Hairpin | Tropomyosin Spire | 838 |
+| Wild Folds | Orbit Cup | Milk Run | ADP/ATP Exchange | Crystallin Lens | Papain Slalom | 833 |
+| Wild Folds | Helix Cup | TIM Barrel | OmpA Ramparts | GFP Glow | Carbonic Curves | 907 |
+| Wild Folds | Prism Cup | Porin Passage | Transducin Wheel | Pectate Spiral | Fibronectin Run | 1361 |
 
-![The Wild Prism Cup in the second set](../theme_preview/course-sets/wild-prism.jpg)
+![The Wild Prism Cup in the Wild Folds set](../theme_preview/course-sets/wild-prism.jpg)
 
 ATP Synthase Spin and the Disulfides races begin with a three-second view of all observed protein chains. The rest of the structure fades away over 0.6 seconds, leaving the route in place before the camera moves in.
 
@@ -27,6 +27,8 @@ All these courses also work as single races and in custom series. Use **My track
 
 ## Points and awards
 
+- The first finish starts a five-minute deadline. Any racer can cancel the deadline during the final 30 seconds. Once all human racers finish, they can skip the wait for CPUs.
+- For a team tournament, the host enables the switch beside Start. Teams alternate down the grid and stay together across heats. The highest average points per starting racer wins. The podium shows the top scorers on the winning team.
 - First place earns one point per kart in that heat. Each following finisher receives one fewer. With four karts, finishing second earns three points. A DNF earns zero.
 - [Overall standings](../theme_preview/standings.jpg) show the latest place and time, points earned, running total and the gap to the leader. Arrows mark changes in the overall order. Equal totals use the latest race order, including progress for unfinished karts.
 - After each race, the standings stay up for 30 seconds. When every human racer presses **Skip wait** below the rankings, the next race starts or everyone returns to the lobby. Joining mid-series lets you watch without voting. Reconnect in the same tab within eight seconds to recover your seat and vote.
@@ -38,81 +40,81 @@ All these courses also work as single races and in custom series. Use **My track
 
 Sprints follow one author chain from the first model of the linked PDB entry. [ATP Synthase Spin](themes/03-mitochondrion.md) uses observed Cα positions 66–265 of chain D, residues 74–273 in the authors’ numbering. This section of the β subunit includes its nucleotide binding pocket. All other sprints use the full observed chain. Some entries cover a domain, construct or variant of a larger protein. The numbers describe the playable trace. A missing terminus contributes no extra road.
 
-The game reads helix and sheet spans from mmCIF annotations. It counts every remaining position as loop. The baker rejects gaps longer than 4.2 Å between successive Cα positions. Preview colors show the share of residues in each section. On circuits the two cysteines for each crossing count as bridge anchors. Sprint distances include the grid, finish straight and compressed helix axes.
+The game reads helix and sheet spans from mmCIF annotations. It counts every remaining position as loop. The baker rejects gaps longer than 4.2 Å between successive Cα positions. Preview colors show the share of residues in each section. On circuits the two cysteines for each crossing count as bridge anchors. Distances count the observed residues on the playable route. Multiply by the lap count for circuits.
 
 ### Standard
 
 The 16 standard courses have 150–300 observed residues. Helices account for 30–70% of the structured residues, with sheets making up the rest. Loops occupy at most 40% of the complete trace.
 
-| Course | PDB · chain | Default theme | Cα | Helix | Sheet | Loop | Helix share of structured | Loop share of all | km |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Dot5 Dash | [2A4V · A](https://www.rcsb.org/structure/2A4V) | Moonlit Valley | 156 | 68 | 35 | 53 | 66.0% | 34.0% | 6.19 |
-| OBP Iceway | [3FIQ · B](https://www.rcsb.org/structure/3FIQ) | Glass Tide | 157 | 34 | 71 | 52 | 32.4% | 33.1% | 7.40 |
-| Tudor Ridge | [3NTK · A](https://www.rcsb.org/structure/3NTK) | Winter Observatory | 169 | 48 | 63 | 58 | 43.2% | 34.3% | 7.48 |
-| Glyoxalase Gorge | [1XM8 · A](https://www.rcsb.org/structure/1XM8) | Lava Caldera | 254 | 118 | 62 | 74 | 65.6% | 29.1% | 9.79 |
-| Mog1 Junction | [1EQ6 · A](https://www.rcsb.org/structure/1EQ6) | Vesper Station | 189 | 55 | 73 | 61 | 43.0% | 32.3% | 8.57 |
-| ATP Synthase Spin | [6ZPO · D](https://www.rcsb.org/structure/6ZPO) | Mitochondrion | 200 | 85 | 39 | 76 | 68.5% | 38.0% | 8.14 |
-| Fibrillin Arc | [9JWR · A](https://www.rcsb.org/structure/9JWR) | Midnight Transit | 197 | 80 | 75 | 42 | 51.6% | 21.3% | 8.42 |
-| Inositol Cyclone | [2BJI · A](https://www.rcsb.org/structure/2BJI) | Crown of Storms | 274 | 118 | 66 | 90 | 64.1% | 32.8% | 10.95 |
-| GCN5 Spiral | [1Z4R · A](https://www.rcsb.org/structure/1Z4R) | Nuclear Tides | 163 | 67 | 47 | 49 | 58.8% | 30.1% | 6.69 |
-| Arf2 Express | [1MR3 · F](https://www.rcsb.org/structure/1MR3) | Golgi Narrows | 177 | 75 | 49 | 53 | 60.5% | 29.9% | 7.38 |
-| Reductase Rush | [1I7P · A](https://www.rcsb.org/structure/1I7P) | Crista Cathedral | 272 | 68 | 99 | 105 | 40.7% | 38.6% | 12.24 |
-| PCNA Climb | [3GPN · A](https://www.rcsb.org/structure/3GPN) | Polymerase Drift | 253 | 58 | 115 | 80 | 33.5% | 31.6% | 12.17 |
-| Starch Cascade | [4PYH · A](https://www.rcsb.org/structure/4PYH) | Orchid Flood | 293 | 127 | 76 | 90 | 62.6% | 30.7% | 11.88 |
-| Ras Relay | [5P21 · A](https://www.rcsb.org/structure/5P21) | Polysome Passage | 166 | 61 | 44 | 61 | 58.1% | 36.7% | 7.05 |
-| Adaptin Arc | [1B9K · A](https://www.rcsb.org/structure/1B9K) | Shadow of M87 | 237 | 49 | 102 | 86 | 32.5% | 36.3% | 11.48 |
-| Atg7 Afterglow | [3T7F · A](https://www.rcsb.org/structure/3T7F) | Last Spectrum | 291 | 90 | 96 | 105 | 48.4% | 36.1% | 12.96 |
+| Course | PDB · chain | Default theme | Residues | Helix | Sheet | Loop | Helix share of structured | Loop share of all |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dot5 Dash | [2A4V · A](https://www.rcsb.org/structure/2A4V) | Moonlit Valley | 156 | 68 | 35 | 53 | 66.0% | 34.0% |
+| OBP Iceway | [3FIQ · B](https://www.rcsb.org/structure/3FIQ) | Glass Tide | 157 | 34 | 71 | 52 | 32.4% | 33.1% |
+| Tudor Ridge | [3NTK · A](https://www.rcsb.org/structure/3NTK) | Winter Observatory | 169 | 48 | 63 | 58 | 43.2% | 34.3% |
+| Glyoxalase Gorge | [1XM8 · A](https://www.rcsb.org/structure/1XM8) | Lava Caldera | 254 | 118 | 62 | 74 | 65.6% | 29.1% |
+| Mog1 Junction | [1EQ6 · A](https://www.rcsb.org/structure/1EQ6) | Vesper Station | 189 | 55 | 73 | 61 | 43.0% | 32.3% |
+| ATP Synthase Spin | [6ZPO · D](https://www.rcsb.org/structure/6ZPO) | Mitochondrion | 200 | 85 | 39 | 76 | 68.5% | 38.0% |
+| Fibrillin Arc | [9JWR · A](https://www.rcsb.org/structure/9JWR) | Midnight Transit | 197 | 80 | 75 | 42 | 51.6% | 21.3% |
+| Inositol Cyclone | [2BJI · A](https://www.rcsb.org/structure/2BJI) | Crown of Storms | 274 | 118 | 66 | 90 | 64.1% | 32.8% |
+| GCN5 Spiral | [1Z4R · A](https://www.rcsb.org/structure/1Z4R) | Nuclear Tides | 163 | 67 | 47 | 49 | 58.8% | 30.1% |
+| Arf2 Express | [1MR3 · F](https://www.rcsb.org/structure/1MR3) | Golgi Narrows | 177 | 75 | 49 | 53 | 60.5% | 29.9% |
+| Reductase Rush | [1I7P · A](https://www.rcsb.org/structure/1I7P) | Crista Cathedral | 272 | 68 | 99 | 105 | 40.7% | 38.6% |
+| PCNA Climb | [3GPN · A](https://www.rcsb.org/structure/3GPN) | Polymerase Drift | 253 | 58 | 115 | 80 | 33.5% | 31.6% |
+| Starch Cascade | [4PYH · A](https://www.rcsb.org/structure/4PYH) | Orchid Flood | 293 | 127 | 76 | 90 | 62.6% | 30.7% |
+| Ras Relay | [5P21 · A](https://www.rcsb.org/structure/5P21) | Polysome Passage | 166 | 61 | 44 | 61 | 58.1% | 36.7% |
+| Adaptin Arc | [1B9K · A](https://www.rcsb.org/structure/1B9K) | Shadow of M87 | 237 | 49 | 102 | 86 | 32.5% | 36.3% |
+| Atg7 Afterglow | [3T7F · A](https://www.rcsb.org/structure/3T7F) | Last Spectrum | 291 | 90 | 96 | 105 | 48.4% | 36.1% |
 
-### Wild folds
+### Wild Folds
 
-The second set allows 150–400 observed residues and has no balance requirement. The roads get longer from the first heat of Lantern Cup to the last of Prism Cup. This order uses driving distance, since the helix compression can turn a long chain into a short race.
+Wild Folds allows 150–400 observed residues and has no balance requirement. The roads get longer from the first heat of Lantern Cup to the last of Prism Cup. This order uses driving distance, since the helix compression can turn a long chain into a short race.
 
 - **Lantern** starts with four chains whose structured regions are all helical. [Tropomyosin](https://www.rcsb.org/structure/1C1G) has a single 281-residue helix.
 - **Orbit** switches between a milk protein, a mitochondrial carrier, a lens protein and papain. Over half of Papain Slalom is loop by residue count.
 - **Helix** includes the barrel of [OmpA](https://www.rcsb.org/structure/1BXW), with no annotated helix, and the long winding loops of carbonic anhydrase II.
 - **Prism** ends with [pectate lyase C](https://www.rcsb.org/structure/1PLU), 62.2% loop, and [fibronectin repeats 7–10](https://www.rcsb.org/structure/1FNF), four consecutive β-sandwiches with no annotated helix.
 
-| Course | PDB · chain | Default theme | Cα | Helix | Sheet | Loop | Helix share of structured | Loop share of all | km |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Myoglobin Run | [1MBN · A](https://www.rcsb.org/structure/1MBN) | Moonlit Valley | 153 | 118 | 0 | 35 | 100.0% | 22.9% | 4.51 |
-| Ferritin Vault | [1IES · A](https://www.rcsb.org/structure/1IES) | Glass Tide | 174 | 128 | 0 | 46 | 100.0% | 26.4% | 5.51 |
-| Tsr Hairpin | [1QU7 · A](https://www.rcsb.org/structure/1QU7) | Winter Observatory | 227 | 218 | 0 | 9 | 100.0% | 4.0% | 6.46 |
-| Tropomyosin Spire | [1C1G · A](https://www.rcsb.org/structure/1C1G) | Lava Caldera | 284 | 281 | 0 | 3 | 100.0% | 1.1% | 7.02 |
-| Milk Run | [1BEB · A](https://www.rcsb.org/structure/1BEB) | Vesper Station | 156 | 25 | 57 | 74 | 30.5% | 47.4% | 7.42 |
-| ADP/ATP Exchange | [1OKC · A](https://www.rcsb.org/structure/1OKC) | Mitochondrion | 292 | 257 | 0 | 35 | 100.0% | 12.0% | 8.21 |
-| Crystallin Lens | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | Midnight Transit | 173 | 20 | 84 | 69 | 19.2% | 39.9% | 8.36 |
-| Papain Slalom | [9PAP · A](https://www.rcsb.org/structure/9PAP) | Crown of Storms | 212 | 58 | 42 | 112 | 58.0% | 52.8% | 9.04 |
-| TIM Barrel | [8TIM · A](https://www.rcsb.org/structure/8TIM) | Nuclear Tides | 247 | 117 | 39 | 91 | 75.0% | 36.8% | 9.71 |
-| OmpA Ramparts | [1BXW · A](https://www.rcsb.org/structure/1BXW) | Golgi Narrows | 172 | 0 | 102 | 70 | 0.0% | 40.7% | 9.81 |
-| GFP Glow | [1GFL · A](https://www.rcsb.org/structure/1GFL) | Crista Cathedral | 230 | 28 | 115 | 87 | 19.6% | 37.8% | 11.65 |
-| Carbonic Curves | [2CBA · A](https://www.rcsb.org/structure/2CBA) | Polymerase Drift | 258 | 41 | 76 | 141 | 35.0% | 54.7% | 12.14 |
-| Porin Passage | [2POR · A](https://www.rcsb.org/structure/2POR) | Orchid Flood | 301 | 19 | 178 | 104 | 9.6% | 34.6% | 15.78 |
-| Transducin Wheel | [1TBG · A](https://www.rcsb.org/structure/1TBG) | Polysome Passage | 340 | 26 | 160 | 154 | 14.0% | 45.3% | 16.30 |
-| Pectate Spiral | [1PLU · A](https://www.rcsb.org/structure/1PLU) | Shadow of M87 | 352 | 43 | 90 | 219 | 32.3% | 62.2% | 16.58 |
-| Fibronectin Run | [1FNF · A](https://www.rcsb.org/structure/1FNF) | Last Spectrum | 368 | 0 | 166 | 202 | 0.0% | 54.9% | 19.67 |
+| Course | PDB · chain | Default theme | Residues | Helix | Sheet | Loop | Helix share of structured | Loop share of all |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Myoglobin Run | [1MBN · A](https://www.rcsb.org/structure/1MBN) | Moonlit Valley | 153 | 118 | 0 | 35 | 100.0% | 22.9% |
+| Ferritin Vault | [1IES · A](https://www.rcsb.org/structure/1IES) | Glass Tide | 174 | 128 | 0 | 46 | 100.0% | 26.4% |
+| Tsr Hairpin | [1QU7 · A](https://www.rcsb.org/structure/1QU7) | Winter Observatory | 227 | 218 | 0 | 9 | 100.0% | 4.0% |
+| Tropomyosin Spire | [1C1G · A](https://www.rcsb.org/structure/1C1G) | Lava Caldera | 284 | 281 | 0 | 3 | 100.0% | 1.1% |
+| Milk Run | [1BEB · A](https://www.rcsb.org/structure/1BEB) | Vesper Station | 156 | 25 | 57 | 74 | 30.5% | 47.4% |
+| ADP/ATP Exchange | [1OKC · A](https://www.rcsb.org/structure/1OKC) | Mitochondrion | 292 | 257 | 0 | 35 | 100.0% | 12.0% |
+| Crystallin Lens | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | Midnight Transit | 173 | 20 | 84 | 69 | 19.2% | 39.9% |
+| Papain Slalom | [9PAP · A](https://www.rcsb.org/structure/9PAP) | Crown of Storms | 212 | 58 | 42 | 112 | 58.0% | 52.8% |
+| TIM Barrel | [8TIM · A](https://www.rcsb.org/structure/8TIM) | Nuclear Tides | 247 | 117 | 39 | 91 | 75.0% | 36.8% |
+| OmpA Ramparts | [1BXW · A](https://www.rcsb.org/structure/1BXW) | Golgi Narrows | 172 | 0 | 102 | 70 | 0.0% | 40.7% |
+| GFP Glow | [1GFL · A](https://www.rcsb.org/structure/1GFL) | Crista Cathedral | 230 | 28 | 115 | 87 | 19.6% | 37.8% |
+| Carbonic Curves | [2CBA · A](https://www.rcsb.org/structure/2CBA) | Polymerase Drift | 258 | 41 | 76 | 141 | 35.0% | 54.7% |
+| Porin Passage | [2POR · A](https://www.rcsb.org/structure/2POR) | Orchid Flood | 301 | 19 | 178 | 104 | 9.6% | 34.6% |
+| Transducin Wheel | [1TBG · A](https://www.rcsb.org/structure/1TBG) | Polysome Passage | 340 | 26 | 160 | 154 | 14.0% | 45.3% |
+| Pectate Spiral | [1PLU · A](https://www.rcsb.org/structure/1PLU) | Shadow of M87 | 352 | 43 | 90 | 219 | 32.3% | 62.2% |
+| Fibronectin Run | [1FNF · A](https://www.rcsb.org/structure/1FNF) | Last Spectrum | 368 | 0 | 166 | 202 | 0.0% | 54.9% |
 
 ### Disulfides
 
 Each lap follows one or more stretches of backbone. Read each row from left to right. A slash means a disulfide crossing. The last cysteine connects back to the first over the checkered bridge. Positions count observed Cα atoms from one on the author chain. A run with decreasing numbers follows the chain in reverse.
 
-| Course | PDB · chain | Default theme | Backbone runs | Cα | km per lap | km for 3 laps |
-| --- | --- | --- | --- | ---: | ---: | ---: |
-| Crambin Crescent | [1CRN · A](https://www.rcsb.org/structure/1CRN) | Moonlit Valley | 3 → 40 | 38 | 1.37 | 4.12 |
-| Albumin Arch | [1AO6 · A](https://www.rcsb.org/structure/1AO6) | Glass Tide | 120 → 165 | 46 | 1.38 | 4.15 |
-| Lipase Crossing | [1TCA · A](https://www.rcsb.org/structure/1TCA) | Winter Observatory | 22 → 64 | 43 | 1.67 | 5.01 |
-| Barley Braids | [1LIP · A](https://www.rcsb.org/structure/1LIP) | Lava Caldera | 3 → 28 / 73 → 87 / 48 → 50 | 44 | 1.74 | 5.21 |
-| Ovalbumin Oval | [1OVA · A](https://www.rcsb.org/structure/1OVA) | Vesper Station | 73 → 120 | 48 | 2.06 | 6.17 |
-| Oxidase Circuit | [1OCC · H](https://www.rcsb.org/structure/1OCC) | Mitochondrion | 19 → 54 | 36 | 1.22 | 3.65 |
-| BPTI Eclipse | [5PTI · A](https://www.rcsb.org/structure/5PTI) | Midnight Transit | 5 → 55 | 51 | 2.39 | 7.18 |
-| RNase Triple Twist | [5RSA · A](https://www.rcsb.org/structure/5RSA) | Crown of Storms | 26 → 40 / 95 → 110 / 58 → 84 | 58 | 2.87 | 8.62 |
-| Peroxidase Tide | [1HCH · A](https://www.rcsb.org/structure/1HCH) | Nuclear Tides | 11 → 91 | 81 | 2.78 | 8.33 |
-| Antibody Alley | [1CLY · H](https://www.rcsb.org/structure/1CLY) | Golgi Narrows | 22 → 96 | 75 | 3.71 | 11.14 |
-| Elastase Switchback | [1QNJ · A](https://www.rcsb.org/structure/1QNJ) | Crista Cathedral | 127 → 184 / 214 → 194 | 79 | 3.66 | 10.99 |
-| Copper Coil | [2C9V · A](https://www.rcsb.org/structure/2C9V) | Polymerase Drift | 57 → 146 | 90 | 4.03 | 12.09 |
-| Lactalbumin Links | [1A4V · A](https://www.rcsb.org/structure/1A4V) | Orchid Flood | 6 → 120 | 115 | 4.24 | 12.71 |
-| Trypsin Turnpike | [2PTN · A](https://www.rcsb.org/structure/2PTN) | Polysome Passage | 109 → 210 | 102 | 4.77 | 14.30 |
-| Transferrin Twin | [1A8E · A](https://www.rcsb.org/structure/1A8E) | Shadow of M87 | 116 → 135 / 329 → 192 | 158 | 6.22 | 18.66 |
-| Thaumatin Halo | [3AL7 · A](https://www.rcsb.org/structure/3AL7) | Last Spectrum | 9 → 204 | 196 | 8.86 | 26.58 |
+| Course | PDB · chain | Default theme | Backbone runs | Residues per lap | Residues for 3 laps |
+| --- | --- | --- | --- | ---: | ---: |
+| Crambin Crescent | [1CRN · A](https://www.rcsb.org/structure/1CRN) | Moonlit Valley | 3 → 40 | 38 | 114 |
+| Albumin Arch | [1AO6 · A](https://www.rcsb.org/structure/1AO6) | Glass Tide | 120 → 165 | 46 | 138 |
+| Lipase Crossing | [1TCA · A](https://www.rcsb.org/structure/1TCA) | Winter Observatory | 22 → 64 | 43 | 129 |
+| Barley Braids | [1LIP · A](https://www.rcsb.org/structure/1LIP) | Lava Caldera | 3 → 28 / 73 → 87 / 48 → 50 | 44 | 132 |
+| Ovalbumin Oval | [1OVA · A](https://www.rcsb.org/structure/1OVA) | Vesper Station | 73 → 120 | 48 | 144 |
+| Oxidase Circuit | [1OCC · H](https://www.rcsb.org/structure/1OCC) | Mitochondrion | 19 → 54 | 36 | 108 |
+| BPTI Eclipse | [5PTI · A](https://www.rcsb.org/structure/5PTI) | Midnight Transit | 5 → 55 | 51 | 153 |
+| RNase Triple Twist | [5RSA · A](https://www.rcsb.org/structure/5RSA) | Crown of Storms | 26 → 40 / 95 → 110 / 58 → 84 | 58 | 174 |
+| Peroxidase Tide | [1HCH · A](https://www.rcsb.org/structure/1HCH) | Nuclear Tides | 11 → 91 | 81 | 243 |
+| Antibody Alley | [1CLY · H](https://www.rcsb.org/structure/1CLY) | Golgi Narrows | 22 → 96 | 75 | 225 |
+| Elastase Switchback | [1QNJ · A](https://www.rcsb.org/structure/1QNJ) | Crista Cathedral | 127 → 184 / 214 → 194 | 79 | 237 |
+| Copper Coil | [2C9V · A](https://www.rcsb.org/structure/2C9V) | Polymerase Drift | 57 → 146 | 90 | 270 |
+| Lactalbumin Links | [1A4V · A](https://www.rcsb.org/structure/1A4V) | Orchid Flood | 6 → 120 | 115 | 345 |
+| Trypsin Turnpike | [2PTN · A](https://www.rcsb.org/structure/2PTN) | Polysome Passage | 109 → 210 | 102 | 306 |
+| Transferrin Twin | [1A8E · A](https://www.rcsb.org/structure/1A8E) | Shadow of M87 | 116 → 135 / 329 → 192 | 158 | 474 |
+| Thaumatin Halo | [3AL7 · A](https://www.rcsb.org/structure/3AL7) | Last Spectrum | 9 → 204 | 196 | 588 |
 
 ![All 16 bridge decks in play](../theme_preview/disulfides.jpg)
 
@@ -195,26 +197,26 @@ Open [**Proteins**](../theme_preview/gameplay/protein-racers.jpg) or **CPU racer
 
 Flags mark the next CPU lineup. The host fills up to 11 free seats, skipping proteins chosen by human players. The lineup rotates between events and stays together throughout a cup.
 
-| Kart preview | PDB · chains | Cα | Jets | Boost buffer | Driving profile |
-| --- | --- | ---: | --- | --- | --- |
-| [GFP](../theme_preview/rivals.jpg) | [1GFL · A](https://www.rcsb.org/structure/1GFL) | 230 | Plasma Twin | MOPS | RAD29 |
-| [Hemoglobin](../theme_preview/hemoglobin.jpg) | [2HHB · A–D](https://www.rcsb.org/structure/2HHB) | 574 | Solar Flare | HEPES | RAD26 |
-| [Insulin](../theme_preview/insulin.jpg) | [4INS · A + B](https://www.rcsb.org/structure/4INS) | 51 | Ion Comet | Phosphate | RAD30 |
-| [Ubiquitin](../theme_preview/ubiquitin.jpg) | [1UBQ · A](https://www.rcsb.org/structure/1UBQ) | 76 | Solar Flare | TRIS | RAD34 |
-| [Calmodulin](../theme_preview/calmodulin.jpg) | [1CLL · A](https://www.rcsb.org/structure/1CLL) | 144 | Plasma Twin | Phosphate | RAD35 |
-| [Lysozyme](../theme_preview/lysozyme.jpg) | [2VB1 · A](https://www.rcsb.org/structure/2VB1) | 129 | Ion Comet | TRIS | RAD32 |
-| [Myoglobin](../theme_preview/myoglobin.jpg) | [1MBN · A](https://www.rcsb.org/structure/1MBN) | 153 | Ion Comet | HEPES | RAD29 |
-| Antifreeze | [1EZG · A](https://www.rcsb.org/structure/1EZG) | 82 | Vortex Ring | Phosphate | RAD26 |
-| Sliding clamp | [2POL · A + B](https://www.rcsb.org/structure/2POL) | 732 | Pulse Trio | HEPES | RAD35 |
-| Aquaporin | [1J4N · A](https://www.rcsb.org/structure/1J4N) | 249 | Solar Flare | MOPS | RAD32 |
-| Crystallin | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | 173 | Pulse Trio | TRIS | RAD29 |
-| Avidin | [1AVD · A](https://www.rcsb.org/structure/1AVD) | 123 | Vortex Ring | MOPS | RAD30 |
-| Transducin | [1TBG · A + E](https://www.rcsb.org/structure/1TBG) | 408 | Pulse Trio | Phosphate | RAD34 |
-| Ferritin | [1FHA · A](https://www.rcsb.org/structure/1FHA) | 172 | Plasma Twin | TRIS | RAD35 |
-| Rhodopsin | [1U19 · A](https://www.rcsb.org/structure/1U19) | 348 | Vortex Ring | HEPES | RAD30 |
-| Amylase | [1SMD · A](https://www.rcsb.org/structure/1SMD) | 495 | Ion Comet | MOPS | RAD29 |
+| Kart preview | PDB · chains | Cα | Jets | Boost buffer |
+| --- | --- | ---: | --- | --- |
+| [GFP](../theme_preview/rivals.jpg) | [1GFL · A](https://www.rcsb.org/structure/1GFL) | 230 | Plasma Twin | MOPS |
+| [Hemoglobin](../theme_preview/hemoglobin.jpg) | [2HHB · A–D](https://www.rcsb.org/structure/2HHB) | 574 | Solar Flare | HEPES |
+| [Insulin](../theme_preview/insulin.jpg) | [4INS · A + B](https://www.rcsb.org/structure/4INS) | 51 | Ion Comet | Phosphate |
+| [Ubiquitin](../theme_preview/ubiquitin.jpg) | [1UBQ · A](https://www.rcsb.org/structure/1UBQ) | 76 | Solar Flare | TRIS |
+| [Calmodulin](../theme_preview/calmodulin.jpg) | [1CLL · A](https://www.rcsb.org/structure/1CLL) | 144 | Plasma Twin | Phosphate |
+| [Lysozyme](../theme_preview/lysozyme.jpg) | [2VB1 · A](https://www.rcsb.org/structure/2VB1) | 129 | Ion Comet | TRIS |
+| [Myoglobin](../theme_preview/myoglobin.jpg) | [1MBN · A](https://www.rcsb.org/structure/1MBN) | 153 | Ion Comet | HEPES |
+| Antifreeze | [1EZG · A](https://www.rcsb.org/structure/1EZG) | 82 | Vortex Ring | Phosphate |
+| Sliding clamp | [2POL · A + B](https://www.rcsb.org/structure/2POL) | 732 | Pulse Trio | HEPES |
+| Aquaporin | [1J4N · A](https://www.rcsb.org/structure/1J4N) | 249 | Solar Flare | MOPS |
+| Crystallin | [1HK0 · X](https://www.rcsb.org/structure/1HK0) | 173 | Pulse Trio | TRIS |
+| Avidin | [1AVD · A](https://www.rcsb.org/structure/1AVD) | 123 | Vortex Ring | MOPS |
+| Transducin | [1TBG · A + E](https://www.rcsb.org/structure/1TBG) | 408 | Pulse Trio | Phosphate |
+| Ferritin | [1FHA · A](https://www.rcsb.org/structure/1FHA) | 172 | Plasma Twin | TRIS |
+| Rhodopsin | [1U19 · A](https://www.rcsb.org/structure/1U19) | 348 | Vortex Ring | HEPES |
+| Amylase | [1SMD · A](https://www.rcsb.org/structure/1SMD) | 495 | Ion Comet | MOPS |
 
-Each CPU racer has a ribbon trace and a smoothed heavy-atom envelope from its own structure. The two jets clip directly to the fold. Hemoglobin has four separate chains and four hemes. Insulin has two chains and three highlighted disulfide bridges. Calmodulin carries four calcium ions. GFP highlights the chromophore region and myoglobin carries a single heme. Each CPU borrows the base speed and acceleration of the listed kart. Its own [size and helix-to-sheet ratio](../README.md#race-your-own-protein) then affect the ride. The profiles make no kinetic claims about these proteins.
+Each CPU racer has a ribbon trace and a smoothed heavy-atom envelope from its own structure. The two jets clip directly to the fold. Hemoglobin has four separate chains and four hemes. Insulin has two chains and three highlighted disulfide bridges. Calmodulin carries four calcium ions. GFP highlights the chromophore region and myoglobin carries a single heme. Stock racers and uploads use the same base stats. Each protein’s [size and helix-to-sheet ratio](../README.md#race-your-own-protein) determine how it drives.
 
 ## Rebuild the models and courses
 

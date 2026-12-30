@@ -11,7 +11,7 @@ import { foldMesh, ribbonPainter } from '../public/fold-mesh.js'
 import { cars, rivals, racerModel } from '../public/rivals.js'
 import { buffers, jets, KEY, moveKart, newDriver, Race, racerMass, setKeys, STEP, topSpeed } from '../public/race.js'
 import { ClientRace } from '../public/client-race.js'
-import { assertClose } from './race-helpers.js'
+import { assertClose, straightTrack } from './race-helpers.js'
 
 const track = new Track(0)
 const profile = (residues, helix = residues, sheet = 0) => proteinStats({ residues, helix, sheet })
@@ -29,16 +29,39 @@ test('The stock and CPU stats count the actual ribbon residues, excluding chain 
       assert.equal(model.sheet, ss.filter(code => code === 2).length, model.id)
     }
   }
-  for (const car of cars) {
-    assertClose(car.top, 47 + 6 * car.speed)
-    assertClose(car.launch, 16 + 13 * car.accel)
-    assert.equal(car.mass, 1)
+  for (const model of [...cars, ...rivals]) {
+    const stats = proteinStats(model)
+    for (const [key, value] of Object.entries(stats)) assert.equal(model[key], value, model.id + ' ' + key)
+    assert.ok(model.launch >= 23.75 && model.launch <= 26.25)
   }
-  for (const rival of rivals) {
-    const base = cars[rival.car].top / 1.15
-    assertClose(rival.top, base * (1.05 + 0.10 * rival.helix / (rival.helix + rival.sheet)))
-  }
+  assert.equal(cars[0].top, 53)
+  assert.equal(cars[0].launch, 25)
+  assertClose(rivals.find(r => r.id === '1FHA').top / rivals.find(r => r.id === '1EZG').top, 1.15 / 1.05)
   assert.ok(racerModel({ car: 0, rival: 0 }).handling > 1)
+})
+
+test('All roster entries and equivalent uploads use the same base speed and acceleration exactly once', () => {
+  const straight = straightTrack(20)
+  for (const [index, model] of [...cars, ...rivals].entries()) {
+    const { residues, helix, sheet } = model
+    const share = helix + sheet ? sheet / (helix + sheet) : 0.5
+    const speed = 53 * (1 - 0.1 * share / 1.15)
+    const acceleration = 25 * (1 - 0.05 * Math.tanh(1.35 * Math.log(residues / 200)))
+    const protein = checkedProtein([{
+      xyz: Array.from({ length: 3 * residues }, (_, i) => i),
+      ss: 'H'.repeat(helix) + 'E'.repeat(sheet) + '-'.repeat(residues - helix - sheet),
+    }])
+    const stock = index < cars.length ? { car: index } : { car: 0, rival: index - cars.length }
+    const lineup = [{ ...stock, id: 1 }, { id: 2, car: 0, protein }, { ...stock, id: -1, bot: true, difficulty: 0 }]
+    const race = new Race(straight, lineup, Math.random, 1)
+    for (const p of race.racers) {
+      setKeys(p, KEY.GAS)
+      moveKart(p, straight, STEP)
+      assertClose(p.v / STEP, acceleration * 0.85)
+      for (let i = 0; i < 180; i++) moveKart(p, straight, STEP)
+      assertClose(p.v, speed * 0.935 * (p.bot ? 0.9 : 1))
+    }
+  }
 })
 
 test('Size mainly matters in a shove, with little gain past 500 residues', () => {
@@ -325,7 +348,7 @@ test('A guest can equip a fold privately previewed in the browser, then change g
   assert.ok(!JSON.stringify(room.state()).includes('xyz'))
   guest.act('custom', { car: guest.player.car })
   assert.equal(guest.player.protein, undefined)
-  assert.equal(room.proteins.size, 0)
+  assert.equal(room.proteins.size, 1)
   for (let i = 0; i < 3; i++) guest.act('protein', data)
   assert.match(guest.packets('proteinError').at(-1).message, /wait/)
   assert.equal(room.proteins.size, 1)
@@ -347,6 +370,34 @@ test('The host validates colors and poses before replacing a racer and ignores e
     assert.equal(host.player.protein, model)
     assert.equal(room.proteinVersion, 1)
   }
+})
+
+test('Lobby uploads outlive their uploader and only the host can retire them', () => {
+  const room = new Room('test')
+  const host = connect(room), guest = connect(room)
+  host.act('join')
+  guest.act('join')
+  guest.act('protein', { label: 'Moon', chains: trace.chains })
+  const model = guest.player.protein
+  const version = model.version
+  guest.act('leave')
+  const late = connect(room)
+  late.act('join', { rival: 2, jet: 3 })
+  assert.deepEqual(late.packets('proteinLibrary').at(-1).racers, [model])
+  assert.deepEqual(late.packets('protein').at(-1).chains, trace.chains)
+  late.act('removeProtein', { version })
+  late.act('custom', { version, top: 999 })
+  assert.equal(late.player.protein, model)
+  assert.equal(late.player.rival, undefined)
+  assert.equal(late.player.jet, 3)
+  host.act('custom', { version })
+  late.act('ready', { ready: true })
+  host.act('removeProtein', { version })
+  assert.equal(late.player.ready, false)
+  assert.deepEqual(late.packets('proteinLibrary').at(-1).racers, [])
+  late.act('custom', { version })
+  for (const seat of room.seats) assert.equal(racerModel(seat), cars[0])
+  assert.equal(room.proteins.size, 0)
 })
 
 test('Same-label racers remain distinct across reconnects, multi-heat races and the awards', () => {
@@ -384,7 +435,7 @@ test('Same-label racers remain distinct across reconnects, multi-heat races and 
   assert.equal(connect(room).packets('protein').length, 0)
   assert.equal(room.proteins.size, 2)
   host.act('again')
-  assert.equal(room.proteins.size, 1)
+  assert.equal(room.proteins.size, 2)
   assert.equal(host.packets('protein').length, 2)
   assert.equal(host.player.protein.id, 'Fold')
 })

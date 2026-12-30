@@ -1,5 +1,7 @@
 # Gameplay feedback
 
+See the [December playtest checklist](PLAYTEST.md) for the latest changes. Short distances below use the average residue spacing on Lysozyme Sprint.
+
 ## Driving, track and items
 
 - [x] 1. Enlarge oxygen pickup hitboxes. Give sugar, ATP and shield pickups a larger increase. A jumping kart in reach of a shield must never pass above it.
@@ -7,7 +9,7 @@
 - [x] 3. Reduce handling by 20% globally.
 - [x] 4. Make karts follow bends less on their own across the course. Keep throttle behavior and the deliberate autopilot item.
 - [x] 5. On outside helices, make cysteine ooze yellow sulfur from a ring segment across about one quarter of the circumference.
-- [x] 6. Display speed in residues per second in place of km/h.
+- [x] 6. Display speed in residues per second.
 - [x] 7. Let shields absorb sulfur. The revised rules for slicks and shield breakage are in item 27.
 - [x] 8. Apply full tanks, three rounds of heme, IPTG and autopilot immediately on pickup. No inventory action should be required. Shorten autopilot by 20% from 10 to 8 seconds.
 - [x] 9. Add a random gravity item. It increases gravity for all opponents and shows a near-view visual cue only to affected players.
@@ -24,9 +26,9 @@
 
 - [x] 15. Record times at the line. Let every racer [boost through the arch and disappear](theme_preview/gameplay/finish.mp4) before changing views or showing results.
 - [x] 16. Shorten mega-shot downtime by 30% to 1.82 seconds. [Launch the kart into a tumble](theme_preview/gameplay/mega-tumble.mp4) for that entire time. Give control back on landing.
-- [x] 17. Reduce the mega-shot hitbox and visible fireball by 20%. Keep the warning and 12 m risk to the shooter.
+- [x] 17. Reduce the mega-shot hitbox and visible fireball by 20%. Keep the warning and 0.33 residues risk to the shooter.
 - [x] 18. Cap oxygen at three rounds, including Heme refills. Fire one O₂ on press and let the target accelerate or boost immediately after the speed loss.
-- [x] Reduce O₂ steering by another 30% and allow CPU shots to aim up to 1.35 m wide.
+- [x] Reduce O₂ steering by another 30% and allow CPU shots to aim up to 0.037 residues wide.
 - [x] Let regular O₂ pop one trailing lipid, remove a dropped slick or clear a natural slick for 2.8 seconds. Play the pop at impact.
 - [x] Reduce rocket boost volume by 30% at each slider setting.
 - [x] 19. Adjust box odds by position. Favor shields and lipids in front, attacks and shields in the pack, and speed items at the back.
@@ -53,7 +55,7 @@
 
 - [x] 32. Add C14 to item boxes. Press 2 to raise a jumpable proline wall ahead of the next racer for 30 seconds. Keep C14 if there’s no target or no room.
 - [x] 33. Raise the centrifuge to 1.6 g for opponents. Show violet spirals at the edges of their screens and an eight-second timer.
-- [x] 34. Keep normal jumps at 3.9 m. Apply the 20% jump height bonus only under Centrifuge. At 1.6 g the 2.925 m peak clears a Hard proline.
+- [x] 34. Keep normal jumps at 0.11 residues. Apply the 20% jump height bonus only under Centrifuge. At 1.6 g the 0.08 residues peak clears a Hard proline.
 - [x] 35. Give mega shots through item boxes. Press 2 or tap the active item to fire one without spending O₂.
 - [x] 36. Lengthen the item reel spin by 50% to 0.93 seconds and animate the winning item's name as it locks in.
 - [x] 37. Center the active item symbol above the speed indicator. Keep item names off the dashboard.
@@ -72,12 +74,12 @@
 - [x] 46. Give the insulin user one fuel bar per hit plus fuel drained from the opponent.
 - [x] 47. Show funny, stat-based player descriptions beside each race leaderboard. See the revised award rules below.
 - [x] 48. Guard every loop stretch of three or more consecutive glycines at every difficulty.
-- [x] 49. Add Glycine – backbone only for racers far behind. Give only that racer guardrails for 20 seconds.
+- [x] 49. Add Glycine – backbone only for racers far behind or those who have fallen. Give only that racer guardrails for 20 seconds.
 - [x] 50. Show prominent countdowns for timed items on the left of the race view, excluding shields.
 
 ## Disulfide circuits
 
-- [x] Add four Disulfides cups with four new RCSB proteins each. Keep bridge endpoints 25–199 positions apart for curated and random races.
+- [x] Add four Disulfides cups with four new RCSB proteins each. Keep bridge endpoints 25–199 residues apart for curated and random races.
 - [x] Let hosts set 1–9 laps, starting at three. Count laps at one shared gate and keep the drivers in race order across the line.
 - [x] Let imported tracks run both ways over any qualifying bridge or simple combination of bridges. Choose the starting bridge. Warn above 200 residues and allow longer routes.
 - [x] Give each of the 16 themes a [distinct bridge deck](theme_preview/disulfides.jpg). Show bridges in green on the map and preview.
@@ -97,7 +99,7 @@
 ## β-sheet slam follow-up
 
 - [x] Count down in seconds to a 0.28-second slam window near the peak. Keep the same timing at every speed.
-- [x] Boost a successful landing for one second, adding 8 m/s at normal pace. Raise the wall 10 m behind the landing.
+- [x] Boost a successful landing for one second, adding 0.22 res/s at normal pace. Raise the wall 0.27 residues behind the landing.
 - [x] Protect the kart from rival slams from the start of the dive through the landing boost. Smash temporary walls and pass fixed prolines without slowing.
 
 ## Testosterone and personal guardrails
@@ -126,11 +128,11 @@
 - [x] Freeze one segment per Glass Tide outer ring. Weight the center at 40%, each neighbor at 25% and the opposite side at 10%. Set ordinary drivers back, spend active boosts on impact and preserve Testosterone drivers’ speed and boost.
 - [x] Place seven iceberg shapes at sheet F, Y and W. Block two fifths of the road, mark the free lanes with sugar and aim ramps clear of the ice.
 - [x] Fly couriers between Vesper Station docks and over the pack. Draw zero, one or two carrier passes per race with probabilities of 12.5%, 75% and 12.5%.
-- [x] Fly carriers against traffic over clear gold β-sheets. Drop three bombs 30 m apart with a 1.75 s fall and 3.4 s blast. Mark the targets, keep one side clear, and warn the driver. Use mega-shot protection and stun rules. Skip β-slides and keep ordinary flybys on courses without a clear sheet. Check the full carrier against nearby roads and leave headroom for jumps, including on 2CIE.
-- [x] Put two cannons at each Vesper sheet threonine outside β-slides. Charge for one second every seven seconds. Fire 86% size mega shots upstream at 25 m/s, with at most 3 m of lateral travel per 10 m forward. Award a Stage II burst for jumping over a mega shot.
-- [x] Sweep seven lasers clockwise around each Vesper outer ring. Replace the pads with three sugars at each S, T, Y, N and Q. Keep half the pads in tunnels and sweep a laser across every third ring.
+- [x] Fly carriers against traffic over clear gold β-sheets. Drop three bombs 0.82 residues apart with a 1.75 s fall and 3.4 s blast. Mark the targets, keep one side clear, and warn the driver. Use mega-shot protection and stun rules. Skip β-slides and keep ordinary flybys on courses without a clear sheet. Check the full carrier against nearby roads and leave headroom for jumps, including on 2CIE.
+- [x] Put two cannons at each Vesper sheet threonine outside β-slides. Charge for one second every seven seconds. Fire 86% size mega shots upstream at 0.68 res/s, with at most 0.082 residues of lateral travel per 0.27 residues forward. Award a Stage II burst for jumping over a mega shot.
+- [x] Sweep seven lasers clockwise around each Vesper outer ring. Replace the pads with two sugars at each S, T, Y, N and Q. Keep half the pads in tunnels and sweep a laser across every third ring.
 - [x] On Polysome Passage, hover translating ribosomes over sheets. A direct shot at a moving lysozyme earns one sugar. Flying into it takes a hit.
-- [x] Replace Polysome crest spikes with moving ribosomes. In tunnels, place two ribosomes half a turn apart at every alanine, keep one pad in three and put three sugars at each serine and threonine.
+- [x] Replace Polysome crest spikes with moving ribosomes. In tunnels, place two ribosomes half a turn apart at every alanine, keep one pad in three and put two sugars at each serine and threonine.
 - [x] Choose about one slide per 75 residues from sheets with a clear approach and a bend at the exit. Widen it 15%, add 38% speed and halve both steering rates.
 - [x] Increase the racer’s upward tilt by 30% while keeping the 40% slope, draw fading contact traces and show the fall through jagged holes and broken edges. Jump for a box over large gaps or O₂ and shields over small gaps.
 - [x] Give boosts on β-slides 80% of their usual extra speed and acceleration. Keep their usual cost and duration, including when a boost starts before the descent.
@@ -140,7 +142,7 @@
 - [x] Keep both distant purple auroras and reduce the crossings over the road by a further 30%. Strengthen the seven bands and soften the paving on β-sheets. At each sheet Ser and Thr, leave a jagged gap under the vortex with a safe lane on each side. Jump through the half-transparent ring for a medium turbo and any suspended prize.
 - [x] Activate alternate claw sites each race on Orchid Flood sheets. Keep the claw’s reach clear of ramp approaches, jumps and landings. Warn with granular soil for two seconds before a branch reaches into traffic for four seconds. Swat racers within 18% of the road width toward their passing side with the crash of a falling tree. Limit attacks to three per five residues and two consecutive targets per driver on a sheet.
 - [x] Give Lava Caldera five eruption strengths. Rumble at levels 3–5. At level 5 shake the summit, sustain a louder rumble and halve visibility in peak ash. Average 350 residues between these largest eruptions.
-- [x] Darken M87 paving by 20% and reduce visibility by 20% with black fog. Light the amber lamps and the distant plasma ring. Add 30% more black holes where space permits and extend their pull to 72 m. A capture stops the ship for one mega stun before returning it to the same race distance.
+- [x] Darken M87 paving by 20% and reduce visibility by 20% with black fog. Light the amber lamps and the distant plasma ring. Add 30% more black holes where space permits and extend their pull to 1.96 residues. A capture stops the ship for one mega stun before returning it to the same race distance.
 - [x] Keep the M87 race clock and audio at normal speed for all racers and spectators. Leave the tidal clock disabled for now.
 - [x] Skip 30% of Mitochondrion’s ATP showers, rounded to the nearest whole row. Keep ordinary pickups in place.
 - [x] Drop a comet at each F, Y and W on Caldera sheets. Shake the road, block about a third of it for five seconds and burn and respawn drivers who enter the pool. Place two O₂ at each D, E, S and T and a ground shield at every K.
@@ -191,12 +193,12 @@ Compare the [wider road and smaller karts](theme_preview/gameplay/wide-road.jpg)
 - Join from a second browser, send a message and press **Ready**. Check both racers and their status above the chat. Expand the chat beside **Send** to see more of the conversation.
 - Open **Random Cup** and choose **From library**. Redraw one protein and change another race's theme. Check the other two races, then choose **Use Random Cup** to share the order.
 - As development host, press **Esc** during a race and open **Developer tuning**. Inertia sets how quickly steering and sideways motion respond. Speed scales the lobby preset. Handling changes the turn rate. The sliders run from 25% to 200% and apply to all racers on resume. **Reset all** restores all three to 100%. Inertia now matches the previous 130% setting.
-- Try 111% handling to approximate the previous turn rate. For Windschatten, stay within 36 m of a driver and no more than 3 m to the side for one second. Look for wind streaks beside the kart as the meter turns gold. Pull out and check the 1.5 s countdown.
+- Try 111% handling to approximate the previous turn rate. For Windschatten, stay within 0.98 residues of a driver and no more than 0.082 residues to the side for one second. Look for wind streaks beside the kart as the meter turns gold. Pull out and check the 1.5 s countdown.
 - Equip a RAD with Vortex Ring. Check for 99% jet speed, a 1.10 Race-Dalton reading and the Maglev boost sound. Hover over the mass bar to see 53% speed retained on a hit and 35% on a wall. Change back to Ion Comet and check for 1.00 Race-Dalton, 52% and 34%.
 - Press Jump within 150 ms of landing to chain two jumps. When violet spirals appear, jump closer to the obstacle. Centrifuge raises gravity by 60% for eight seconds for everyone except the user.
 - Check the item reel on the right. The name should pop into place as the reel stops. The active symbol should sit over speed even with a second item queued.
 - Press **2** with C14 behind another racer. Check the yellow wall ahead of them. Jump the wall, then try using another C14 while in the lead and check that you keep it.
-- On Lysozyme Sprint, take the cyan ramp at Phe3. Try different speeds and tap Jump during the 0.28-second green window. Check the landing boost and the pink wall 10 m behind you. Follow in another kart, slam through the wall and check that the sheet raises no second wall.
+- On Lysozyme Sprint, take the cyan ramp at Phe3. Try different speeds and tap Jump during the 0.28-second green window. Check the landing boost and the pink wall 0.27 residues behind you. Follow in another kart, slam through the wall and check that the sheet raises no second wall.
 - In T4 Overdrive (168L), look for the [sulfur spill at Cys97](theme_preview/gameplay/sulfur.png) on the outside of the helix.
 - Try **Proteins → Sliding clamp → Use setup**. The kart comes with Pulse Trio jets and HEPES. Switch back to a RAD with a swatch and change jets to see the top speed update.
 - Race with a friend. Fire with **1** and check the target can boost immediately. Fire a boxed mega shot with **2** or the touch item button. On the receiving side, keep the throttle down through the tumble. Check that you move as soon as the kart lands.

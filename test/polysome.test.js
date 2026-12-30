@@ -21,7 +21,7 @@ function approach(track, t, d, x) {
   return { race, p }
 }
 
-test('Inside each Polysome cylinder, keep one pad in three, orbit in pairs at A and offer three lanes at S or T', () => {
+test('Inside each Polysome cylinder, keep one pad in three, orbit in pairs at A and offer two sugars at S or T', () => {
   for (const track of tracks) {
     const { course, polysome } = track
     const ordinary = new Track(track.index, { ...course, theme: 'moonlit-valley' })
@@ -39,7 +39,7 @@ test('Inside each Polysome cylinder, keep one pad in three, orbit in pairs at A 
         const trait = course.traits[ca - 1]
         if (trait === 'A') expected.push(ca)
         const sugars = track.items.filter(o => o.ca === ca && o.kind === 'sugar')
-        assert.deepEqual(sugars.map(o => o.x), 'ST'.includes(trait) ? [-6.5, 0, 6.5] : [])
+        assert.deepEqual(sugars.map(o => o.x), 'ST'.includes(trait) ? [-3, 3] : [])
         for (const o of sugars) {
           const { race, p } = approach(track, seconds, o.d, o.x)
           race.collect(p, o.d - 0.1)

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { molecules } from '../public/assets/chemistry.js'
+import { racerModel, rivals } from '../public/rivals.js'
 import { rng } from '../public/random.js'
 import { Track } from '../public/track.js'
 import { ClientRace } from '../public/client-race.js'
@@ -74,15 +75,18 @@ test('A finisher and a spectator see the whole departure before switching to a l
 
 test('Even the final or solo pilot flies away before scoring, without extending the race cutoff', () => {
   for (const late of [false, true]) {
-    const entries = late ? [player, { ...player, id: 2 }] : [player]
+    const entries = late ? [player, { ...player, id: 2 }, { ...player, id: 3 }] : [player]
     const race = new Race(straight, entries)
-    const [p, trailing] = race.racers
+    const [p, trailing, winner] = race.racers
     race.time = 20
-    Object.assign(p, { d: straight.length - 0.2, v: 45, keys: KEY.GAS })
     if (late) {
-      race.endAt = race.time + STEP
+      Object.assign(winner, { d: straight.length - 0.1, v: 45, keys: KEY.GAS })
+      race.step()
+      race.snapshot()
+      race.time = race.endAt - STEP
       Object.assign(trailing, { d: straight.length - 1, x: 5, v: 45, keys: KEY.GAS })
     }
+    Object.assign(p, { d: straight.length - 0.2, v: 45, keys: KEY.GAS })
     race.step()
     const time = p.finish
     assert.ok(time && !race.done)
@@ -247,18 +251,18 @@ test('Dropped lipids spare the owner and jumps, and vanish even when a protected
   }
 })
 
-test('Race speed scales forward travel and boosts while steering and jump timing stay the same', () => {
+test('Race speed scales early acceleration while steering and jump timing stay the same', () => {
   for (const [speed, factor] of [0.7, 0.85, 1.05].entries()) {
     const race = new Race(straight, [player, { ...player, id: 2, bot: true }], Math.random, speed)
     const [p, bot] = race.racers
     const normal = newDriver(player, p.x, p.d)
-    assert.equal(topSpeed(p), topSpeed(normal) * factor)
+    assertClose(topSpeed(p), topSpeed(normal) * factor * (speed === 2 ? 1 : 1.1))
     assert.equal(bot.speedFactor, factor)
     for (const keys of [KEY.GAS, KEY.GAS | KEY.RIGHT, KEY.GAS | KEY.LEFT | KEY.DRIFT,
       KEY.GAS | KEY.BOOST, KEY.GAS | KEY.JUMP, KEY.BRAKE]) {
       for (const kart of [p, normal]) {
         kart.x = kart.d = kart.vx = 0
-        if (keys & KEY.DRIFT) kart.v = topSpeed(kart)
+        if (keys & KEY.DRIFT) kart.v = 25 * kart.speedFactor
         setKeys(kart, keys)
         advance(kart, 12)
       }
@@ -275,7 +279,7 @@ test('Race speed scales forward travel and boosts while steering and jump timing
   }
 })
 
-test('Only outward helices get 20% more radius on top of the default road scale', () => {
+test('Outside and ragged helices gain another 10% radius while tunnels stay unchanged', () => {
   const track = new Track(2, { ...straight.course, sheets: [[4, 8]], helices: [[11, 16]] })
   const [start, end] = track.sheets[0]
   assert.equal(track.trackWidth, 100)
@@ -283,7 +287,7 @@ test('Only outward helices get 20% more radius on top of the default road scale'
   assertClose(2 * track.sample(start + 14, 'span'), 19.8 * 1.5 * 1.05 * 1.1 * 1.3, 1e-6)
   assert.ok(2 * track.sample(end - 33, 'span') > 38 * 1.3)
   assert.ok(straight.frames.every(f => !f.guard))
-  for (const h of lyz.helices) assert.equal(h.radius, (h.inside ? 10.8 * 1.1 : 7.6 * 1.1 * 1.2) * 1.3)
+  for (const h of lyz.helices) assert.equal(h.radius, (h.inside ? 10.8 * 1.1 : 7.6 * 1.1 * 1.2 * 1.1) * 1.3)
   for (const f of track.frames) if (f.tube === 1) assert.equal(f.span, Math.PI * f.radius)
 })
 
@@ -750,7 +754,7 @@ test('CPUs hold drifts through corrections and earn both stages on bends, never 
     for (const event of ['drift', 'burst']) assert.ok(race.events.some(([kind]) => kind === event))
     const flat = new Race(straight, [bot], rng(42))
     while (!flat.done) flat.step()
-    assert.equal(flat.racers[0].stats.driftMeters, 0)
+    assert.equal(flat.racers[0].stats.driftResidues, 0)
   }
 })
 
@@ -951,4 +955,68 @@ test('Live tuning changes inertia, speed and turn rate independently on host and
   race.setTuning(defaultTuning)
   assertClose(p.v, 52)
   assert.equal(p.speedFactor, 1.05)
+})
+
+test('Faster cruising keeps the old Shift and stacked ceilings across jets, buffers, CPU levels and slides', () => {
+  const slideRoad = straightTrack(18)
+  for (const frame of slideRoad.frames) frame.slide = true
+  for (const [level, factor] of [0.7, 0.85, 1.05].entries()) {
+    const cruise = level === 2 ? 1 : 1.1
+    for (const jet of jets.keys()) for (const buffer of buffers.keys()) {
+      const models = [...cars.map((_, car) => ({ car })), ...rivals.map((_, rival) => ({ rival }))]
+      const lineup = models.flatMap((model, i) => [{ ...player, ...model, jet, buffer, id: i + 1 },
+        { ...player, ...model, jet, buffer, id: -i - 1, bot: true, difficulty: i % difficulties.length }])
+      const race = new Race(straight, lineup, Math.random, level)
+      for (const p of race.racers) {
+        const scale = factor * (p.bot ? difficulties[p.difficulty].speed : 1)
+        const car = racerModel(p)
+        const base = car.top * jets[jet].speed * scale
+        assertClose(topSpeed(p), base * cruise)
+        const extra = buffers[buffer].strength * car.boostStrength * scale
+        for (const sliding of [false, true]) for (const stacked of [false, true]) {
+          const road = sliding ? slideRoad : straight
+          const max = base * (sliding ? 1.38 : 1) + extra * (sliding ? 0.8 : 1) + (stacked ? 20 * scale : 0)
+          Object.assign(p, { d: 60, x: 0, v: max - 0.01, boosting: 1, kick: stacked ? 1 : 0, keys: KEY.GAS })
+          moveKart(p, road, STEP)
+          assertClose(p.v, max)
+        }
+      }
+    }
+  }
+})
+
+test('Accelerating from rest and pressing Shift at top speed preserves each peak on the host and client', () => {
+  for (const [level, factor] of [0.7, 0.85, 1.05].entries()) {
+    const race = new Race(straight, [player], Math.random, level)
+    const [p] = race.racers
+    race.time = 10
+    setKeys(p, KEY.GAS)
+    advance(p, 300)
+    const base = cars[0].top * jets[0].speed * factor
+    assertClose(p.v, base * (level === 2 ? 1 : 1.1))
+    const client = new ClientRace(straight, [player], p.id)
+    client.receive(JSON.parse(JSON.stringify(race.snapshot())), 0)
+    assert.equal(client.racers[0].cruiseScale, p.cruiseScale)
+    setKeys(p, KEY.GAS | KEY.BOOST)
+    for (let frame = 1; frame <= 45; frame++) {
+      moveKart(p, straight, STEP)
+      const now = frame * STEP * 1000
+      const predicted = client.animate(now, STEP, p.keys)
+      assertClose(predicted.v, p.v, 0.01)
+      if (frame % 3 === 0) client.receive(JSON.parse(JSON.stringify(race.snapshot())), now)
+    }
+    assertClose(p.v, base + buffers[0].strength * cars[0].boostStrength * factor)
+  }
+})
+
+test('Both drift stages retain 95% of the former bonus at the higher cruise, and Fast is unchanged', () => {
+  for (const [level, factor] of [0.7, 0.85, 1.05].entries()) {
+    const race = new Race(straight, [player], Math.random, level)
+    for (const stage of [1, 2]) {
+      const [p] = race.racers
+      Object.assign(p, { v: topSpeed(p), mini: 0.64, miniStage: stage, keys: KEY.GAS })
+      advance(p, 36)
+      assertClose(p.v, topSpeed(p) + 14 * (stage === 2 ? 1.3 : 1) * factor * (level === 2 ? 1 : 0.95))
+    }
+  }
 })

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { Track, trackLevels, TRACK_BEND, TRACK_WIDTH } from './public/track.js'
-import { buffers, cars, DEFAULT_RACE_SPEED, defaultTuning, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
-  rank, releaseControls, setKeys, STEP } from './public/race.js'
-import { courses, cups, customSlot, pointsForPlace, randomCup, RESULTS_SECONDS } from './public/circuits.js'
+import { buffers, cars, DEADLINE_WARNING, DEFAULT_RACE_SPEED, defaultTuning, difficulties, jets, KEY_MASK, MAX_PLAYERS, Race, raceSpeeds,
+  rank, releaseControls, setKeys, STEP, waitingForBots } from './public/race.js'
+import { courses, cups, customSlot, pointsForPlace, randomCup, RESULTS_SECONDS, teams } from './public/circuits.js'
 import { checkedDraw, CUP_SIZE } from './public/random-cup.js'
 import { raceAwards } from './public/awards.js'
 import { rivals } from './public/rivals.js'
@@ -11,12 +11,13 @@ import { DEFAULT_LAPS, MAX_LAPS } from './public/disulfides.js'
 import { checkedAppearance, checkedProtein } from './public/protein.js'
 import { courseTheme } from './public/themes.js'
 
+export const MAX_LOBBY_PROTEINS = 64
 const validIndex = (n, array) => Number.isInteger(n) && n >= 0 && n < array.length
 const cleanName = name => typeof name === 'string'
   ? [...name.replace(/[\p{C}]/gu, '').replace(/\s+/gu, ' ').trim()].slice(0, 15).join('')
   : ''
-const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty }) =>
-  ({ id, name, car, protein, jet, buffer, bot, rival, difficulty })
+const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty, team }) =>
+  ({ id, name, car, protein, jet, buffer, bot, rival, difficulty, team })
 
 // Each connection starts on the title screen. A seat is only occupied after join.
 export class Room {
@@ -44,6 +45,7 @@ export class Room {
     this.queueVersion++
     this.messages = []
     this.botLimit = MAX_PLAYERS - 1
+    this.teamMode = false
     this.difficulty = 1
     this.trackDifficulty = 0
     this.trackBend = trackLevels[this.trackDifficulty].bend
@@ -60,6 +62,7 @@ export class Room {
     this.race = null
     this.leg = 0
     this.points = {}
+    this.teamScores = []
     this.standings = []
     this.awards = []
     this.resetGrid()
@@ -145,22 +148,22 @@ export class Room {
       difficulty: this.difficulty, trackDifficulty: this.trackDifficulty, host: this.seats[0]?.id,
       raceSpeed: this.raceSpeed, trackWidth: this.trackWidth, trackBend: this.trackBend, laps: this.laps,
       development: this.development, tuning: this.tuning,
+      teamMode: this.teamMode, teamScores: this.teamMode && this.phase === 'results' ? this.teamScores : undefined,
       leg: this.leg, total: this.queue.length, cup: this.cup, next: this.queue[this.leg + 1]?.name,
       remaining: this.phase === 'results' ? Math.max(0, this.resetAt - this.now) : undefined,
       skipped: this.phase === 'results' ? this.race.racers.filter(p => p.skipped).map(p => p.id) : undefined,
+      endReason: this.phase === 'results' ? this.endReason : undefined,
       points: this.phase === 'results' ? this.points : undefined,
       standings: this.phase === 'results' ? this.standings : undefined,
       awards: this.phase === 'results' ? this.awards : undefined,
-      seats: this.seats.map(p => ({ ...describe(p), ready: p.ready, online: !!p.client })),
+      seats: this.seats.map((p, i) => ({ ...describe(p), ready: p.ready, online: !!p.client,
+        team: this.teamMode && this.phase === 'lobby' ? i % teams.length : this.race?.racers.find(r => r.id === p.id)?.team })),
       lineup: this.race?.racers.map(describe),
     }
   }
 
   announce() {
     const state = this.state()
-    // Keep a departing winner's fold until the awards are over.
-    const active = new Set([...state.seats, ...(state.standings || [])].map(p => p.protein?.version))
-    for (const version of this.proteins.keys()) if (!active.has(version)) this.proteins.delete(version)
     let playlist
     for (const c of this.clients) {
       if (c.watching && this.phase === 'lobby') this.identify(c, null)
@@ -187,9 +190,10 @@ export class Room {
         c.revision = this.revision
       }
       if ((c.player || c.watching) && c.proteinVersion !== this.proteinVersion) {
-        for (const [version, chains] of this.proteins) {
+        for (const [version, { chains }] of this.proteins) {
           if (version > c.proteinVersion) c.send({ type: 'protein', version, chains })
         }
+        c.send({ type: 'proteinLibrary', racers: Array.from(this.proteins.values(), entry => entry.model) })
         c.proteinVersion = this.proteinVersion
       }
       c.send(state)
@@ -276,7 +280,7 @@ export class Room {
       const rival = validIndex(msg.rival, rivals) ? msg.rival : undefined
       const seat = {
         id, key: randomUUID(), name: cleanName(msg.name) || 'Racer ' + id,
-        rival, car: rivals[rival]?.car ?? (validIndex(msg.car, cars) ? msg.car : this.seats.length % cars.length),
+        rival, car: 0,
         jet: validIndex(msg.jet, jets) ? msg.jet : 0,
         buffer: validIndex(msg.buffer, buffers) ? msg.buffer : 0, ready: false,
       }
@@ -312,9 +316,25 @@ export class Room {
         }
         return
       }
-      if (msg.type !== 'input' || !Number.isInteger(msg.keys) || msg.keys < 0 || msg.keys > KEY_MASK || (msg.keys & ~KEY_MASK)) return
       const driver = this.race.racers.find(r => r.id === p.id)
-      if (driver && !driver.finish) {
+      if (!driver || this.race.done) return
+      if (msg.type === 'cancelDeadline') {
+        const left = this.race.endAt - this.race.time
+        if (left > 0 && left <= DEADLINE_WARNING) {
+          this.race.endAt = Infinity
+          this.tickClients()
+        }
+        return
+      }
+      if (msg.type === 'skipWait') {
+        if (this.race.time < this.race.endAt && waitingForBots(this.race.racers)) {
+          this.race.waitSkipped = true
+          this.race.endAt = this.race.time
+        }
+        return
+      }
+      if (msg.type !== 'input' || !Number.isInteger(msg.keys) || msg.keys < 0 || msg.keys > KEY_MASK || (msg.keys & ~KEY_MASK)) return
+      if (!driver.finish) {
         if (msg.cancel === true) releaseControls(driver)
         else setKeys(driver, msg.keys)
         driver.lastInput = now
@@ -357,10 +377,24 @@ export class Room {
         try {
           const { chains, ...stats } = checkedProtein(msg.chains)
           const appearance = checkedAppearance(msg.appearance, (rivals[p.rival] ?? cars[p.car]).color)
-          const version = ++this.proteinVersion
-          this.proteins.set(version, chains)
+          const id = cleanName(msg.label) || 'Custom'
+          let model
+          for (const entry of this.proteins.values()) {
+            if (entry.model.id === id && JSON.stringify(entry.model.appearance) === JSON.stringify(appearance) &&
+                JSON.stringify(entry.chains) === JSON.stringify(chains)) {
+              model = entry.model
+              break
+            }
+          }
+          if (!model) {
+            if (this.proteins.size >= MAX_LOBBY_PROTEINS) throw new Error('Racer library full. The host can remove uploads under Proteins.')
+            const version = ++this.proteinVersion
+            model = { id, color: appearance.shell, appearance, version, ...stats }
+            this.proteins.set(version, { model, chains })
+          }
           p.rival = undefined
-          p.protein = { id: cleanName(msg.label) || 'Custom', color: appearance.shell, appearance, version, ...stats }
+          p.protein = model
+          client.send({ type: 'proteinEquipped' })
           p.nextProtein = Math.max(now, p.nextProtein || 0) + 500
           p.ready = false
         } catch (e) {
@@ -368,10 +402,23 @@ export class Room {
         }
         break
       }
+      case 'removeProtein':
+        if (!host || !this.proteins.delete(msg.version)) return
+        this.proteinVersion++
+        for (const seat of this.seats) {
+          if (seat.protein?.version !== msg.version) continue
+          seat.protein = undefined
+          seat.ready = false
+        }
+        break
       case 'custom':
-        if (validIndex(msg.rival, rivals)) {
+        if (msg.version !== undefined) {
+          const entry = this.proteins.get(msg.version)
+          if (!entry) return
+          p.protein = entry.model
+          p.rival = undefined
+        } else if (validIndex(msg.rival, rivals)) {
           p.rival = msg.rival
-          p.car = rivals[p.rival].car
           p.protein = undefined
         } else if (validIndex(msg.car, cars)) {
           p.car = msg.car
@@ -410,6 +457,8 @@ export class Room {
         if (this.development && Number.isInteger(msg.trackBend) &&
             msg.trackBend >= TRACK_BEND.min && msg.trackBend <= TRACK_BEND.max) bend = msg.trackBend
         const changeBend = bend !== this.trackBend
+        const changeTeams = typeof msg.teamMode === 'boolean' && msg.teamMode !== this.teamMode
+        if (changeTeams) this.teamMode = msg.teamMode
         if (changeCourse) this.queue[0] = this.tracks[msg.course]
         if (changeLevel) this.trackDifficulty = msg.trackDifficulty
         this.trackBend = bend
@@ -417,7 +466,7 @@ export class Room {
         if (changeLaps) this.laps = msg.laps
         if (changeWidth) this.trackWidth = msg.trackWidth
         if (changeCourse) this.edited()
-        else if (changeLevel || changeSpeed || changeWidth || changeBend || changeLaps) this.resetGrid()
+        else if (changeTeams || changeLevel || changeSpeed || changeWidth || changeBend || changeLaps) this.resetGrid()
         if (Number.isInteger(msg.bots) && msg.bots >= 0 && msg.bots < MAX_PLAYERS) this.botLimit = msg.bots
         if (validIndex(msg.difficulty, difficulties)) this.difficulty = msg.difficulty
         break
@@ -491,9 +540,19 @@ export class Room {
         if (!host || this.seats.slice(1).some(s => !s.ready || !s.client)) return
         const entries = this.seats.map(describe)
         for (const [i, rival] of this.botGrid().entries()) {
-          const { name, car, jet, buffer } = rivals[rival]
-          entries.push({ id: -i - 1, bot: true, rival, name, car, jet, buffer, difficulty: this.difficulty })
+          const { name, jet, buffer } = rivals[rival]
+          entries.push({ id: -i - 1, bot: true, rival, name, car: 0, jet, buffer, difficulty: this.difficulty })
           this.nextRival = (rival + 1) % rivals.length
+        }
+        if (this.teamMode) {
+          if (entries.length < teams.length) return
+          // Alternate humans first, then CPUs. Keep the starting roster size
+          // for scoring so a departure cannot raise a team's average.
+          this.teamScores = teams.map(() => ({ size: 0, points: 0 }))
+          for (const [i, entry] of entries.entries()) {
+            entry.team = i % teams.length
+            this.teamScores[entry.team].size++
+          }
         }
         this.start(entries)
         break
@@ -514,6 +573,7 @@ export class Room {
       const place = p.finish ? i + 1 : 0
       const earned = pointsForPlace(field.length, place)
       this.points[p.id] = (this.points[p.id] || 0) + earned
+      if (this.teamMode) this.teamScores[p.team].points += earned
       return { ...describe(p), place, finish: p.finish, earned }
     })
     // Stable sort breaks a points tie by the most recent heat's finish order.
@@ -539,6 +599,7 @@ export class Room {
     if (++this.steps % 3 === 0 || this.race.done) this.tickClients()
     if (this.race.done) {
       this.phase = 'results'
+      this.endReason = this.race.waitSkipped ? 'skipped' : this.race.racers.every(p => p.finish) ? 'finished' : 'timeout'
       this.scoreHeat()
       this.resetAt = now + 1000 * RESULTS_SECONDS
       this.announce()

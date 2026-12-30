@@ -3,6 +3,27 @@ import assert from 'node:assert/strict'
 import { collectPageErrors, joinLobby, launchChrome } from './browser-helpers.js'
 import { serve } from '../server.js'
 
+async function checkTitleButtons(page, published = false) {
+  await page.evaluate(() => document.fonts.ready)
+  const buttons = await page.locator('.title-actions > .button:visible').evaluateAll(nodes =>
+    nodes.map(el => ({
+      id: el.id, primary: el.classList.contains('primary'), top: el.offsetTop,
+      size: [el.offsetWidth, el.offsetHeight, parseFloat(getComputedStyle(el).fontSize)],
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    })))
+  const ids = ['join', 'tutorial', 'help']
+  if (published) ids.push('createPrivate')
+  assert.deepEqual(buttons.map(b => b.id), ids)
+  assert.deepEqual(buttons.filter(b => b.primary).map(b => b.id), ['join'])
+  assert.ok(buttons.every(b => b.fits))
+  const [play, tutorial] = buttons
+  assert.ok(tutorial.size.every((value, i) => value < play.size[i]))
+  for (const [i, button] of buttons.slice(1).entries()) {
+    assert.deepEqual(button.size, tutorial.size)
+    assert.ok(button.top >= buttons[i].top + buttons[i].size[1])
+  }
+}
+
 const game = await serve({ port: 0, local: true, development: true })
 const errors = [], sent = []
 let browser
@@ -13,13 +34,7 @@ try {
   page.on('websocket', ws => ws.on('framesent', frame => sent.push(JSON.parse(frame.payload).type)))
   await page.goto(game.urls[0])
   await page.waitForSelector('#join:enabled')
-  const cards = await page.locator('.title-actions > .primary').evaluateAll(nodes =>
-    nodes.map(n => [n.id, n.offsetWidth, n.offsetHeight, n.offsetTop]))
-  assert.deepEqual(cards.map(c => c[0]), ['join', 'tutorial', 'help'])
-  for (const [i, card] of cards.entries()) {
-    assert.deepEqual(card.slice(1, 3), cards[0].slice(1, 3))
-    if (i) assert.ok(card[3] > cards[i - 1][3])
-  }
+  await checkTitleButtons(page)
   await page.click('#gear')
   await page.click('#key-boost-0')
   await page.keyboard.press('b')
@@ -100,8 +115,34 @@ try {
   await page.waitForSelector('#activeItem[aria-label="Mega shot"]:visible')
   assert.equal(await page.getAttribute('#activeItem use', 'href'), '#ic-mega')
   await page.keyboard.press('2')
+  await prompt('Practice race')
+  assert.equal(await page.textContent('#lessonStep'), 'Tutorial · 13 / 13')
+  await page.waitForSelector('#tags .tag:nth-child(4)', { state: 'attached' })
+  assert.deepEqual(await page.locator('#tags .tag').allTextContents(), ['You', 'GFP', 'Insulin', 'Ubiquitin'])
+  assert.equal(await page.locator('#lane i').count(), 4)
+  await ok()
+  await page.waitForSelector('#launchHint[data-state=now] #launchGauge:visible')
+  assert.ok(await page.isHidden('#practiceHint'))
+  await page.keyboard.down('ArrowUp')
+  await page.keyboard.press('b')
+  await page.waitForSelector('#progress:not(.onGrid):visible')
+  assert.equal(await page.textContent('#field'), '/ 4')
+  assert.equal(await page.textContent('#lap'), 'Lap 1 / 2')
+  assert.ok(await page.isVisible('#map'))
+  await page.waitForFunction(() => document.getElementById('lap').textContent === 'Lap 2 / 2', null, { timeout: 90000 })
+  assert.ok(await page.isHidden('#lesson'))
+  await page.waitForSelector('#lesson[open]', { timeout: 90000 })
+  await page.keyboard.up('ArrowUp')
   await prompt('Tutorial complete')
-  await page.click('#lessonOK')
+  assert.match(await page.textContent('#lessonText'), /You finished (1st|2nd|3rd|4th) of 4 in \d+:\d\d\.\d\d\./)
+  assert.ok(await page.isHidden('#skipWait'))
+  await page.click('#lessonReplay')
+  await prompt('Practice race')
+  await ok()
+  await page.waitForSelector('#race.grid')
+  assert.equal(await page.textContent('#lap'), 'Lap 1 / 2')
+  await page.keyboard.press('Escape')
+  await page.click('#quitRace')
   await page.waitForSelector('#title:visible')
   assert.deepEqual(sent, ['hello'])
   assert.equal(game.room.seats.length, 0)
@@ -112,6 +153,8 @@ try {
   const phone = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true })
   collectPageErrors(phone, errors)
   await phone.goto(game.urls[0])
+  await phone.waitForSelector('#join:enabled')
+  await checkTitleButtons(phone)
   await phone.tap('#tutorial')
   assert.equal(await phone.textContent('#lessonTitle'), 'Start boost')
   assert.equal(await phone.textContent('#lessonText kbd'), '⚡')
@@ -132,8 +175,41 @@ try {
   await phone.tap('#quitRace')
   await phone.waitForSelector('#title:visible')
   assert.equal(game.room.seats.length, 1)
+  await page.close()
+  await phone.close()
+
+  const published = await serve({ port: 0, local: true, publicUrl: 'https://cart.example.test' })
+  try {
+    const online = await browser.newPage()
+    collectPageErrors(online, errors)
+    await online.goto(published.urls[0])
+    await online.waitForSelector('#createPrivate:visible')
+    for (const [width, height] of [[1366, 768], [390, 844], [568, 320]]) {
+      await online.setViewportSize({ width, height })
+      await checkTitleButtons(online, true)
+    }
+    // Let a public room appear while the phone is still on the title screen.
+    await online.setViewportSize({ width: 320, height: 568 })
+    const host = await browser.newPage()
+    collectPageErrors(host, errors)
+    await host.goto(published.urls[0])
+    await host.click('#join')
+    await online.waitForSelector('#publicLobbies:visible')
+    await checkTitleButtons(online, true)
+    const logo = await online.locator('h1').boundingBox()
+    const preview = await online.locator('#hero').boundingBox()
+    const play = await online.locator('#join').boundingBox()
+    assert.ok(preview.y >= logo.y + logo.height && preview.y + preview.height <= play.y)
+    await online.click('#createPrivate')
+    await online.waitForSelector('#lobby:visible')
+    assert.equal(await online.textContent('#lobbyTitle'), 'Private lobby')
+    await host.close()
+    await online.close()
+  } finally {
+    await published.close()
+  }
   assert.deepEqual(errors, [])
-  console.log('Tutorial passed with a remapped boost, all twelve lessons, local pause, touch controls and lobby return.')
+  console.log('All 13 lessons, two laps, replay, remapped boost, pause, touch controls, title buttons and private lobby passed.')
 } finally {
   await browser?.close()
   await game.close()

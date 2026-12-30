@@ -1,4 +1,5 @@
 import { KEY } from './race.js'
+import { formatTime } from './client-race.js'
 
 const $ = id => document.getElementById(id)
 const touchLabels = {
@@ -52,10 +53,15 @@ export function showLesson(race, settings) {
     bar.className = i < index ? 'past' : i === index ? 'current' : ''
     return bar
   }))
-  instruction($('lessonText'), lesson?.text ?? 'In a race, hold [gas] to accelerate. You can repeat this tutorial from the main menu.', settings)
+  if (lesson) instruction($('lessonText'), lesson.text, settings)
+  else {
+    const place = ['1st', '2nd', '3rd', '4th'][race.place - 1]
+    $('lessonText').textContent = 'You finished ' + place + ' of ' + race.racers.length + ' in ' + formatTime(race.driver.finish) + '.'
+  }
   $('lessonOK').textContent = lesson ? 'OK' : 'Main menu'
   $('lessonSkip').hidden = !retry
   $('lessonExit').hidden = !lesson
+  $('lessonReplay').hidden = !!lesson
   if (!$('lesson').open) $('lesson').showModal()
   $('lessonOK').focus({ preventScroll: true })
 }
@@ -63,6 +69,7 @@ export function showLesson(race, settings) {
 export function showHint(race, settings) {
   const box = $('practiceHint')
   const hint = race.hint
+  if (!hint) return
   if (!box.hidden && box.dataset.hint === hint) return
   box.hidden = false
   box.dataset.hint = hint

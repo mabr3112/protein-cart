@@ -185,6 +185,43 @@ test('Awards use unique rivals, falls, sugars and stolen fuel from just this hea
   assert.match(raceAwards(race.racers, open.length)[0].detail, /12 bars/)
 })
 
+test('Victim counts only a landed tele shot in the last 15 seconds of that racer’s heat', () => {
+  const race = new Race(open, field)
+  const [winner, late, early, armored, dnf] = race.racers
+  const shot = { kind: 'tele', owner: dnf.id }
+  race.time = 10
+  race.blast(late, shot)
+  race.time = 30
+  for (const p of [late, early, dnf]) race.blast(p, shot)
+  race.blast(winner, { kind: 'mega', owner: dnf.id })
+  race.time = 34
+  armored.testosterone = 5
+  race.blast(armored, shot)
+  winner.finish = 35
+  late.finish = 45
+  early.finish = 45 + STEP
+  armored.finish = 46
+  winner.stats.jumps = 100
+  const cards = raceAwards(race.racers, open.length)
+  assert.deepEqual(cards.filter(a => a.title === 'Victim'), [
+    { id: late.id, title: 'Victim', icon: 'tele', detail: 'got hit by tele-shot before the finish line.' },
+  ])
+  assert.equal(cards.length, 3)
+})
+
+test('Every late tele victim gets one card even when the usual three slots fill up', () => {
+  const race = new Race(open, field)
+  race.time = 40
+  for (const [i, p] of race.racers.entries()) {
+    p.bot = i >= 2
+    if (i) race.blast(p, { kind: 'tele', owner: field[0].id })
+    p.finish = 45 + i
+  }
+  const cards = raceAwards(race.racers, open.length)
+  assert.deepEqual(cards.filter(a => a.title === 'Victim').map(a => a.id), field.slice(1).map(p => p.id))
+  assert.ok(cards.some(a => a.id === field[0].id))
+})
+
 test('Heat highlights count powered slipstream distance, jumps, shields, smashed walls and boxes', () => {
   const race = new Race(open, field.slice(0, 2), () => 0)
   race.time = 15
@@ -192,14 +229,14 @@ test('Heat highlights count powered slipstream distance, jumps, shields, smashed
   Object.assign(p, { d: 10, x: 0, v: 40, keys: KEY.GAS })
   Object.assign(q, { d: 34, x: 0, v: 40, keys: KEY.GAS })
   for (let i = 0; i < 59; i++) race.step()
-  assert.equal(p.stats.draftMeters, 0)
+  assert.equal(p.stats.draftResidues, 0)
   const launch = p.d
   p.jumpTap = true
   race.step()
   while (p.jump) race.step()
-  assertClose(p.stats.airMeters, p.d - launch)
-  assertClose(p.stats.draftMeters, p.d - launch)
-  assert.equal(q.stats.draftMeters, 0)
+  assertClose(p.stats.airResidues, open.residueDistance(launch, p.d))
+  assertClose(p.stats.draftResidues, open.residueDistance(launch, p.d))
+  assert.equal(q.stats.draftResidues, 0)
 
   giveItem(p, 'shield')
   race.impact(p, { kind: 'oxygen', owner: q.id })
@@ -219,8 +256,8 @@ test('Heat highlights count powered slipstream distance, jumps, shields, smashed
 
 test('New highlights can each win a card and only the ram award uses the coroner line', () => {
   for (const [stat, n, detail] of [
-    ['draftMeters', 830.4, '830 m with a slipstream boost.'],
-    ['airMeters', 431.6, 'Covered 432 m in the air.'],
+    ['draftResidues', 22.4, '22.4 residues with a slipstream boost.'],
+    ['airResidues', 11.6, 'Covered 11.6 residues in the air.'],
     ['shieldSaves', 3, 'Shields stopped 3 hits.'],
     ['wallsBroken', 1, 'Smashed through 1 barrier.'],
     ['boxes', 1, 'Opened 1 item box.'],
@@ -234,10 +271,10 @@ test('New highlights can each win a card and only the ram award uses the coroner
   }
   const { racers } = new Race(open, field)
   racers[0].stats.rams = 4
-  racers[1].stats.driftMeters = 600
+  racers[1].stats.driftResidues = 16
   const cards = raceAwards(racers, open.length)
   assert.deepEqual(cards.filter(a => /coroner/i.test(a.detail)).map(a => a.id), [racers[0].id])
-  assert.ok(cards.some(a => a.detail.includes('600 m')))
+  assert.ok(cards.some(a => a.detail.includes('16 residues')))
 })
 
 test('Three distinct cards cover quiet races, with one driver per card when possible', () => {
@@ -258,13 +295,13 @@ test('Extreme stats win over routine results while two human racers keep a place
   // On a long circuit everyone can rack up nearly a hundred boosts.
   for (const p of racers) p.stats.boosts = 90
   pilot.stats.slams = 2
-  guest.stats.driftMeters = 430
+  guest.stats.driftResidues = 11.5
   a.stats.jumps = 55
   b.stats.walls = 35
   c.stats.backfires = 12
   const cards = raceAwards(racers, open.length)
   assert.deepEqual(cards.map(a => a.id), [c.id, guest.id, pilot.id])
-  assert.match(cards[1].detail, /430 m/)
+  assert.match(cards[1].detail, /11.5 residues/)
   assert.match(cards[2].detail, /2 slams/)
 })
 

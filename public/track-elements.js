@@ -1,8 +1,10 @@
 // Course geometry and collision data shared by the browser and the host.
 import { Quaternion, Vector3 } from 'three'
+import { energyPair } from './items.js'
 import { TAU, clamp, smooth, wrap } from './track-math.js'
 
 export const SLIDE_GRADE = 40
+const SLIDE_ENTRY = 56
 export const PANELS = 14
 export const RIDGE_HEIGHT = 1.38
 export const RIDGE_HALF = 3.45
@@ -17,7 +19,7 @@ export function slideSites(track) {
     if (end - start < 92 || start < 32 || end + 72 > track.length) continue
     if (Math.abs(track.turn(end, end + 72, 0)) < Math.PI / 12) continue
     const a = Math.floor((start - 14) / step), b = Math.ceil((end + 14) / step)
-    // Very long uploaded circuits can have more than two metres per frame.
+    // Very long uploaded circuits can have widely spaced frames.
     if (a < 1 || b + 1 >= frames.length) continue
     let clear = true
     for (let j = a - 1; j <= b + 1; j++) {
@@ -87,6 +89,10 @@ function openings(track, site, portalsOnly = false) {
     const n = Math.min(portalsOnly ? Math.max(1, extent) : extent, mid - site.a, site.b - mid)
     if (n < 1) continue
     const lo = mid - n, start = lo * step, end = (mid + n) * step
+    // Leave the entire curved entry and at least one jump run-up intact.
+    // Test the near lip, not the centre of a fracture. Ordinary portal
+    // sheets have no downhill entrance and keep their original gaps.
+    if (!portalsOnly && start < site.a * step + SLIDE_ENTRY) continue
     const large = amide && end - start >= 16
     const profile = sign => !hole ? chip : ((ca % 2 ? sign : -sign) < 0 ? left : right)
     const widths = [-1, 1].map(sign => {
@@ -190,7 +196,7 @@ function downhill(track, site, grade) {
   const { a, b } = site
   const slide = damage(track, site, grade)
   const { start, end } = slide
-  const ease = Math.min(56, (end - start) * 0.27)
+  const ease = Math.min(SLIDE_ENTRY, (end - start) * 0.27)
   const origin = frames[a].pos.clone(), destination = frames[b].pos.clone()
   const entering = frames[a].forward.clone(), leaving = frames[b].forward.clone()
   const axis = destination.clone().sub(origin).normalize()
@@ -396,8 +402,9 @@ function ragged(track, { h, first, last }) {
     let x = Math.sin(i * 1.71) * 0.53 * h.radius
     const delta = wrap(x - center, h.radius)
     if (Math.abs(delta) < 9) x += (delta < 0 ? -9 : 9) - delta
-    goods.push({ kind: shield ? 'shield' : 'sugar', ground: true,
-      ca: pad.ca, d: pad.d, x: wrap(x, h.radius), halfWidth: shield ? 3.9 : 3 })
+    const site = { ground: true, ca: pad.ca, d: pad.d, x: wrap(x, h.radius) }
+    if (shield) goods.push({ ...site, kind: 'shield', halfWidth: 3.9 })
+    else energyPair(goods, { ...site, kind: 'sugar' }, 0, Math.PI * h.radius)
   }
   if (track.theme.ice) h.ringPads = h.pads
   h.pads = []

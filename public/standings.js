@@ -1,4 +1,4 @@
-import { cupInfo, RESULTS_SECONDS } from './circuits.js'
+import { cupInfo, RESULTS_SECONDS, teams } from './circuits.js'
 import { describeProtein } from './protein-info.js'
 import { formatTime } from './client-race.js'
 import { racerModel } from './rivals.js'
@@ -54,9 +54,10 @@ function rowFor(p, index, room, localId) {
   const car = racerModel(p)
   const name = label('div', '', 'result-name')
   const dot = label('i', '')
-  dot.style.color = car.color
+  const team = teams[p.team]
+  dot.style.color = team?.color ?? car.color
   const model = !p.bot && car.name ? car.name : car.id
-  const driver = label('span', p.name)
+  const driver = label('span', team ? team.name + ' · ' + p.name : p.name)
   if (!p.bot) name.title = p.name + ' · ' + model
   name.append(dot, p.bot ? rivalName(driver, car) : driver, label('small', model))
   const time = p.finish ? formatTime(p.finish, 3) : 'DNF'
@@ -110,7 +111,21 @@ export class Results {
     const multi = room.total > 1
     const cup = cupInfo(room.cup)
     const final = multi && !room.next
-    const winners = final ? room.standings.filter(r => room.points[r.id] > 0).slice(0, 3) : []
+    const scores = room.teamScores
+    const margin = scores && scores[0].points * scores[1].size - scores[1].points * scores[0].size
+    const leading = margin ? teams[margin > 0 ? 0 : 1] : null
+    $('teamScores').hidden = !scores
+    if (scores) {
+      $('teamScores').replaceChildren(...scores.map(({ points, size }, i) => {
+        const card = label('div', '')
+        card.style.color = teams[i].color
+        card.append(label('strong', teams[i].name + ' · ' + Number((points / size).toFixed(2))),
+          label('small', points + ' pts / ' + size + (size === 1 ? ' racer' : ' racers')))
+        return card
+      }))
+    }
+    const winners = final ? room.standings.filter(r => room.points[r.id] > 0 &&
+      (!leading || teams[r.team] === leading)).slice(0, 3) : []
     const awards = winners.length > 0
     // A reconnect in an intermission has no previous WebGL frame to show.
     // Keep the current sky behind the scoreboard for every player.
@@ -123,7 +138,12 @@ export class Results {
     $('cupStamp').querySelector('span').textContent = (cup?.name || 'Series') + ' · Race ' + (room.leg + 1) + ' / ' + room.total
     const scored = room.standings.some(r => room.points[r.id] > 0)
     $('finishTitle').textContent = !scored ? 'No finishers' : final ? 'Final standings' : multi ? 'Overall standings' : 'Finish!'
+    if (scores && scored) $('finishTitle').textContent = leading
+      ? 'Team ' + leading.name + (room.next ? ' leads' : ' wins!') : 'Teams tied'
     $('resultCourse').textContent = course.name + ' · ' + (multi ? theme.name : course.pdb)
+    const reason = { skipped: 'All players finished · CPU wait skipped', timeout: 'Time up · Five minutes since the first finish' }
+    $('endReason').textContent = reason[room.endReason] ?? ''
+    $('endReason').hidden = !$('endReason').textContent
     describeProtein($('resultProtein'), course)
     const columns = multi ? ['Pos', 'Driver', 'This race', 'Earned', 'Total', 'Gap'] : ['Pos', 'Driver', 'Time']
     $('resultColumns').replaceChildren(...columns.map(text => {
@@ -138,10 +158,17 @@ export class Results {
       card.style.setProperty('--racer', racerModel(racer).color)
       const icon = $('cupStamp').querySelector('svg').cloneNode(true)
       icon.querySelector('use').setAttribute('href', '#ic-' + award.icon)
-      card.append(icon, label('strong', racer.name), label('b', award.title), label('span', award.detail))
+      card.append(icon, label('strong', racer.name))
+      const title = label('b', award.title)
+      if (award.icon === 'tele') {
+        const line = label('span', '', 'victim')
+        line.append(title, ' - ' + award.detail)
+        card.append(line)
+      } else card.append(title, label('span', award.detail))
       return card
     }))
     $('classification').scrollTop = 0
+    $('raceAwards').scrollTop = 0
     document.querySelector('.results-board').scrollTop = 0
     const tied = room.standings.some((r, i, all) => i > 0 && room.points[r.id] && room.points[r.id] === room.points[all[i - 1].id])
     $('tiebreak').hidden = !multi || !tied
@@ -149,7 +176,8 @@ export class Results {
     if (awards) {
       const elapsed = RESULTS_SECONDS - room.remaining / 1000
       this.sound.mode('podium', elapsed)
-      $('awardTitle').textContent = (cup?.name || 'Series') + ' champion'
+      $('awardTitle').textContent = scores ? (leading ? 'Team ' + leading.name : 'Tied teams') + ' · Top driver'
+        : (cup?.name || 'Series') + ' champion'
       $('champion').textContent = winners[0].name
       this.podium = new Podium(world, winners, $('podium'), $('medallists'), elapsed, $('awardTitle').textContent)
       this.podium.load().catch(onError)

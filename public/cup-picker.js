@@ -8,7 +8,6 @@ import { getTheme, themes } from './themes.js'
 import { Track } from './track.js'
 
 const $ = id => document.getElementById(id)
-const km = d => (d / 1000).toFixed(2) + ' km'
 const svg = name => document.createElementNS('http://www.w3.org/2000/svg', name)
 const sprintCriteria = $('drawCriteria').textContent
 
@@ -65,10 +64,10 @@ function raceCard(course, i, { trackDifficulty, trackWidth, trackBend, laps }) {
   label.append(text('h3', course.name), text('span', theme.name))
   const numbers = document.createElement('div')
   numbers.className = 'cupStats'
-  numbers.append(text('small', course.pdb), text('strong', km(track.raceLength)))
+  numbers.append(text('small', course.pdb), text('strong', track.raceResidues + ' res'))
   const mix = document.createElement('div')
   mix.className = 'cupMix'
-  mix.append(text('span', course.ca.length + (track.closed ? ' Cα · ' + track.lapLabel : ' residues')), composition(course))
+  mix.append(text('span', track.closed ? course.ca.length + ' × ' + track.lapLabel : 'Sprint'), composition(course))
   const description = document.createElement('p')
   description.className = 'proteinCaption'
   if (index < 0 && track.closed) {
@@ -153,8 +152,8 @@ export class CupPicker {
         if (rebuild) preview.model = new Overview(new Track(index, course, trackDifficulty, trackWidth, trackBend, laps))
         else preview.model.track.setLaps(laps)
         const { track } = preview.model
-        preview.numbers.lastChild.textContent = km(track.raceLength)
-        if (track.closed) preview.mix.firstChild.textContent = course.ca.length + ' Cα · ' + track.lapLabel
+        preview.numbers.lastChild.textContent = track.raceResidues + ' res'
+        if (track.closed) preview.mix.firstChild.textContent = course.ca.length + ' × ' + track.lapLabel
       }
       this.length()
     }
@@ -291,7 +290,7 @@ export class CupPicker {
     }
     this.circuit = $('drawFormat').value === 'circuit'
     $('drawCriteria').textContent = this.circuit
-      ? 'Disulfide bridges · 25–199 positions apart · up to 200 residues per lap'
+      ? 'Disulfide bridges · 25–199 residues apart · up to 200 residues per lap'
       : sprintCriteria
     // Keep edits local until the host shares the whole cup.
     this.lineup = tracks ? tracks.slice() : []
@@ -354,10 +353,10 @@ export class CupPicker {
   }
 
   length() {
-    const length = this.previews.reduce((sum, p) => sum + p.model.track.raceLength, 0)
+    const length = this.previews.reduce((sum, p) => sum + p.model.track.raceResidues, 0)
     $('cupBridge').hidden = !this.previews.some(p => p.model.track.closed)
     $('cupLength').textContent = this.previews.length < CUP_SIZE
-      ? this.previews.length + ' / ' + CUP_SIZE + ' tracks' : CUP_SIZE + ' races · ' + km(length)
+      ? this.previews.length + ' / ' + CUP_SIZE + ' tracks' : CUP_SIZE + ' races · ' + length + ' residues'
   }
 
   preview(cup, tracks) {

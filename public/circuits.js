@@ -7,6 +7,10 @@ import { disulfides, structures } from './assets/disulfides.js'
 export const courses = [...classics, ...standard, ...wild, ...disulfides]
 export const customSlot = courses.length
 export const RESULTS_SECONDS = 30
+export const teams = [
+  { name: 'Helix', color: '#74f5e1' },
+  { name: 'Sheet', color: '#ffcb75' },
+]
 
 // A new theme, a save or a Random Cup can copy the route. Match the trace
 // so an unrelated upload with the same PDB label cannot get the wrong intro.
@@ -34,8 +38,8 @@ const routes = [
 
 export const cupSets = [
   { id: 'standard', name: 'Standard', prefix: '', library: standard },
-  { id: 'wild', name: 'Wild folds', prefix: 'Wild ', library: wild },
   { id: 'disulfide', name: 'Disulfides', prefix: 'Disulfide ', library: disulfides },
+  { id: 'wild', name: 'Wild Folds', prefix: 'Wild ', library: wild },
 ]
 export const cups = cupSets.flatMap(({ id: set, library, prefix }) =>
   routes.map(([badge, title, themes]) => ({

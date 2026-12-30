@@ -31,9 +31,33 @@ export class RivalView {
     })
   }
 
-  update(grid) {
+  update(grid, uploads, host, picked) {
+    this.picked = picked
+    this.host = host
+    if (this.uploads !== uploads) {
+      const selected = this.uploads?.[this.index - rivals.length]
+      this.uploads = uploads
+      for (const button of this.buttons.splice(rivals.length)) button.remove()
+      for (const r of uploads) {
+        const button = document.createElement('button')
+        button.className = 'upload'
+        button.textContent = r.id
+        button.title = 'Lobby racer · ' + r.residues + ' residues'
+        const index = this.buttons.length
+        button.onclick = () => this.select(index)
+        this.buttons.push(button)
+        $('rivalList').append(button)
+      }
+      if (selected) {
+        const i = uploads.findIndex(r => r.version === selected.version)
+        this.index = i < 0 ? 0 : rivals.length + i
+      }
+      if (this.active) this.select(this.index)
+    }
+    $('removeProtein').hidden = !host || this.index < rivals.length
     $('rivalCount').textContent = grid.length + ' on the grid'
     this.buttons.forEach((b, i) => {
+      if (i >= rivals.length) return
       const active = grid.includes(i)
       b.classList.toggle('on-grid', active)
       b.setAttribute('aria-label', rivals[i].name + (active ? ' · On the grid' : ' · Reserve'))
@@ -48,13 +72,18 @@ export class RivalView {
   }
 
   select(index) {
-    const r = rivals[index]
+    const protein = this.uploads[index - rivals.length]
+    const r = protein ? { ...protein, name: protein.id, jet: this.picked.jet, buffer: this.picked.buffer } : rivals[index]
+    $('removeProtein').hidden = !protein || !this.host
+    $('useRival').textContent = protein ? 'Use racer' : 'Use setup'
     this.index = index
     this.buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === index))
     $('rivalCard').style.setProperty('--color', r.color)
     $('rivalName').textContent = r.name
-    $('rivalPdb').textContent = r.id + (r.chains.length === 1 ? ' · Chain ' : ' · Chains ') + r.chains
-    $('rivalNote').textContent = [r.note, highlights[r.id]].filter(Boolean).join(' ')
+    $('rivalPdb').textContent = protein ? 'Lobby upload #' + r.version : r.id + (r.chains.length === 1 ? ' · Chain ' : ' · Chains ') + r.chains
+    $('rivalNote').textContent = protein
+      ? r.residues + ' residues · ' + r.helix + ' helix · ' + r.sheet + ' sheet. Keeps your current jets and buffer.'
+      : [r.note, highlights[r.id]].filter(Boolean).join(' ')
     $('rivalJet').querySelector('use').setAttribute('href', '#jet-' + r.jet)
     $('rivalJet').style.color = jets[r.jet].color
     $('rivalJetName').textContent = jets[r.jet].name
@@ -62,7 +91,7 @@ export class RivalView {
     $('rivalBufferName').textContent = buffer.name
     moleculeIcon($('rivalBuffer'), buffer.molecule)
     this.menu.spin = 0
-    this.menu.show(r.car, r.jet, r.buffer, index).catch(this.onError)
+    this.menu.show(0, r.jet, r.buffer, protein ? undefined : index, protein).catch(this.onError)
   }
 
   close() {

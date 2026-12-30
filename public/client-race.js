@@ -1,8 +1,9 @@
-import { boostLevel, BOOST_UNIT, buffers, canDropLipid, canSlam, carriedLipids, COUNTDOWN, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER,
+import { boostLevel, BOOST_UNIT, buffers, canDropLipid, canSlam, carriedLipids, COUNTDOWN, DEADLINE_WARNING, DRAFT_DELAY, DRAFT_TAIL, driftStage, FINISH_FLIGHT, finishSpeed, FLYOVER,
   flyoverStartTime, jumpTime, lateral, launchPower, LONG_DRIFT, MAX_AMMO, moveKart, perfectLaunch, raceStartTime, rank, setKeys,
-  SLAM_GAUGE_TIME, SLAM_WINDOW, slamProgress, SLIDE_BOOST, STEP, unpack } from './race.js'
+  SLAM_GAUGE_TIME, SLAM_WINDOW, slamProgress, STEP, unpack, waitingForBots } from './race.js'
 import { ATP_TIME, AUTO_TIME, GLYCINE_TIME, GRAVITY_FACTOR, GRAVITY_TIME, IPTG_TIME, rewards,
-  SHIELD_BOOST_TIME, SHOT_SPEEDS, SULFUR_TIME, TESTOSTERONE_TIME } from './items.js'
+  SHIELD_BOOST_TIME, shieldDuration, SHOT_SPEEDS, SULFUR_TIME, TESTOSTERONE_TIME } from './items.js'
+import { teams } from './circuits.js'
 import { racerModel } from './rivals.js'
 import { branchLane } from './orchid.js'
 import { lavaLane } from './caldera.js'
@@ -40,7 +41,7 @@ export class ClientRace {
     this.time = raceStartTime(track)
     this.timeScale = 1
     this.timeOffset = 0
-    this.endAt = 240
+    this.endAt = Infinity
     this.pausedAt = null
     this.pausedMs = 0
   }
@@ -76,7 +77,7 @@ export class ClientRace {
       eruption: tick.caldera.eruption,
       lava: tick.caldera.lava.map(([ca, hit]) => ({ ...this.track.lavaSites.get(ca), hit })),
     }
-    this.endAt = tick.endAt
+    this.endAt = tick.endAt ?? Infinity
     this.hidden = new Set(tick.hidden)
     if (this.track.ice) this.brokenIce = new Set(tick.brokenIce)
     this.station = tick.station
@@ -87,7 +88,7 @@ export class ClientRace {
     this.branches = tick.branches?.map(([d, x, born, start, ...victims]) =>
       ({ d, x, born, swat: start === undefined ? null : { start, victims } })) ?? []
     this.racers = tick.racers.map(row => {
-      const current = unpack(row, tick.speedFactor, tick.tuning)
+      const current = unpack(row, tick.speedFactor, tick.tuning, tick.cruiseScale)
       const last = this.racers.find(p => p.id === current.id)
       const error = last ? last.d - current.d : 0
       const dx = last ? lateral(this.track, current.d, current.x, last.x) : 0
@@ -322,6 +323,7 @@ export class Hud {
     $('lap').hidden = !race.track.closed
     update('flyTheme', race.track.theme.name)
     describeProtein($('flyProtein'), race.track.course)
+    $('raceDeadline').hidden = $('skipWait').hidden = true
     $('waitProtein').hidden = true
     $('countdown').textContent = ''
     $('itemRoll').hidden = true
@@ -338,7 +340,7 @@ export class Hud {
     }
     for (const entry of race.lineup) {
       const dot = document.createElement('i')
-      dot.style.backgroundColor = racerModel(entry).color
+      dot.style.backgroundColor = teams[entry.team]?.color ?? racerModel(entry).color
       if (entry.id === race.id) dot.className = 'self'
       $('lane').append(dot)
       this.markers.set(entry.id, dot)
@@ -495,13 +497,13 @@ export class Hud {
     }
     update('dropCount', active ? (active.kind === 'triple' ? active.uses : '') : p.lipids)
     button.disabled = !active && !p.lipids
-    showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ')
+    showEffect('shieldTime', p.barrier, '×' + p.blocks + ' · ', shieldDuration(p.weak))
     const wind = $('wind')
     wind.hidden = !p.draft && !(p.followTime > 0.15)
     if (!wind.hidden) {
       wind.classList.toggle('active', !!p.draft)
       update('windLabel', p.draft ? 'Windschatten +10%' : 'Windschatten')
-      wind.style.setProperty('--fill', p.draft ? p.draft / DRAFT_TAIL : p.followTime / DRAFT_DELAY)
+      wind.style.setProperty('--remaining', p.draft ? p.draft / DRAFT_TAIL : p.followTime / DRAFT_DELAY)
     }
     $('timers').hidden = !!p.finish
     if (this.race.track.theme.polymerase) {
@@ -631,8 +633,9 @@ export class Hud {
     $('pursuit').hidden = !tail
     if (tail) {
       update('rearName', tail.name)
-      update('gap', Math.round(nearest) + ' m')
-      $('rearDot').style.background = racerModel(tail).color
+      const gap = track.residueDistance(p.d - nearest, p.d)
+      update('gap', (gap < 0.05 ? '<0.1' : gap.toFixed(1)) + ' res')
+      $('rearDot').style.background = teams[tail.team]?.color ?? racerModel(tail).color
     }
     const speed = p.finish ? finishSpeed(p, time - p.finish) : p.v * Math.cos(p.yaw)
     update('speed', track.residuesPerSecond(speed, p.d).toFixed(1))
@@ -692,9 +695,20 @@ export class Hud {
         sign.dataset.direction = exit.direction
         sign.title = 'Helix exit ' + exit.direction
       }
-      update('exitDistance', exit.distance ? exit.distance + ' m' : 'now')
+      update('exitDistance', exit.distance >= 0.05 ? exit.distance.toFixed(1) + ' res' : 'now')
     }
     const until = endAt - time
+    const unfinished = racers.some(r => !r.finish)
+    if (!$('raceDeadline').hidden && endAt === Infinity) {
+      this.notice = 'Deadline canceled'
+      this.stamp = time + 2
+    }
+    $('raceDeadline').hidden = !unfinished || until > DEADLINE_WARNING || until <= 0
+    if (!$('raceDeadline').hidden) {
+      update('deadlineSeconds', Math.ceil(until) + 's')
+      $('cancelDeadline').hidden = !me
+    }
+    $('skipWait').hidden = !this.race.watching || !me?.finish || until <= 0 || !waitingForBots(racers)
     // Time the jump by speed down the road, even on a steep diagonal.
     let warning = exit?.unsafe ? 'Steer ' + exit.direction + '!' : ''
     let rampAhead = false
@@ -757,9 +771,8 @@ export class Hud {
     else if (p.slip) message = p.sulfur > 3.6 ? 'Sulfur burst!' : 'Lipid slip!'
     else if (this.notice && this.stamp > time) message = this.notice
     else if (rampAhead) message = 'β ramp ahead'
-    else if (until < 15) message = Math.ceil(until) + 's left'
     else if (track.wells && Math.abs(this.race.timeScale - 1) >= 0.005) message = 'M87 · Time ×' + this.race.timeScale.toFixed(2)
-    else if (p.boosting) message = sliding ? 'Boost · ' + SLIDE_BOOST * 100 + '%' : 'Boost!'
+    else if (p.boosting) message = sliding ? 'Slide boost!' : 'Boost!'
     else if (seg.pinch > 0.35) message = 'Glycine'
     update('notice', message)
     const flyingAway = p.finish && time - p.finish < FINISH_FLIGHT

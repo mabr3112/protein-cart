@@ -1,4 +1,4 @@
-// Exercise the README link with an old cache, a cold start and an offline reload.
+// Exercise both solo links with old caches, a cold start and an offline reload.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -20,8 +20,10 @@ const server = createServer(async (req, res) => {
     assert.ok(req.url.startsWith(prefix) && !req.url.includes('..'))
     const path = req.url.split('?')[0].slice(prefix.length) || 'index.html'
     let body = await readFile('dist/pages/' + path)
-    // Reproduce the pre-updater cache. It owns the bare URL and game modules,
-    // and will keep serving them while the first tab stays open.
+    // A stale directory index must never replace the release at the play link
+    // when the worker fills its offline cache.
+    if (req.url === prefix + 'index.html') body = '<title>Stale directory index</title>'
+    // The pre-updater cache owns the bare URL and game modules.
     if (previous && path === 'offline.js') body = `
       self.addEventListener('install', e => e.waitUntil(caches.open('old').then(c => c.addAll(['./', './main.js']))))
       self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
@@ -29,9 +31,12 @@ const server = createServer(async (req, res) => {
     `
     if (previous && path === 'index.html') body = `
       <title>Old game</title><link rel="icon" href="data:,">
-      <script>navigator.serviceWorker.register("./offline.js")</script>
+      <script type="module">
+        if (!navigator.serviceWorker.controller) await navigator.serviceWorker.register("./offline.js")
+        else if (${previous === 'updater'}) await import("./solo-start.js")
+      </script>
     `
-    if (previous && path === 'main.js') body = 'throw Error("Launched the cached game")'
+    if (previous && path === 'main.js') body = 'document.title = "Old game"'
     res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' }).end(body)
   } catch {
     failures.push(req.url)
@@ -45,19 +50,30 @@ try {
   browser = await launchChrome()
   const root = 'http://127.0.0.1:' + server.address().port + prefix
   const play = root + link.search
-  const returning = await browser.newContext()
-  const old = await returning.newPage()
-  previous = true
-  await old.goto(root)
-  await old.waitForFunction(() => !!navigator.serviceWorker.controller)
-  previous = false
-  const updated = await returning.newPage()
-  updated.on('pageerror', e => failures.push(e.message))
-  await updated.goto(play)
-  await updated.waitForSelector('#join:enabled')
-  assert.equal(await updated.innerText('#gameVersion'), 'v' + version)
-  assert.equal(await old.title(), 'Old game')
-  await returning.close()
+  // The README query escapes legacy caches. Newer caches run the updater
+  // even when a player uses a bookmark pointing directly to the bare URL.
+  for (const [generation, entry] of [['legacy', play], ['updater', root]]) {
+    const returning = await browser.newContext()
+    const old = await returning.newPage()
+    previous = generation
+    await old.goto(root)
+    await old.waitForFunction(() => !!navigator.serviceWorker.controller)
+    previous = false
+    const updated = await returning.newPage()
+    updated.on('pageerror', e => failures.push(e.message))
+    await updated.goto(entry)
+    await updated.waitForSelector('#join:enabled')
+    assert.equal(await updated.innerText('#gameVersion'), 'v' + version)
+    assert.equal(await old.title(), 'Old game')
+    // After the upgrade both links must also launch the same game offline.
+    await returning.setOffline(true)
+    for (const address of [entry === root ? play : root, root + 'index.html']) {
+      await updated.goto(address)
+      await updated.waitForSelector('#join:enabled')
+      assert.equal(await updated.innerText('#gameVersion'), 'v' + version)
+    }
+    await returning.close()
+  }
 
   const page = await browser.newPage({ viewport: { width: 1100, height: 680 }, deviceScaleFactor: 0.65 })
   page.on('pageerror', e => failures.push(e.message))
@@ -174,7 +190,7 @@ try {
   await page.waitForFunction(() => document.getElementById('lap').textContent === 'Lap 1 / 3' &&
     performance.getEntriesByName(new URL('./assets/bridges/moonlit-valley.webp', location.href).href).length)
   assert.deepEqual(failures, [])
-  console.log('Solo link passed with an old tab open, a cold start, offline reload, custom track and racer, driving and a disulfide cup.')
+  console.log('Both solo links passed with an old tab open and a stale index, a cold start, offline reload, custom track and racer, driving and a disulfide cup.')
 } finally {
   if (failures.length) console.error(failures)
   await browser?.close()

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canSlam, driftStage, KEY, STEP } from '../public/race.js'
-import { Tutorial } from '../public/tutorial.js'
+import { canSlam, difficulties, driftStage, FINISH_WAIT, KEY, STEP } from '../public/race.js'
+import { rng } from '../public/random.js'
+import { PracticeRace, Tutorial } from '../public/tutorial.js'
+import { steer } from './pilot.js'
 
 function until(t, condition = () => t.paused) {
   for (let i = 0; i < 900; i++) {
@@ -97,8 +99,18 @@ test('The guardrailed tutorial can be driven from the start to the finish using 
   assert.equal(t.driver.stats.hits, 2)
   assert.ok(t.events.some(([kind]) => kind === 'blast'))
   assert.equal(t.driver.d, t.track.raceLength)
-  assert.equal(t.index, t.count)
-  assert.equal(t.lesson, undefined)
+  const race = t.nextRace
+  assert.equal(race.index, t.count - 1)
+  assert.equal(race.count, 13)
+  assert.equal(race.time, -3)
+  assert.equal(race.driver.ammo, 0)
+  assert.deepEqual(race.driver.inventory, [])
+  assert.deepEqual(race.shots, [])
+  assert.equal(race.hidden.size, 0)
+  start(race, 'Practice race')
+  until(race, () => race.time > 2)
+  assert.equal(race.driver.d, 0)
+  assert.ok(race.racers.slice(1).every(p => p.d > 0))
 })
 
 test('A missed action can be repeated or skipped without losing later lessons', () => {
@@ -169,5 +181,51 @@ test('A missed action can be repeated or skipped without losing later lessons', 
   until(t, () => t.driver.inventory[0]?.kind === 'mega')
   tap(t, KEY.DROP)
   until(t)
-  assert.equal(t.index, t.count)
+  assert.equal(t.nextRace.lesson.title, 'Practice race')
+})
+
+test('The final lesson has a level, fully guarded two-lap oval and three Easy opponents', () => {
+  const race = new PracticeRace(rng(2))
+  const { track, racers, driver } = race
+  assert.equal(racers.length, 4)
+  assert.ok(!driver.bot)
+  assert.equal(new Set(racers.map(p => p.id)).size, 4)
+  assert.ok(racers.slice(1).every(p => p.bot && difficulties[p.difficulty].name === 'Easy'))
+  assert.ok(track.closed && track.level.fullRails)
+  assert.equal(track.raceLength, 2 * track.length)
+  assert.equal(track.sheets.length, 2)
+  assert.ok(track.frames.every(f => f.pos.y === 0 && f.up.y > 0.99999 && f.guard === 1 && !f.deck && !f.tube))
+  assert.ok(Math.abs(track.turn(0, track.length, 0) - 2 * Math.PI) < 1e-6)
+  assert.deepEqual(new Set(track.items.map(o => o.kind)), new Set(['box', 'oxygen', 'shield']))
+  assert.ok(track.items.every(o => !o.reward && Math.abs(o.x) + o.halfWidth <= track.sample(o.d, 'span')))
+  start(race, 'Practice race')
+  for (let i = 0; i < 90 / STEP && !race.paused; i++) {
+    race.input(KEY.GAS | steer(race, driver))
+    race.step()
+  }
+  const events = race.events.filter(([, id]) => id === driver.id)
+  for (const kind of ['oxygen', 'shield', 'box']) assert.ok(events.some(e => e[0] === kind), kind)
+  assert.deepEqual(events.filter(e => e[0] === 'lap'), [['lap', driver.id, 2]])
+  assert.equal(driver.d, track.raceLength)
+  assert.equal(driver.stats.falls, 0)
+  assert.ok(driver.finish && race.paused)
+  assert.equal(race.place, 1 + racers.filter(p => p.finish && p.finish < driver.finish).length)
+  assert.equal(race.index, race.count)
+  assert.equal(race.lesson, undefined)
+})
+
+test('The final lesson waits for the learner even after the three CPUs finish', () => {
+  const race = new PracticeRace(rng(4))
+  race.resume()
+  for (let i = 0; i < 90 / STEP && !race.racers.slice(1).every(p => p.finish); i++) race.step()
+  assert.ok(race.racers.slice(1).every(p => p.finish))
+  for (let i = 0; i <= FINISH_WAIT / STEP; i++) race.step()
+  assert.equal(race.endAt, Infinity)
+  assert.ok(!race.done && !race.paused && !race.driver.finish)
+  race.input(KEY.GAS)
+  for (let i = 0; i < 90 / STEP && !race.paused; i++) race.step()
+  assert.equal(race.place, 4)
+  assert.equal(race.driver.stats.falls, 0)
+  assert.ok(race.driver.stats.boxes > 0)
+  assert.ok(race.paused && race.driver.finish)
 })

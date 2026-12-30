@@ -58,7 +58,7 @@ test('Station removes outer turbos, halves tunnel pads and keeps the original ri
   assert.deepEqual(spills(new Track(0, spec)), spills(new Track(0, { ...spec, theme: 'midnight-transit' })))
 })
 
-test('S T Y N Q each have three distinct sugars centered on the outside lane, even on narrow imports', () => {
+test('S T Y N Q each have two distinct sugars centered on the outside lane, even on narrow imports', () => {
   for (const width of [75, 100, 125]) {
     const traits = 'STYNQ'.repeat(Math.ceil(mog.residues.length / 5)).slice(0, mog.residues.length)
     const t = new Track(0, { ...mog.course, traits }, 1, width)
@@ -69,16 +69,16 @@ test('S T Y N Q each have three distinct sugars centered on the outside lane, ev
         const trait = t.course.traits[ca - 1]
         const row = t.items.filter(o => o.ca === ca && o.kind === 'sugar')
         if (h.inside) {
-          assert.equal(row.length, trait === 'T' ? 1 : 0)
+          assert.equal(row.length, trait === 'T' ? 2 : 0)
           continue
         }
         covered.add(trait)
-        assert.deepEqual(row.map(o => o.x), [-6.5, 0, 6.5])
+        assert.deepEqual(row.map(o => o.x), [-3, 3])
         const race = new Race(t, [pilot]), p = race.racers[0]
         Object.assign(p, { x: 0, d: row[0].d, charge: 0 })
         race.collect(p, p.d - 0.1)
         assert.equal(p.stats.sugars, 1)
-        assert.ok(race.hidden.has(row[1].id))
+        assert.ok(race.hidden.has(row[0].id) && !race.hidden.has(row[1].id))
       }
     }
     assert.equal(covered.size, 5)

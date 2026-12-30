@@ -18,7 +18,7 @@ The desktop jobs build natively for Linux x64 and arm64, Windows x64, and both I
 
 If publication succeeded but Pages failed, rerun the failed deployment job while the artifact is available. If it has expired, run **Actions → Solo browser edition** from `main` with deployment enabled. This rebuilds the latest published tag even if development has moved ahead. Both paths check the latest release commit before deploying, so retrying an older run cannot roll the site back. Keep the existing release and tag.
 
-After deployment, the workflow compares the live README entry page and [offline.js](https://mabr3112.github.io/protein-cart/offline.js) with the tested files. If the check fails, compare both responses with a fresh Pages build of the tag. Test the README link with a previous version still open in another tab. The new tab should show the released version and the existing race should keep running.
+After deployment, the workflow compares the [bare URL](https://mabr3112.github.io/protein-cart/), the README play link and [offline.js](https://mabr3112.github.io/protein-cart/offline.js) with the tested files. If the check fails, compare all three responses with a fresh Pages build of the tag. Test the README link with a previous version still open in another tab. The new tab should show the released version and the existing race should keep running.
 
 ## Collect downloads
 

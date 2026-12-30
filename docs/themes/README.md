@@ -111,7 +111,7 @@ For a new theme, replace `glass-tide` with its ID.
 
 ```sh
 node tools/preview-theme.js --theme glass-tide --output .test-output/pc-glass-tide.jpg --overwrite
-node tools/preview-theme.js --theme glass-tide --circuit-at 6607 --output .test-output/pc-obp.jpg --overwrite
+node tools/preview-theme.js --theme glass-tide --circuit-at 140.63 --output .test-output/pc-obp.jpg --overwrite
 node tools/preview-music.js --theme glass-tide --output .test-output/pc-glass-tide.wav --overwrite
 node tools/preview-music.js --theme glass-tide --mix overdrive --output .test-output/pc-pressure-crack.wav --overwrite
 npm test
@@ -121,15 +121,15 @@ npm run test:prix
 npm run test:themes
 ```
 
-Use `--circuit-at` with a distance in metres to photograph the theme's own standard circuit at 1600 × 900. Without that option, the preview shows the same eight views on the classics. Each uses the game cameras, materials, karts, pickups, mirror and HUD. The two wide columns read left to right. The right edge shows portrait views with touch controls.
+Use `--circuit-at` with a residue number (0 for the start) to photograph the theme's own standard circuit at 1600 × 900. Without that option, the preview shows the same eight views on the classics. Each uses the game cameras, materials, karts, pickups, mirror and HUD. The two wide columns read left to right. The right edge shows portrait views with touch controls.
 
 | Row | Left | Middle |
 | --- | --- | --- |
-| Top | Lysozyme grid, arch and countdown | A β-sheet with O₂ and sugar side by side at 1,472 m |
-| Middle | Outside helix under boost at 380 m | Inside helix opening back onto the landscape at 1,183 m |
-| Bottom | T4 Overdrive approaching ATP at 440 m | T4 approaching a lipid and a steep rise at 548 m |
+| Top | Lysozyme grid, arch and countdown | A β-sheet with O₂ and sugar side by side at residue 42 |
+| Middle | Outside helix under boost at residue 7 | Inside helix opening back onto the landscape at residue 35 |
+| Bottom | T4 Overdrive approaching ATP at residue 12 | T4 approaching a lipid and a steep rise at residue 14 |
 
-Use the printed draw calls and triangles to compare like-for-like frames. Then test motion. In a separate local game, use **My tracks → Theme → Use course**. Complete a roll on the first outside cylinder (310–565 m) and drive along the ceiling of the first tunnel (922–1,176 m) on Lysozyme Sprint. Jump near an edge, boost toward pickups, follow a rival and watch someone overtake in the mirror. Check a narrow phone, a 16:9 laptop and a very wide window. Look for clipped skylines, props resembling items, intermittently blocked sightlines and repeated flashes.
+Use the printed draw calls and triangles to compare like-for-like frames. Then test motion. In a separate local game, use **My tracks → Theme → Use course**. Complete a roll on the first outside cylinder (residues 4–15) and drive along the ceiling of the first tunnel (residues 24–35) on Lysozyme Sprint. Jump near an edge, boost toward pickups, follow a rival and watch someone overtake in the mirror. Check a narrow phone, a 16:9 laptop and a very wide window. Look for clipped skylines, props resembling items, intermittently blocked sightlines and repeated flashes.
 
 On a Linux host with a suitable Vulkan driver, compare 12 karts at 1080p on the same machine. Use `--karts 8` to match older reviews. The preview tool uses software rendering for stills. Use the [driving benchmark](../performance.md) for speed.
 

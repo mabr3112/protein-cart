@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { courseOptions, courses, cupInfo, customSlot, randomCup } from './circuits.js'
+import { courseOptions, courses, cupInfo, customSlot, randomCup, teams } from './circuits.js'
 import { CupPicker, composition } from './cup-picker.js'
 import { describeRoute } from './disulfides.js'
 import { describeProtein } from './protein-info.js'
@@ -13,9 +13,9 @@ import { checkedCourse } from './course.js'
 import { Menu } from './scenery.js'
 import { World } from './world.js'
 import { ClientRace, Hud } from './client-race.js'
-import { Tutorial } from './tutorial.js'
+import { PracticeRace, Tutorial } from './tutorial.js'
 import { hideLesson, showHint, showLesson } from './lesson.js'
-import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeedFactor, releaseControls } from './race.js'
+import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeedFactor, raceSpeeds, releaseControls } from './race.js'
 import { Results } from './standings.js'
 import { Lobby, showEquipment } from './lobby.js'
 import { RivalView } from './rival-view.js'
@@ -54,6 +54,7 @@ let fold, custom
 const menu = new Menu()
 const rivalView = new RivalView(menu, graphicsError)
 const shapes = new Map()
+let uploads = []
 const racer = new RacerImporter(menu, data => {
   if (!online) return racer.shared('Reconnecting. Try again in a moment.')
   send('protein', data)
@@ -110,7 +111,11 @@ function locatePreview() {
       width: Math.min(width, rect.height * (menu.fitting ? 1.45 : 1.28)) / innerWidth }
   } else {
     const rect = $('hero').getBoundingClientRect()
-    anchor = { x: rect.x / innerWidth, y: rect.y / innerHeight, width: rect.width / innerWidth }
+    // On phones the lobby list can shrink the space between the logo and
+    // Play. Fit the kart and leave room for its vertical motion.
+    const width = Math.min(rect.width, 1.5 * Math.max(0, rect.height - 0.035 * innerHeight))
+    anchor = { x: (rect.left + rect.width / 2) / innerWidth, y: (rect.top + rect.height / 2) / innerHeight,
+      width: width / innerWidth }
   }
 }
 
@@ -128,7 +133,12 @@ function render(now) {
     if (tutorial) {
       if (tutorial.events.length) raceEvents(tutorial.events.splice(0), time)
       if (!tutorial.paused) showHint(tutorial, settings)
-      else if (!wasPaused) pauseForLesson()
+      else if (!wasPaused) {
+        const previous = tutorial
+        pauseForLesson()
+        // Freeze the HUD on this tick unless the next lesson changed tracks.
+        if (tutorial !== previous) return
+      }
     }
     world.render(renderer, time / 1000, race.paused ? 0 : dt * (race.timeScale ?? 1), race, focus)
     hud.draw(focus, time)
@@ -188,23 +198,23 @@ function raceEvents(events, time) {
   world.polysome?.emit(events, race.time)
 }
 
-function startTutorial() {
-  tutorial = race = new Tutorial()
+function loadPractice(next) {
+  tutorial = race = next
   world?.dispose()
   world = new World(race.track)
   hud = new Hud(race, sound)
-  $('race').classList.add('practice')
+  $('race').classList.toggle('practice', race instanceof Tutorial)
+  $('heat').textContent = ''
   visible('pauseNotice', false)
   navigate('race')
   world.lineup(race.lineup, race.id, $('tags')).catch(graphicsError)
-  pauseForLesson()
 }
 
 function showPause(paused) {
   sound.setPaused(paused)
   $('race').classList.toggle('paused', paused)
   $('touch').inert = paused
-  $('watch').disabled = paused
+  $('watch').disabled = $('cancelDeadline').disabled = $('skipWait').disabled = paused
 }
 
 function pauseTutorial(paused) {
@@ -214,8 +224,9 @@ function pauseTutorial(paused) {
   frozenFrame = null
 }
 
-function pauseForLesson() {
+function pauseForLesson(next = tutorial.nextRace) {
   release()
+  if (next) loadPractice(next)
   pauseTutorial(true)
   showLesson(tutorial, settings)
 }
@@ -407,6 +418,8 @@ function receive(msg) {
     $('inviteQR').src = 'data:image/svg+xml,' + encodeURIComponent(msg.qr)
   } else if (msg.type === 'hello') {
     shapes.clear()
+    uploads = []
+    racer.last = null
     online = true
     visible('toast', false)
     id = msg.id
@@ -422,7 +435,12 @@ function receive(msg) {
     setStatus(idleStatus())
   } else if (msg.type === 'protein') {
     shapes.set(msg.version, msg.chains)
-  } else if (msg.type === 'proteinError') {
+  } else if (msg.type === 'proteinLibrary') {
+    uploads = msg.racers.map(model => ({ ...model, chains: shapes.get(model.version) }))
+    const versions = new Set(uploads.map(r => r.version))
+    for (const version of shapes.keys()) if (!versions.has(version)) shapes.delete(version)
+    if (!versions.has(racer.last?.version)) racer.last = null
+  } else if (msg.type === 'proteinError' || msg.type === 'proteinEquipped') {
     racer.shared(msg.message)
   } else if (msg.type === 'course') {
     replaceCourse(msg)
@@ -448,13 +466,10 @@ function receive(msg) {
   } else if (msg.type === 'room') {
     room = msg
     // The host sends each shape just once, before the state that uses it.
-    const active = new Set()
     for (const { protein } of [...room.seats, ...(room.lineup || []), ...(room.standings || [])]) {
       if (!protein) continue
-      active.add(protein.version)
       protein.chains = shapes.get(protein.version)
     }
-    for (const version of shapes.keys()) if (!active.has(version)) shapes.delete(version)
     updateRoom()
   } else if (msg.type === 'tick' && race && !tutorial) {
     const now = performance.now()
@@ -470,9 +485,8 @@ function receive(msg) {
 
 function enterLobby(type, extra) {
   allowEntry(false)
-  const car = storage.read('car')
   const rival = storage.read('rival')
-  send(type, { name: storage.read('name'), car: car === null ? undefined : Number(car),
+  send(type, { name: storage.read('name'),
     rival: rival ? Number(rival) : undefined,
     jet: Number(storage.read('jet')), buffer: Number(storage.read('buffer')), ...extra })
 }
@@ -518,7 +532,10 @@ function updateRoom() {
     }
     race = new ClientRace(world.track, room.lineup, id)
     hud = new Hud(race, sound)
-    $('heat').textContent = room.total > 1 ? 'Race ' + (room.leg + 1) + ' / ' + room.total : ''
+    const team = teams[self?.team]
+    const leg = room.total > 1 ? 'Race ' + (room.leg + 1) + ' / ' + room.total : ''
+    $('heat').textContent = [team?.name, leg].filter(Boolean).join(' · ')
+    $('heat').style.color = team?.color ?? ''
     const cup = cupInfo(room.cup)
     $('flyHeat').textContent = [cup?.name, $('heat').textContent || 'Single race'].filter(Boolean).join(' · ')
     if (room.phase === 'racing') world.lineup(room.lineup, id, $('tags')).catch(graphicsError)
@@ -544,12 +561,11 @@ function updateRoom() {
   if ($('dialog').open && !$('cupPicker').hidden) picker.update(room, host, lobby.tracks)
   if (document.activeElement !== $('name')) $('name').value = self.name
   picked = { car: self.car, jet: self.jet, buffer: self.buffer }
-  for (const [key, val] of Object.entries(picked)) storage.write(key, String(val))
+  for (const key of ['jet', 'buffer']) storage.write(key, String(picked[key]))
   picked.rival = self.rival
   storage.write('rival', self.rival ?? '')
   if (self.protein) {
     picked.protein = racer.last = self.protein
-    if (racer.sharing && racer.picked.protein?.version !== self.protein.version) racer.shared()
   }
   showKart()
   $('seatCount').textContent = solo ? '' : seatCount
@@ -573,20 +589,22 @@ function updateRoom() {
     const lead = player.id === room.host
     const status = !player.online ? 'Offline' : solo ? 'Solo' : lead ? 'Host' : player.ready ? 'Ready' : 'Choosing'
     row.title = player.name + ' · ' + (model.name ?? model.id) + ' · ' + status
-    row.querySelector('span').textContent = model.name ?? model.id
+    const team = teams[player.team]
+    row.querySelector('span').textContent = team ? team.name : model.name ?? model.id
+    row.querySelector('span').style.color = team?.color ?? ''
     const badge = row.querySelector('small')
     badge.textContent = status
     badge.className = !player.online ? '' : lead ? 'host' : player.ready ? 'here' : ''
   }
   while (seats.childElementCount > next) seats.lastElementChild.remove()
-  const distance = (fold.track.raceLength / 1000).toFixed(2) + ' km'
+  const distance = fold.track.raceResidues + ' residues'
   $('bridgeKey').hidden = !course.route
   $('routeTip').textContent = course.route
     ? 'Drag to rotate. Cross the checkered S–S bridge to complete each lap.'
     : 'Drag to rotate. Race from N to C along the ribbon.'
   $('foldPdb').textContent = course.pdb + ' · ' + distance
   $('foldName').textContent = $('courseTitle').textContent = course.name
-  const stats = course.ca.length + ' residues · ' + (course.route ? fold.track.lapLabel : fold.track.pads.length + ' pads')
+  const stats = course.route ? course.ca.length + ' per lap · ' + fold.track.lapLabel : fold.track.pads.length + ' pads'
   $('foldInfo').textContent = stats
   $('routeInfo').textContent = course.pdb + ' · ' + distance + ' · ' + stats + ' · ' + fold.track.theme.name
   if (course.route) $('routeInfo').textContent += ' · ' + describeRoute(course.route)
@@ -597,13 +615,16 @@ function updateRoom() {
   const free = MAX_PLAYERS - room.seats.length
   $('bots').replaceChildren(...Array.from({ length: free + 1 }, (_, i) => new Option(String(i), i)))
   $('bots').value = room.bots
-  rivalView.update(room.botGrid)
+  rivalView.update(room.botGrid, uploads, host, picked)
   lobby.update(room, host)
   const waiting = host && room.seats.slice(1).some(p => !p.online || !p.ready)
-  $('start').disabled = waiting
+  $('teamMode').disabled = !host
+  $('teamMode').setAttribute('aria-checked', room.teamMode)
+  const needsOpponent = room.teamMode && room.seats.length + room.bots < teams.length
+  $('start').disabled = waiting || needsOpponent
   const action = room.cup === randomCup.id ? 'Start Random Cup' : room.cup ? 'Start Grand Prix'
     : room.total > 1 ? 'Start series' : 'Start race'
-  $('start').firstElementChild.textContent = host ? waiting ? 'Waiting for racers' : action
+  $('start').firstElementChild.textContent = needsOpponent ? 'Add a CPU or racer' : host ? waiting ? 'Waiting for racers' : action
     : self.ready ? 'Unready' : 'Ready'
 }
 
@@ -634,21 +655,22 @@ function offerKick(button, { id, name }, host) {
 
 function showKart() {
   const speed = raceSpeedFactor(fold.track, room.raceSpeed) * (room.tuning.speed / 100)
-  showEquipment(picked, fold.track, speed)
-  racer.updateSpeed(fold.track, speed)
-  Array.from($('swatches').children).forEach((el, i) =>
-    el.classList.toggle('selected', !picked.protein && picked.rival === undefined && i === picked.car))
+  const cruise = raceSpeeds[room.raceSpeed].cruise
+  showEquipment(picked, fold.track, speed, cruise)
+  racer.updateSpeed(fold.track, speed, cruise)
   if (!rivalView.active && !racer.active) menu.show(picked.car, picked.jet, picked.buffer, picked.rival, picked.protein).catch(graphicsError)
 }
 
 // The arrows change just the fold. The roster can also equip a complete setup.
 function chooseRacer(index, kit = false) {
-  const count = cars.length + rivals.length
+  const count = cars.length + rivals.length + uploads.length
   const slot = (index + count) % count
   const rival = slot - cars.length
+  const protein = uploads[rival - rivals.length]
+  if (protein) return send('custom', { version: protein.version })
   const changes = rival < 0 ? { car: slot } : { rival }
   if (kit) Object.assign(changes, { jet: rivals[rival].jet, buffer: rivals[rival].buffer })
-  picked = { car: rivals[rival]?.car ?? slot, jet: picked.jet, buffer: picked.buffer, ...changes }
+  picked = { car: 0, jet: picked.jet, buffer: picked.buffer, ...changes }
   showKart()
   send('custom', changes)
 }
@@ -661,14 +683,6 @@ function customize(key, index, list) {
 }
 
 function setupLobby() {
-  cars.forEach((car, index) => {
-    const btn = element('button', '')
-    btn.style.setProperty('--color', car.color)
-    btn.setAttribute('aria-label', car.id)
-    btn.title = car.id
-    btn.onclick = () => chooseRacer(index)
-    $('swatches').append(btn)
-  })
   on('join', () => enterLobby($('codeForm').hidden ? 'join' : 'play'))
   on('createPrivate', () => enterLobby('create'))
   on('createPublic', () => enterLobby('create', { open: true }))
@@ -680,7 +694,9 @@ function setupLobby() {
   $('code').value = lobbyCode
   linkedCode()
   addEventListener('hashchange', linkedCode)
-  const current = () => picked.rival === undefined ? picked.car : cars.length + picked.rival
+  const current = () => picked.protein
+    ? cars.length + rivals.length + uploads.findIndex(r => r.version === picked.protein.version)
+    : picked.rival === undefined ? picked.car : cars.length + picked.rival
   on('prevCar', () => chooseRacer(current() - 1))
   on('nextCar', () => chooseRacer(current() + 1))
   on('prevJet', () => customize('jet', picked.jet - 1, jets))
@@ -711,12 +727,18 @@ function setupLobby() {
     locatePreview()
   })
   const previewSize = new ResizeObserver(locatePreview)
-  for (const id of ['racerShape', 'turntable', 'rivalShape']) previewSize.observe($(id))
+  for (const id of ['racerShape', 'turntable', 'rivalShape', 'hero']) previewSize.observe($(id))
   $('dialog').addEventListener('scroll', () => { if (racer.active) locatePreview() })
   for (const id of ['inspectRivals', 'chooseProtein']) on(id, () => {
     modal('rivalView')
-    rivalView.open(picked.rival)
+    rivalView.open(picked.protein ? current() - cars.length : picked.rival)
     locatePreview()
+  })
+  on('removeProtein', () => {
+    const model = uploads[rivalView.index - rivals.length]
+    if (model && confirm('Remove “' + model.id + '” for everyone in this lobby? Drivers using it will switch to RAD35.')) {
+      send('removeProtein', { version: model.version })
+    }
   })
   on('useRival', () => {
     chooseRacer(cars.length + rivalView.index, true)
@@ -750,12 +772,15 @@ function setupLobby() {
     storage.write('name', name)
     send('custom', { name })
   }
+  on('teamMode', () => send('setup', { teamMode: !room.teamMode }))
   on('start', () => {
     if (id === room.host) send('start')
     else send('ready', { ready: !room.seats.find(p => p.id === id)?.ready })
   })
   for (const el of ['quitResults', 'quitRace', 'leave']) on(el, () => tutorial ? leaveTutorial() : send('leave'))
   on('again', () => send('again'))
+  on('cancelDeadline', () => send('cancelDeadline'))
+  on('skipWait', () => send('skipWait'))
   on('watch', () => race?.watchNext())
 }
 
@@ -782,6 +807,14 @@ function describeMenu() {
 }
 
 function modal(view, section) {
+  if (view === 'guide') {
+    const track = tutorial?.track ?? fold?.track ?? new Track()
+    for (const note of $('guide').querySelectorAll('[data-distance]')) {
+      const distance = Number(track.residuesPerSecond(Number(note.dataset.distance)).toFixed(2))
+      note.textContent = '≈' + distance + (distance === 1 ? ' residue' : ' residues')
+    }
+    $('guideTrack').textContent = track.course.name
+  }
   release()
   if (view === 'gameMenu') {
     visible('soundOptions', section !== 'controls')
@@ -805,7 +838,8 @@ function audioUI() {
 
 function setupTools() {
   audioUI()
-  on('tutorial', startTutorial)
+  on('tutorial', () => pauseForLesson(new Tutorial()))
+  on('lessonReplay', () => pauseForLesson(new PracticeRace()))
   on('lessonOK', () => {
     if (!tutorial.lesson) return leaveTutorial()
     hideLesson()
