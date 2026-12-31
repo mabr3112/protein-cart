@@ -3,7 +3,7 @@ import { courseOptions, courses, cupInfo, customSlot, randomCup, teams } from '.
 import { CupPicker, composition } from './cup-picker.js'
 import { describeRoute } from './disulfides.js'
 import { describeProtein } from './protein-info.js'
-import { Track, clamp } from './track.js'
+import { Track, trackLevels, clamp } from './track.js'
 import { Overview } from './overview.js'
 import { CourseImporter } from './import-course.js'
 import { RacerImporter } from './import-racer.js'
@@ -16,7 +16,7 @@ import { ClientRace, Hud } from './client-race.js'
 import { PracticeRace, Tutorial } from './tutorial.js'
 import { hideLesson, showHint, showLesson } from './lesson.js'
 import { buffers, cars, jets, KEY, KEY_MASK, MAX_PLAYERS, raceSpeedFactor, raceSpeeds, releaseControls } from './race.js'
-import { Results } from './standings.js'
+import { listTimes, Results } from './standings.js'
 import { Lobby, showEquipment } from './lobby.js'
 import { RivalView } from './rival-view.js'
 import { Sound } from './sound.js'
@@ -61,8 +61,9 @@ const racer = new RacerImporter(menu, data => {
 }, solo)
 let renderer, socket, room, id, race, hud, world, frozenFrame, tutorial
 let localOnly = false, published = false, observer = false
-let lobbyCode = storage.read('code', true) || '', openLobby = false
+let lobbyCode = storage.read('code', true) || '', openLobby = false, codeShown = false, copyTimer
 let kicking, kickTimer
+let bestTimes
 let page = 'title', online = false, picked = { car: 0, jet: 0, buffer: 0 }
 let token = storage.read('key', true), lastSeries = -1, toastTimer
 let anchor, keys = 0, last = 0, scale = 1, slow = 0, frames = 0
@@ -177,6 +178,9 @@ function navigate(next) {
   frozenFrame = null
   for (const screen of labels) visible(screen, page === screen)
   visible('tools', page === 'title' || page === 'lobby')
+  // Friends may still ask for the code during a race.
+  if (page === 'race') $('menuHint').after($('codeRow'))
+  else $('lobbyList').before($('codeRow'))
   if (page === 'title' || page === 'lobby') {
     sound.mode('lobby')
     world?.clear()
@@ -358,12 +362,28 @@ function entrance({ message, lobbies }) {
   visible('codeForm', true)
   visible('createPrivate', true)
   $('joinLabel').textContent = 'Play'
+  visible('codeRow', false)
   listLobbies(lobbies)
   if (!tutorial) locatePreview()
   setStatus(idleStatus())
   if (!message) return
   toast(message, 5000)
   if ($('code').value) $('code').select()
+}
+
+// The code stays covered, so sharing the screen does not invite everyone.
+// The race menu covers the toast, so the button answers too.
+function copied(text) {
+  $('copyLabel').textContent = text
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => { $('copyLabel').textContent = 'Copy' }, 2600)
+}
+
+function showCode(shown) {
+  codeShown = shown
+  $('showCode').textContent = shown ? lobbyCode : '••••••'
+  $('showCode').title = shown ? 'Hide code' : 'Show code'
+  $('showCode').setAttribute('aria-label', shown ? 'Hide code ' + lobbyCode : 'Show code')
 }
 
 function listLobbies(lobbies) {
@@ -409,6 +429,8 @@ function receive(msg) {
     openLobby = msg.open
     lobbyCode = $('lobbyCode').textContent = msg.code
     $('lobbyTitle').textContent = openLobby ? 'Public lobby' : 'Private lobby'
+    visible('codeRow', !openLobby)
+    showCode(codeShown && page !== 'title')
     // Only a private lobby needs its code again.
     $('code').value = openLobby ? '' : lobbyCode
     storage.write('code', $('code').value, true)
@@ -420,6 +442,7 @@ function receive(msg) {
     shapes.clear()
     uploads = []
     racer.last = null
+    bestTimes = undefined
     online = true
     visible('toast', false)
     id = msg.id
@@ -431,7 +454,7 @@ function receive(msg) {
     // Only a PUBLIC_URL host invites over HTTPS.
     published = !solo && new URL(msg.url).protocol === 'https:'
     // The host may have restarted the server without PUBLIC_URL.
-    if (!published) for (const part of ['codeForm', 'createPrivate', 'publicLobbies']) visible(part, false)
+    if (!published) for (const part of ['codeForm', 'createPrivate', 'publicLobbies', 'codeRow']) visible(part, false)
     setStatus(idleStatus())
   } else if (msg.type === 'protein') {
     shapes.set(msg.version, msg.chains)
@@ -454,6 +477,9 @@ function receive(msg) {
   } else if (msg.type === 'playlist') {
     lobby.tracks = msg.tracks
     picker.shared()
+  } else if (msg.type === 'times') {
+    bestTimes = msg.times
+    showTimes()
   } else if (msg.type === 'history') {
     lobby.history(msg.messages)
   } else if (msg.type === 'chat') {
@@ -481,6 +507,15 @@ function receive(msg) {
     toast('All ' + MAX_PLAYERS + ' seats are full.')
     allowEntry(true)
   }
+}
+
+function showTimes() {
+  if (!room) return
+  const setup = raceSpeeds[room.raceSpeed].name + ' speed · ' + trackLevels[room.trackDifficulty].name + ' track'
+  const closed = fold?.track.closed, title = closed ? 'Best laps' : 'Best times'
+  listTimes('courseTimes', title + ' · ' + setup, bestTimes)
+  listTimes('flyTimes', title, bestTimes?.slice(0, 3))
+  if (room.phase === 'results') results.showTimes(room, bestTimes, closed)
 }
 
 function enterLobby(type, extra) {
@@ -524,6 +559,7 @@ function updateRoom() {
     $('residueMix').replaceChildren(mix, mix.title)
     describeProtein($('proteinFact'), course)
   } else if (fold.track.circuitLaps !== room.laps) fold.track.setLaps(room.laps)
+  showTimes()
   if (room.phase !== 'lobby' && room.series !== lastSeries) {
     lastSeries = room.series
     if (world?.track !== fold.track) {
@@ -883,6 +919,17 @@ function setupTools() {
     if (e.target !== $('dialog')) return
     const b = $('dialog').getBoundingClientRect()
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $('dialog').close()
+  })
+  on('showCode', () => showCode(!codeShown))
+  on('copyCode', async () => {
+    try {
+      await navigator.clipboard.writeText(lobbyCode)
+      copied('Copied')
+      toast('Lobby code copied.')
+    } catch {
+      copied('Not copied')
+      toast('Could not copy the code. Click the dots to show it.')
+    }
   })
   on('copy', async () => {
     const url = $('url').textContent

@@ -352,6 +352,11 @@
             <button id="myTracks" title="Save or open a track"><svg><use href="#ic-save"/></svg>My tracks</button>
             <button id="invite"><svg><use href="#ic-wifi"/></svg>Invite</button>
           </div>
+          <div id="codeRow" hidden>
+            <span>Lobby code</span>
+            <button id="showCode"></button>
+            <button id="copyCode"><svg><use href="#ic-copy"/></svg><span id="copyLabel">Copy</span></button>
+          </div>
           <div id="lobbyList">
             <div id="seats" role="list" aria-label="Players and selected racers">
               <div class="seat" id="ownSeat" role="listitem">
@@ -455,6 +460,7 @@
       <div id="flyover" hidden>
         <div id="flyProtein" class="proteinCaption" hidden></div>
         <div id="flyLabel">
+          <div id="flyTimes" class="bestTimes" hidden><h3></h3><ol></ol></div>
           <div id="flyHeat"></div>
           <h2 id="flyTitle"></h2>
           <div id="flyMeta"><span id="flyFold"></span><span id="flyTheme"></span></div>
@@ -579,6 +585,7 @@
             <div id="resultColumns" role="row"></div>
             <div id="standings" role="rowgroup"></div>
           </div>
+          <div id="resultTimes" class="bestTimes" hidden><h3></h3><ol></ol></div>
           <p id="tiebreak" hidden>Points tied · Latest race breaks the tie</p>
           <p id="nextRace"></p>
           <div class="results-actions">
@@ -675,6 +682,7 @@
         <canvas id="route" width="760" height="760" aria-label="Rotating course model"></canvas>
         <div class="legend"><span>α-Helix</span><span>β-Sheet</span><span>Loop</span><span>Inside</span><span id="bridgeKey" hidden>Bridge</span></div>
         <div id="residueMix"></div>
+        <div id="courseTimes" class="bestTimes" hidden><h3></h3><ol></ol></div>
         <p id="routeTip">Drag to rotate. Race from N to C along the ribbon.</p>
       </div>
       <div id="importRacer" hidden>

@@ -257,6 +257,7 @@ export function newDriver(entry, x, d, speedFactor = 1) {
     barrier: 0, blocks: 0, weak: false, shieldBoost: 0, sulfur: 0,
     followId: null, followTime: 0, draftSource: null, draft: 0,
     startPower: null, startTime: 0, hit: 0, slip: 0, edge: 0, fall: 0, shield: 0, finish: 0,
+    laps: 0, lapStart: 0, bestLap: 0,
     branchFall: 0, branchStart: 0, branchHeight: 0, lavaFall: 0, iceFall: 0, captured: 0,
     jump: 0, jumpTap: false, recovery: 0, gravity: 0, landingSpeed: TAKEOFF_SPEED, shove: 0,
     ramp: 0, slamIn: 0, slamHeight: 0, slamBoost: 0, hitKind: '',
@@ -1752,6 +1753,7 @@ export class Race {
         p.dropTaps = 0
         if (p.stun >= STEP) {
           moveKart(p, this.track, STEP)
+          this.timeLap(p)
           continue
         }
       }
@@ -1814,6 +1816,7 @@ export class Race {
         this.events.push([event, p.id])
       } else {
         if (slamHeight && !p.jump && p.d < this.track.raceLength) landings.push([p, ramp, slamHeight])
+        this.timeLap(p)
         if (this.track.lap(p.d) > this.track.lap(from)) {
           p.lastBox = undefined
           this.events.push(['lap', p.id, this.track.lap(p.d)])
@@ -1842,6 +1845,16 @@ export class Race {
 
   get done() {
     return this.time >= this.finishUntil && (this.time >= this.endAt || this.racers.every(p => p.finish))
+  }
+
+  // A kart pushed back over the gate cannot complete the same lap twice.
+  timeLap(p) {
+    const laps = this.track.lapIndex(p.d)
+    if (laps <= p.laps) return
+    const now = this.time - (p.d - laps * this.track.length) / Math.max(1, p.v)
+    p.bestLap = Math.min(p.bestLap || Infinity, now - p.lapStart)
+    p.lapStart = now
+    p.laps = laps
   }
 
   snapshot() {

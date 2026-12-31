@@ -21,10 +21,12 @@ const describe = ({ id, name, car, protein, jet, buffer, bot, rival, difficulty,
 
 // Each connection starts on the title screen. A seat is only occupied after join.
 export class Room {
-  constructor(url, { development = false, maxRaces = Infinity } = {}) {
+  constructor(url, { development = false, maxRaces = Infinity, times } = {}) {
     this.url = url
     this.development = development
     this.maxRaces = maxRaces
+    this.times = times
+    this.timesVersion = 0
     this.clients = new Set()
     this.seats = []
     this.nextId = 1
@@ -65,6 +67,7 @@ export class Room {
     this.teamScores = []
     this.standings = []
     this.awards = []
+    this.timed = undefined
     this.resetGrid()
   }
 
@@ -162,7 +165,38 @@ export class Room {
     }
   }
 
+  // Other lobbies may race here too, so every return to the lobby asks again.
+  askTimes() {
+    const race = { course: this.track.course, theme: this.track.theme.id, speed: this.raceSpeed, level: this.trackDifficulty }
+    if (this.timed && Object.keys(race).every(key => this.timed[key] === race[key])) return
+    this.timed = race
+    this.times.ask(this.timed)
+  }
+
+  // The fastest lap counts on a circuit, so any number of laps will do.
+  bestTime(p) {
+    return p.finish && Math.round((this.track.closed ? p.bestLap : p.finish) * 1000) / 1000
+  }
+
+  recordTimes(racers) {
+    const timed = racers.filter(p => !p.bot && p.finish)
+    if (this.times && timed.length) this.times.add(this.timed, timed.map(p => ({ name: p.name, time: this.bestTime(p) })))
+  }
+
+  setTimes(times) {
+    this.bestTimes = times
+    this.timesVersion++
+    for (const c of this.clients) this.shareTimes(c)
+  }
+
+  shareTimes(c) {
+    if (!this.bestTimes || c.timesVersion === this.timesVersion || !(c.player || c.watching)) return
+    c.send({ type: 'times', times: this.bestTimes })
+    c.timesVersion = this.timesVersion
+  }
+
   announce() {
+    if (this.times) this.askTimes()
     const state = this.state()
     let playlist
     for (const c of this.clients) {
@@ -196,6 +230,7 @@ export class Room {
         c.send({ type: 'proteinLibrary', racers: Array.from(this.proteins.values(), entry => entry.model) })
         c.proteinVersion = this.proteinVersion
       }
+      this.shareTimes(c)
       c.send(state)
     }
   }
@@ -213,6 +248,8 @@ export class Room {
   }
 
   leave(p) {
+    // Someone who finished need not wait for the others.
+    if (this.phase === 'racing') this.recordTimes(this.race.racers.filter(r => r.id === p.id))
     if (this.seats[0] === p) this.paused = false
     if (p.client) p.client.player = null
     this.seats = this.seats.filter(s => s !== p)
@@ -242,6 +279,7 @@ export class Room {
     client.proteinVersion = 0
     client.history = false
     client.queueVersion = -1
+    client.timesVersion = -1
     if (p) p.client = client
     client.send({ type: 'hello', url: this.url, id: p?.id, key: p?.key, watching })
   }
@@ -574,8 +612,9 @@ export class Room {
       const earned = pointsForPlace(field.length, place)
       this.points[p.id] = (this.points[p.id] || 0) + earned
       if (this.teamMode) this.teamScores[p.team].points += earned
-      return { ...describe(p), place, finish: p.finish, earned }
+      return { ...describe(p), place, finish: p.finish, best: this.bestTime(p), earned }
     })
+    this.recordTimes(field)
     // Stable sort breaks a points tie by the most recent heat's finish order.
     this.standings.sort((a, b) => this.points[b.id] - this.points[a.id])
     for (const [i, row] of this.standings.entries()) {

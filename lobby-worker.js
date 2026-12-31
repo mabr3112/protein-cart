@@ -1,9 +1,18 @@
 // One published lobby. Its own thread keeps a slow road, a memory hog or a
 // fault in here away from the races in other lobbies.
 import { parentPort, workerData } from 'node:worker_threads'
+import { describeRace } from './best-times.js'
 import { Room, simulationLoop } from './room.js'
 
-const room = new Room(workerData.url, workerData)
+// The server keeps the file. A late answer must not replace a newer list.
+let asked
+function tell(race, results) {
+  const about = describeRace(race)
+  asked = about.key
+  parentPort.postMessage({ race: about, results })
+}
+const times = workerData.times && { ask: tell, add: tell }
+const room = new Room(workerData.url, { ...workerData, times })
 const clients = new Map()
 let known = ''
 
@@ -46,7 +55,11 @@ function admit(id, msg, now) {
   return client
 }
 
-parentPort.on('message', ({ id, raw, size, enter, url }) => {
+parentPort.on('message', ({ id, raw, size, enter, url, key, times }) => {
+  if (times) {
+    if (key === asked) room.setTimes(times)
+    return
+  }
   if (url) {
     room.url = url
     parentPort.postMessage({ invite: url })

@@ -74,6 +74,24 @@ function rowFor(p, index, room, localId) {
   return row
 }
 
+// Fills a list with the best times and marks those from the given results.
+// Without a list, the server keeps no times.
+export function listTimes(id, title, times, results = []) {
+  const list = $(id).querySelector('ol')
+  $(id).hidden = !times
+  if (!times) return false
+  $(id).querySelector('h3').textContent = title
+  list.replaceChildren(...times.map(({ name, time, date }) => {
+    const row = label('li', '')
+    const fresh = results.some(r => !r.bot && r.name === name && r.best === time)
+    if (fresh) row.className = 'fresh'
+    row.append(label('span', name), label('small', fresh ? 'New' : date), label('b', formatTime(time, 3)))
+    return row
+  }))
+  if (!times.length) list.append(label('li', 'No time yet'))
+  return list.firstElementChild.className === 'fresh'
+}
+
 function focusPodium(focus) {
   $('results').classList.toggle('cinema', focus)
   $('podiumView').setAttribute('aria-pressed', focus)
@@ -182,6 +200,16 @@ export class Results {
       this.podium = new Podium(world, winners, $('podium'), $('medallists'), elapsed, $('awardTitle').textContent)
       this.podium.load().catch(onError)
     } else this.sound.mode('lobby')
+  }
+
+  // The list follows shortly after the results. A series has no room for more
+  // than a new record.
+  showTimes(room, times, closed) {
+    const box = $('resultTimes')
+    const record = listTimes('resultTimes', closed ? 'Best laps' : 'Best times', times, room.standings)
+    if (record) box.querySelector('h3').textContent = closed ? 'New best lap!' : 'New best time!'
+    else if (room.total > 1 || !times?.length) box.hidden = true
+    box.classList.toggle('record', record)
   }
 
   draw(renderer, now) {

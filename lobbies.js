@@ -28,7 +28,7 @@ const cleanCode = code => typeof code === 'string' && code.length < 40 ? code.re
 // takes the place of the single LAN room in serve(). Clients wait at the
 // entrance, where they see only public lobbies. Private ones need a code.
 export class Lobbies {
-  constructor(url, { maxLobbies = 4, development = false, invite = () => '' } = {}) {
+  constructor(url, { maxLobbies = 4, development = false, invite = () => '', best } = {}) {
     if (!Number.isInteger(maxLobbies) || maxLobbies < 1 || maxLobbies > 16) {
       throw new Error('MAX_LOBBIES must be a whole number from 1 to 16')
     }
@@ -36,6 +36,7 @@ export class Lobbies {
     this.maxLobbies = maxLobbies
     this.development = development
     this.invite = invite
+    this.best = best
     this.clients = new Set()
     this.lobbies = new Map()
     this.entering = new Map()
@@ -119,7 +120,7 @@ export class Lobbies {
     const lobby = { open: msg.open === true, racers: 0, members: new Map(), keys: [], queued: 0, queuedBytes: 0, usedAt: now }
     this.publish(lobby)
     const worker = new Worker(new URL('./lobby-worker.js', import.meta.url), {
-      workerData: { url: lobby.url, development: this.development, maxRaces: MAX_RACES },
+      workerData: { url: lobby.url, development: this.development, maxRaces: MAX_RACES, times: !!this.best },
       resourceLimits: MEMORY,
     })
     lobby.worker = worker
@@ -174,7 +175,11 @@ export class Lobbies {
     lobby.worker.postMessage({ id: client.id, raw: String(raw), size, enter })
   }
 
-  receive(lobby, { id, seats, text, keep, done, left, reason, kicked, renew, invite }) {
+  receive(lobby, { id, seats, text, keep, done, left, reason, kicked, renew, invite, race, results }) {
+    if (race) {
+      if (results) this.best.add(race, results)
+      lobby.worker.postMessage({ key: race.key, times: this.best.top(race.key) })
+    }
     if (seats) Object.assign(lobby, seats)
     if (done) {
       lobby.queued--
